@@ -787,6 +787,28 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
   <input type="range" id="sfxVolume" min="0" max="100" value="85">
   <label class="setting-label">MUSIC VOLUME (<span id="bgmVolLabel">20%</span>)</label>
   <input type="range" id="bgmVolume" min="0" max="100" value="20">
+  <div class="line"></div>
+  <label class="setting-label">DYNAMIC TIME & WEATHER MODE</label>
+  <select id="autoEnvSelect">
+   <option value="manual">Manual (Use Selected Weather & Time)</option>
+   <option value="auto">AUTO Cycle (Gradual 24h & Weather Shifts)</option>
+  </select>
+  <label class="setting-label">CHATTOGRAM FM / BANGLADESH RADIO</label>
+  <div class="menu-grid-2" style="margin-bottom:6px">
+   <button type="button" class="menu-btn secondary" id="radioPowerBtn">RADIO: OFF</button>
+   <button type="button" class="menu-btn secondary" id="radioPlayPauseBtn">PLAY / PAUSE</button>
+  </div>
+  <select id="radioStationSelect">
+   <option value="0">Radio Foorti (Unverified Live URL)</option>
+   <option value="1">Radio Today (Unverified Live URL)</option>
+   <option value="2">Dhaka FM (Unverified Live URL)</option>
+   <option value="3">Bangladesh Betar Chattogram (Unverified Live URL)</option>
+  </select>
+  <div id="radioStatusNote" class="small-note" style="margin-top:5px;text-align:left;color:#c9b06b">
+   Status: OFF • Direct HTTPS streams are unverified in offline sandbox; no invented URLs used.
+  </div>
+  <label class="setting-label">RADIO VOLUME (<span id="radioVolLabel">35%</span>)</label>
+  <input type="range" id="radioVolumeInput" min="0" max="100" value="35">
   <button class="menu-btn" style="margin-top:14px" id="settingsBack">SAVE SETTINGS</button>
  </div>
 </div>
@@ -920,6 +942,7 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
 <!-- PHOTO MODE CONTROLS -->
 <div id="photoModeBar" class="hidden">
  <button id="photoAngleBtn">ANGLE</button>
+ <button id="photoHeightBtn">HEIGHT</button>
  <button id="photoZoomBtn">ZOOM</button>
  <button class="gold" id="photoSnapBtn">CAPTURE</button>
  <button id="photoExitBtn">EXIT</button>
@@ -986,7 +1009,7 @@ const CONFIG={
  FRICTION:7.5,
  MAX_STEER:5.8,
  TRAFFIC_COUNT:36,
- SAVE_KEY:"mamuns_drive_v4_master_save",
+ SAVE_KEY:"mamuns_drive_v5_master_save",
  COLLISION_DISTANCE:3.5,
  PLAYER_GLB_PATH:"./player-car.glb",
  BGM_URL:"./bgm.mp3",
@@ -1433,6 +1456,50 @@ let headlightBulbs=[];
 let streetLightPools=[];
 let rainSplashDrops=[];
 
+// Auto time & weather cycle (optional; manual settings preserved when false)
+let autoEnvCycle=false;
+let autoEnvClock=12.0; // 0..24 hours
+
+// Chattogram FM / Bangladesh Live Radio state
+let radioEnabled=false;
+let radioPlaying=false;
+let radioStationIndex=0;
+let radioVolume=0.35;
+let radioStatusText="OFF";
+let radioAudio=null;
+let radioStations=[];
+
+// Police Pursuit Cruisers (active when policeHeat >= 65)
+let pursuitCruisers=[];
+
+// Passenger Pickup & Drop-Off Missions (Muradpur, GEC Circle, New Market, Agrabad)
+let passengerState={
+ active:false,
+ stage:"idle", // "idle" | "to_pickup" | "to_dropoff"
+ pickupName:"",
+ pickupMeters:0,
+ dropoffName:"",
+ dropoffMeters:0,
+ baseFare:0,
+ tipPool:250,
+ startTime:0,
+ cooldown:4.0
+};
+let passengerMarkerGroup=null;
+
+// Interactive Petrol Pumps & Service Stations (Padma, Meghna, Jamuna inspired)
+let petrolPumpStations=[];
+let nearbyPumpStation=null;
+let lastPumpActionTime=0;
+
+// Photo Mode free-orbit touch/mouse & height state
+let photoPitchOffset=0.22;
+let photoOrbitPointer=null;
+let photoLastX=0;
+let photoLastY=0;
+let savedHudDisplay="block";
+let savedCameraMode=2;
+
 /* =========================================================
    TUNED VEHICLE STATS HELPER
    ========================================================= */
@@ -1527,6 +1594,12 @@ function loadSave(){
   if(typeof d.music==="boolean")musicEnabled=d.music;
   if(typeof d.sfxVolume==="number")sfxVolume=THREE.MathUtils.clamp(d.sfxVolume,0,1);
   if(typeof d.bgmVolume==="number")bgmVolume=THREE.MathUtils.clamp(d.bgmVolume,0,1);
+  if(typeof d.autoEnvCycle==="boolean")autoEnvCycle=d.autoEnvCycle;
+  if(typeof d.autoEnvClock==="number"&&Number.isFinite(d.autoEnvClock)){
+   autoEnvClock=((d.autoEnvClock%24)+24)%24;
+  }
+  if(typeof d.radioVolume==="number")radioVolume=THREE.MathUtils.clamp(d.radioVolume,0,1);
+  if(typeof d.radioStationIndex==="number")radioStationIndex=clampInt(d.radioStationIndex,0,3);
  }catch(e){
   console.warn("Save loading error",e);
  }
@@ -1557,7 +1630,11 @@ function saveGame(){
    camera:cameraMode,
    music:musicEnabled,
    sfxVolume,
-   bgmVolume
+   bgmVolume,
+   autoEnvCycle,
+   autoEnvClock,
+   radioVolume,
+   radioStationIndex
   }));
  }catch(e){
   console.warn("Save error",e);
@@ -5955,6 +6032,701 @@ window.addEventListener("resize",()=>{
  rainCanvas.width=innerWidth;
  rainCanvas.height=innerHeight;
 });
+
+/* =========================================================
+   CHATTOGRAM FM — REAL INTERNET RADIO SYSTEM (HONEST STREAM STATE)
+   ========================================================= */
+
+radioStations=[
+ {id:"foorti",name:"Radio Foorti",city:"Dhaka / Chattogram",url:"",verified:false,reason:"Direct HTTPS stream URL not verified in current runtime"},
+ {id:"today",name:"Radio Today",city:"Bangladesh",url:"",verified:false,reason:"Direct HTTPS stream URL not verified in current runtime"},
+ {id:"dhakafm",name:"Dhaka FM",city:"Dhaka",url:"",verified:false,reason:"Direct HTTPS stream URL not verified in current runtime"},
+ {id:"betar_ctg",name:"Bangladesh Betar Chattogram",city:"Chattogram",url:"",verified:false,reason:"Direct HTTPS stream URL not verified in current runtime"}
+];
+
+function ensureRadioElement(){
+ if(radioAudio)return radioAudio;
+ radioAudio=new Audio();
+ radioAudio.preload="none";
+ radioAudio.crossOrigin="anonymous";
+ radioAudio.volume=radioVolume;
+
+ radioAudio.addEventListener("waiting",()=>{
+  if(radioEnabled){
+   radioStatusText="LOADING STREAM...";
+   updateRadioUI();
+  }
+ });
+ radioAudio.addEventListener("playing",()=>{
+  if(radioEnabled){
+   radioPlaying=true;
+   radioStatusText="LIVE STREAMING";
+   updateRadioUI();
+  }
+ });
+ radioAudio.addEventListener("pause",()=>{
+  if(radioEnabled&&radioPlaying){
+   radioPlaying=false;
+   radioStatusText="PAUSED";
+   updateRadioUI();
+  }
+ });
+ radioAudio.addEventListener("error",()=>{
+  radioPlaying=false;
+  const st=radioStations[radioStationIndex];
+  radioStatusText=navigator.onLine===false?"OFFLINE":"STREAM UNAVAILABLE";
+  updateRadioUI();
+  showToast(`RADIO: ${st?st.name:"STREAM"} UNAVAILABLE`);
+ });
+ return radioAudio;
+}
+
+function updateRadioUI(){
+ const st=radioStations[radioStationIndex]||radioStations[0];
+ const powerBtn=$("radioPowerBtn");
+ const playBtn=$("radioPlayPauseBtn");
+ const note=$("radioStatusNote");
+ const volLbl=$("radioVolLabel");
+ if(powerBtn){
+  powerBtn.textContent=radioEnabled?"RADIO: ON":"RADIO: OFF";
+  powerBtn.classList.toggle("selected",radioEnabled);
+ }
+ if(playBtn){
+  playBtn.textContent=radioPlaying?"PAUSE":"PLAY";
+ }
+ if(volLbl){
+  volLbl.textContent=Math.round(radioVolume*100)+"%";
+ }
+ if(note){
+  if(!radioEnabled){
+   note.textContent=`Status: OFF • Station: ${st.name} (${st.city}). No stream started before interaction.`;
+  }else if(navigator.onLine===false){
+   note.textContent=`Status: OFFLINE • No internet connection detected for ${st.name}.`;
+  }else if(!st.url||!st.verified){
+   note.textContent=`Status: ${radioStatusText} • ${st.name}: ${st.reason}. No unverified URL invented.`;
+  }else{
+   note.textContent=`Status: ${radioStatusText} • ${st.name} (${st.city}).`;
+  }
+ }
+}
+
+function setRadioPower(on){
+ initAudio();
+ radioEnabled=!!on;
+ const audio=ensureRadioElement();
+ audio.volume=radioVolume;
+ if(!radioEnabled){
+  radioPlaying=false;
+  radioStatusText="OFF";
+  try{
+   audio.pause();
+   audio.removeAttribute("src");
+   audio.load();
+  }catch(e){}
+  updateRadioUI();
+  saveGame();
+  return;
+ }
+ const st=radioStations[radioStationIndex];
+ if(navigator.onLine===false){
+  radioPlaying=false;
+  radioStatusText="OFFLINE";
+  updateRadioUI();
+  showToast("INTERNET OFFLINE • RADIO UNAVAILABLE");
+  return;
+ }
+ if(!st||!st.url||!st.verified){
+  radioPlaying=false;
+  radioStatusText="UNVERIFIED URL";
+  updateRadioUI();
+  showToast(`${st?st.name:"STATION"}: STREAM NOT VERIFIED`);
+  return;
+ }
+ radioStatusText="CONNECTING...";
+ updateRadioUI();
+ audio.src=st.url;
+ audio.play().catch(()=>{
+  radioPlaying=false;
+  radioStatusText="STREAM ERROR";
+  updateRadioUI();
+ });
+}
+
+function toggleRadioPlayPause(){
+ if(!radioEnabled){
+  setRadioPower(true);
+  return;
+ }
+ const audio=ensureRadioElement();
+ const st=radioStations[radioStationIndex];
+ if(radioPlaying){
+  audio.pause();
+  radioPlaying=false;
+  radioStatusText="PAUSED";
+  updateRadioUI();
+  return;
+ }
+ if(navigator.onLine===false){
+  radioStatusText="OFFLINE";
+  updateRadioUI();
+  showToast("INTERNET OFFLINE");
+  return;
+ }
+ if(!st||!st.url||!st.verified){
+  radioStatusText="UNVERIFIED URL";
+  updateRadioUI();
+  showToast(`${st?st.name:"STATION"}: STREAM NOT VERIFIED`);
+  return;
+ }
+ radioStatusText="LOADING...";
+ updateRadioUI();
+ audio.play().catch(()=>{
+  radioPlaying=false;
+  radioStatusText="STREAM ERROR";
+  updateRadioUI();
+ });
+}
+
+function selectRadioStation(idx){
+ radioStationIndex=clampInt(idx,0,radioStations.length-1);
+ const audio=ensureRadioElement();
+ try{
+  audio.pause();
+  audio.removeAttribute("src");
+  audio.load();
+ }catch(e){}
+ radioPlaying=false;
+ if(radioEnabled){
+  setRadioPower(true);
+ }else{
+  radioStatusText="OFF";
+  updateRadioUI();
+ }
+ saveGame();
+}
+
+/* =========================================================
+   OPTIONAL DYNAMIC AUTO TIME & WEATHER SYSTEM
+   ========================================================= */
+
+function updateAutoEnvironment(dt){
+ if(!autoEnvCycle||!running||paused)return;
+ autoEnvClock=(autoEnvClock+dt*0.18)%24; // ~133s per full 24h cycle for smooth transitions
+
+ let nextTime="day";
+ if(autoEnvClock>=5.5&&autoEnvClock<11.0)nextTime="day";
+ else if(autoEnvClock>=11.0&&autoEnvClock<16.0)nextTime="day";
+ else if(autoEnvClock>=16.0&&autoEnvClock<18.5)nextTime="evening";
+ else nextTime="night";
+
+ let nextWeather="clear";
+ const wPhase=Math.sin(autoEnvClock*0.42);
+ if(wPhase>0.72)nextWeather="rain";
+ else if(wPhase>0.42)nextWeather="cloudy";
+ else if(wPhase<-0.68)nextWeather="fog";
+ else nextWeather="clear";
+
+ const timeChanged=nextTime!==timeOfDay;
+ const weatherChanged=nextWeather!==weather;
+ if(timeChanged||weatherChanged){
+  timeOfDay=nextTime;
+  weather=nextWeather;
+  applyEnvironment(true);
+  if(weatherChanged){
+   createRain();
+   for(const group of chunks.values())disposeGroup(group);
+   chunks.clear();
+   updateWorld();
+  }
+ }
+}
+
+/* =========================================================
+   LANDMARKS: KARNAPHULI TUNNEL, KAPTAI LAKE & RANGAMATI BRIDGE, PETROL PUMPS
+   ========================================================= */
+
+petrolPumpStations=[
+ {id:"pump_1",brand:"PADMA OIL CO.",bn:"পদ্মা অয়েল পেট্রোল পাম্প",meters:3400,side:-1},
+ {id:"pump_2",brand:"MEGHNA PETROLEUM",bn:"মেঘনা পেট্রোলিয়াম স্টেশন",meters:29200,side:1},
+ {id:"pump_3",brand:"JAMUNA OIL CO.",bn:"যমুনা অয়েল সার্ভিস স্টেশন",meters:68400,side:-1},
+ {id:"pump_4",brand:"PADMA HILL STATION",bn:"পদ্মা পাহাড়ি সার্ভিস পাম্প",meters:94500,side:1}
+];
+
+function createKarnaphuliTunnel3D(parent,chunkCenter){
+ const startM=52200;
+ const endM=53200;
+ const group=new THREE.Group();
+ const steps=64;
+ const tunnelHalfW=12.5;
+ const tunnelH=7.4;
+
+ const wallPos=[];
+ const wallIdx=[];
+ const lightPos=[];
+
+ for(let i=0;i<=steps;i++){
+  const t=i/steps;
+  const m=THREE.MathUtils.lerp(startM,endM,t);
+  const wz=-m;
+  const cx=getRoadCenterX(wz);
+  const ang=getRoadTangentAngle(wz);
+  const baseY=getBaseRoadY(m);
+  const lz=wz-chunkCenter;
+  const rx=Math.cos(ang);
+  const rz=Math.sin(ang);
+
+  // Left wall, right wall, and arched concrete ceiling vertices
+  const lx=cx-rx*tunnelHalfW;
+  const lzLeft=lz-rz*tunnelHalfW;
+  const rxOut=cx+rx*tunnelHalfW;
+  const rzRight=lz+rz*tunnelHalfW;
+
+  wallPos.push(
+   lx,baseY,lzLeft,
+   lx,baseY+tunnelH,lzLeft,
+   cx,baseY+tunnelH+1.2,lz,
+   rxOut,baseY+tunnelH,rzRight,
+   rxOut,baseY,rzRight
+  );
+
+  if(i<steps){
+   const b=i*5;
+   const n=(i+1)*5;
+   // Left wall inner face
+   wallIdx.push(b+0,b+1,n+1, b+0,n+1,n+0);
+   // Ceiling left & right segments
+   wallIdx.push(b+1,b+2,n+2, b+1,n+2,n+1);
+   wallIdx.push(b+2,b+3,n+3, b+2,n+3,n+2);
+   // Right wall inner face
+   wallIdx.push(b+3,b+4,n+4, b+3,n+4,n+3);
+  }
+
+  if(i%4===1&&i<steps){
+   lightPos.push({x:cx,y:baseY+tunnelH+0.7,z:lz,ang});
+  }
+ }
+
+ const geo=new THREE.BufferGeometry();
+ geo.setAttribute("position",new THREE.Float32BufferAttribute(wallPos,3));
+ geo.setIndex(wallIdx);
+ geo.computeVertexNormals();
+ const shell=new THREE.Mesh(geo,M.flyoverConcrete);
+ shell.receiveShadow=true;
+ group.add(shell);
+
+ // Repeated overhead LED strip lights & exhaust fans
+ for(const lp of lightPos){
+  const fixture=new THREE.Mesh(boxGeo,M.lamp);
+  fixture.scale.set(4.2,0.16,0.45);
+  fixture.position.set(lp.x,lp.y,lp.z);
+  fixture.rotation.y=lp.ang;
+  group.add(fixture);
+ }
+
+ // Tunnel Portal Signboard at entrance
+ const portalZ=-startM-chunkCenter;
+ const portalX=getRoadCenterX(-startM);
+ const portalAng=getRoadTangentAngle(-startM);
+ const portalY=getBaseRoadY(startM);
+ const canvas=document.createElement("canvas");
+ canvas.width=1024;canvas.height=220;
+ const ctx=canvas.getContext("2d");
+ ctx.fillStyle="#0d2b45";
+ ctx.fillRect(0,0,1024,220);
+ ctx.strokeStyle="#f2d477";ctx.lineWidth=10;
+ ctx.strokeRect(8,8,1008,204);
+ ctx.fillStyle="#ffffff";
+ ctx.font="900 50px 'Noto Sans Bengali',sans-serif";ctx.textAlign="center";
+ ctx.fillText("কর্ণফুলী টানেল • KARNAPHULI TUNNEL",512,86);
+ ctx.fillStyle="#f2d477";
+ ctx.font="700 34px 'Noto Sans Bengali',sans-serif";
+ ctx.fillText("দৈর্ঘ্য ১০০০ মিটার • ভেতরে ওভারটেকিং নিষিদ্ধ",512,158);
+ const tex=new THREE.CanvasTexture(canvas);
+ tex.colorSpace=THREE.SRGBColorSpace;
+ tex.needsUpdate=true;
+ const pSign=new THREE.Mesh(new THREE.PlaneGeometry(16,2.2),new THREE.MeshBasicMaterial({map:tex}));
+ pSign.position.set(portalX,portalY+tunnelH+1.8,portalZ+0.3);
+ pSign.rotation.y=portalAng;
+ group.add(pSign);
+
+ parent.add(group);
+}
+
+function createKaptaiAndRangamatiLandmarks3D(parent,chunkCenter){
+ // Kaptai Lake water basin along 89.5 KM - 92.5 KM
+ const lakeMeters=90500;
+ const lakeZ=-lakeMeters;
+ const lakeX=getRoadCenterX(lakeZ);
+ const lakeY=getBaseRoadY(lakeMeters)-5.5;
+ const lakeMat=new THREE.MeshStandardMaterial({
+  color:0x145369,
+  roughness:0.18,
+  metalness:0.35
+ });
+ const lakeMesh=new THREE.Mesh(new THREE.PlaneGeometry(240,360),lakeMat);
+ lakeMesh.rotation.x=-Math.PI/2;
+ lakeMesh.position.set(lakeX+115,lakeY,lakeZ-chunkCenter);
+ parent.add(lakeMesh);
+
+ // Rangamati Hanging Bridge Landmark at 101.8 KM
+ const bridgeMeters=101800;
+ const bridgeZ=-bridgeMeters;
+ const bridgeX=getRoadCenterX(bridgeZ);
+ const bridgeAng=getRoadTangentAngle(bridgeZ);
+ const bridgeY=getBaseRoadY(bridgeMeters);
+ const bGroup=new THREE.Group();
+ bGroup.position.set(bridgeX+24,bridgeY-1.5,bridgeZ-chunkCenter);
+ bGroup.rotation.y=bridgeAng;
+
+ addBox(bGroup,5.2,0.45,74,M.trunk,0,0,0);
+ for(const tz of [-34,34]){
+  addBox(bGroup,0.65,12.5,0.65,M.flyoverConcrete,-2.5,6.0,tz);
+  addBox(bGroup,0.65,12.5,0.65,M.flyoverConcrete,2.5,6.0,tz);
+  addBox(bGroup,5.8,0.55,0.85,M.flyoverConcrete,0,12.2,tz);
+ }
+ // Decorative hanging bridge arch & cable stays
+ addBox(bGroup,0.14,0.14,76,M.gold,-2.4,8.2,0);
+ addBox(bGroup,0.14,0.14,76,M.gold,2.4,8.2,0);
+
+ parent.add(bGroup);
+}
+
+function createPetrolPump3D(pump,parent,chunkCenter){
+ const wz=-pump.meters;
+ const roadX=getRoadCenterX(wz);
+ const roadAng=getRoadTangentAngle(wz);
+ const baseY=getBaseRoadY(pump.meters);
+ const rw=getZoneRoadWidth(pump.meters);
+ const side=pump.side;
+
+ const group=new THREE.Group();
+ group.position.set(roadX+side*(rw/2+9.5),baseY,wz-chunkCenter);
+ group.rotation.y=roadAng;
+
+ // Forecourt apron & canopy
+ addBox(group,12.0,0.22,16.0,M.sidewalk,0,0.11,0);
+ addBox(group,10.5,0.55,9.5,M.green,0,4.8,0);
+ addBox(group,10.7,0.18,9.7,M.gold,0,5.12,0);
+ for(const px of [-4.2,4.2]){
+  for(const pz of [-3.6,3.6]){
+   addCylinder(group,0.26,4.7,M.white,px,2.35,pz);
+  }
+ }
+ // Fuel dispensers
+ for(const dz of [-1.8,1.8]){
+  addBox(group,0.95,1.85,1.35,M.red,-1.5,1.1,dz);
+  addBox(group,0.95,1.85,1.35,M.green,1.5,1.1,dz);
+ }
+ // Station signage
+ const canvas=document.createElement("canvas");
+ canvas.width=768;canvas.height=160;
+ const ctx=canvas.getContext("2d");
+ ctx.fillStyle="#0f3b24";
+ ctx.fillRect(0,0,768,160);
+ ctx.strokeStyle="#f2d477";ctx.lineWidth=8;
+ ctx.strokeRect(6,6,756,148);
+ ctx.fillStyle="#f2d477";
+ ctx.font="900 40px 'Noto Sans Bengali',sans-serif";ctx.textAlign="center";
+ ctx.fillText(pump.bn,384,62);
+ ctx.fillStyle="#ffffff";
+ ctx.font="bold 28px Arial,sans-serif";
+ ctx.fillText(`${pump.brand} • FUEL & SERVICE`,384,118);
+ const tex=new THREE.CanvasTexture(canvas);
+ tex.colorSpace=THREE.SRGBColorSpace;
+ tex.needsUpdate=true;
+ const sign=new THREE.Mesh(new THREE.PlaneGeometry(9.6,1.2),new THREE.MeshBasicMaterial({map:tex}));
+ sign.position.set(0,4.8,4.82);
+ group.add(sign);
+
+ parent.add(group);
+}
+
+function updatePetrolPumpProximity(dt){
+ nearbyPumpStation=null;
+ if(onFlyover)return;
+ for(const p of petrolPumpStations){
+  if(Math.abs(distance-p.meters)<22){
+   nearbyPumpStation=p;
+   break;
+  }
+ }
+ if(nearbyPumpStation&&Math.abs(speed)<4&&(fuel<98||damage>1)){
+  if(performance.now()-lastPumpActionTime>3500){
+   lastPumpActionTime=performance.now();
+   const cost=Math.min(coins,120);
+   coins-=cost;
+   fuel=100;
+   damage=Math.max(0,damage-25);
+   updateStats();
+   saveGame();
+   playTickSound(true);
+   showToast(`⛽ ${nearbyPumpStation.brand}: REFILLED & REPAIRED (-${cost} BDT)`);
+  }
+ }
+}
+
+/* =========================================================
+   ACTIVE POLICE PURSUIT SYSTEM (CONNECTED TO policeHeat)
+   ========================================================= */
+
+function spawnPursuitCruiser(){
+ if(pursuitCruisers.length>=2)return;
+ const zOffset=Math.random()>0.45?42:-58;
+ const z=player.position.z+zOffset;
+ const lane=roadOffset>=0?6.2:-6.2;
+ if(!isSpawnClear(lane,z,24))return;
+
+ const m=Math.max(0,-z);
+ const x=getRoadCenterX(z)+lane;
+ const y=getBaseRoadY(m)+(onFlyover?getFlyoverDeckY(m):0);
+
+ const group=new THREE.Group();
+ addBox(group,2.05,0.82,4.5,M.policeWhite,0,0.72,0);
+ addBox(group,1.78,0.72,2.2,M.policeBlue,0,1.42,-0.1);
+ const blue=addBox(group,0.48,0.18,0.24,M.policeBeaconBlue,-0.44,1.86,-0.1);
+ const red=addBox(group,0.48,0.18,0.24,M.policeBeaconRed,0.44,1.86,-0.1);
+ policeCarLights.push({blue,red});
+
+ group.position.set(x,y,z);
+ group.rotation.y=getRoadTangentAngle(z);
+ scene.add(group);
+
+ pursuitCruisers.push({
+  group,x,y,z,laneOffset:lane,
+  speed:Math.max(22,Math.abs(speed)/3.6*1.06),
+  isFlyover:onFlyover
+ });
+}
+
+function updatePolicePursuit(dt){
+ if(policeHeat>=65&&pursuitCruisers.length<2&&Math.random()<dt*0.65){
+  spawnPursuitCruiser();
+ }
+ if(policeHeat<25&&pursuitCruisers.length>0){
+  for(const pc of pursuitCruisers)disposeGroup(pc.group);
+  pursuitCruisers=[];
+  return;
+ }
+
+ const playerMs=Math.abs(speed)/3.6;
+ for(let i=pursuitCruisers.length-1;i>=0;i--){
+  const pc=pursuitCruisers[i];
+  const distToPlayer=Math.hypot(pc.x-player.position.x,pc.z-player.position.z);
+  if(distToPlayer>260){
+   disposeGroup(pc.group);
+   pursuitCruisers.splice(i,1);
+   continue;
+  }
+
+  // Steer toward player's lane with safe clearance
+  const desiredLane=THREE.MathUtils.clamp(roadOffset+(i===0?1.8:-1.8),-9.5,9.5);
+  pc.laneOffset=THREE.MathUtils.lerp(pc.laneOffset,desiredLane,Math.min(1,dt*2.0));
+
+  const targetSpd=playerMs+(pc.z<player.position.z?3.5:-2.5);
+  pc.speed=THREE.MathUtils.lerp(pc.speed,Math.max(8,targetSpd),Math.min(1,dt*2.8));
+  pc.z-=pc.speed*dt;
+
+  const m=Math.max(0,-pc.z);
+  pc.x=getRoadCenterX(pc.z)+pc.laneOffset;
+  pc.y=getBaseRoadY(m)+(pc.isFlyover?getFlyoverDeckY(m):0);
+  pc.group.position.set(pc.x,pc.y,pc.z);
+  pc.group.rotation.y=getRoadTangentAngle(pc.z);
+
+  if(Math.abs(pc.y-playerY)<1.5&&Math.abs(pc.x-player.position.x)<2.2&&Math.abs(pc.z-player.position.z)<4.4){
+   pc.laneOffset+=(pc.x>=player.position.x?2.4:-2.4);
+   if(performance.now()-lastCollision>850){
+    handleCollision(38,pc.x,pc.z);
+   }
+  }
+ }
+}
+
+/* =========================================================
+   PASSENGER PICKUP & DROP-OFF MISSIONS (MURADPUR / GEC / NEW MARKET / AGRABAD)
+   ========================================================= */
+
+const PASSENGER_HUBS=[
+ {name:"MURADPUR",meters:600},
+ {name:"GEC CIRCLE",meters:9500},
+ {name:"NEW MARKET",meters:44000},
+ {name:"AGRABAD",meters:57000}
+];
+
+function ensurePassengerMarker(){
+ if(passengerMarkerGroup)return passengerMarkerGroup;
+ passengerMarkerGroup=new THREE.Group();
+ const beacon=new THREE.Mesh(
+  new THREE.CylinderGeometry(1.1,1.1,0.15,18),
+  new THREE.MeshBasicMaterial({color:0x39a868,transparent:true,opacity:0.75})
+ );
+ beacon.position.y=0.08;
+ passengerMarkerGroup.add(beacon);
+ scene.add(passengerMarkerGroup);
+ return passengerMarkerGroup;
+}
+
+function updatePassengerMissions(dt){
+ const marker=ensurePassengerMarker();
+ if(!passengerState.active){
+  passengerState.cooldown-=dt;
+  if(passengerState.cooldown<=0&&Math.abs(speed)<25){
+   const nearHub=PASSENGER_HUBS.find(h=>Math.abs(distance-h.meters)<1200);
+   if(nearHub){
+    const others=PASSENGER_HUBS.filter(h=>h.name!==nearHub.name);
+    const dest=others[Math.floor(Math.random()*others.length)];
+    passengerState.active=true;
+    passengerState.stage="to_pickup";
+    passengerState.pickupName=nearHub.name;
+    passengerState.pickupMeters=nearHub.meters;
+    passengerState.dropoffName=dest.name;
+    passengerState.dropoffMeters=dest.meters;
+    passengerState.baseFare=Math.max(250,Math.round(Math.abs(dest.meters-nearHub.meters)*0.025));
+    passengerState.tipPool=200;
+    passengerState.startTime=performance.now();
+    showToast(`🚕 PASSENGER REQUEST AT ${nearHub.name} → ${dest.name}`);
+   }else{
+    passengerState.cooldown=5.0;
+   }
+  }
+  marker.visible=false;
+  return;
+ }
+
+ const targetM=passengerState.stage==="to_pickup"?passengerState.pickupMeters:passengerState.dropoffMeters;
+ const tz=-targetM;
+ marker.visible=true;
+ marker.position.set(getRoadCenterX(tz),getBaseRoadY(targetM),tz);
+
+ const distDiff=Math.abs(distance-targetM);
+ if(distDiff<28&&Math.abs(speed)<22){
+  if(passengerState.stage==="to_pickup"){
+   passengerState.stage="to_dropoff";
+   showToast(`🚕 PASSENGER BOARDED! DRIVE TO ${passengerState.dropoffName}`);
+   playTickSound(true);
+  }else if(passengerState.stage==="to_dropoff"){
+   const elapsedSec=(performance.now()-passengerState.startTime)/1000;
+   const tip=elapsedSec<120&&damage<25?passengerState.tipPool:50;
+   const payout=passengerState.baseFare+tip;
+   coins+=payout;
+   updateStats();
+   saveGame();
+   playTickSound(true);
+   showToast(`🎉 DROPPED AT ${passengerState.dropoffName}! FARE +${payout} BDT`);
+   passengerState.active=false;
+   passengerState.stage="idle";
+   passengerState.cooldown=12.0;
+   marker.visible=false;
+  }
+ }
+}
+
+/* =========================================================
+   PHOTO MODE POINTER ORBIT & HEIGHT CONTROLS
+   ========================================================= */
+
+$("photoHeightBtn").addEventListener("click",()=>{
+ photoPitchOffset=photoPitchOffset<0.35?0.52:photoPitchOffset<0.5?0.32:0.12;
+});
+
+renderer.domElement.addEventListener("pointerdown",e=>{
+ if(!photoMode)return;
+ photoOrbitPointer=e.pointerId;
+ photoLastX=e.clientX;
+ photoLastY=e.clientY;
+});
+
+renderer.domElement.addEventListener("pointermove",e=>{
+ if(!photoMode||photoOrbitPointer!==e.pointerId)return;
+ const dx=e.clientX-photoLastX;
+ const dy=e.clientY-photoLastY;
+ photoLastX=e.clientX;
+ photoLastY=e.clientY;
+ photoAngleOffset-=dx*0.008;
+ photoZoomDist=THREE.MathUtils.clamp(photoZoomDist+dy*0.03,4.5,18.0);
+});
+
+renderer.domElement.addEventListener("pointerup",e=>{
+ if(photoOrbitPointer===e.pointerId)photoOrbitPointer=null;
+});
+renderer.domElement.addEventListener("pointercancel",e=>{
+ if(photoOrbitPointer===e.pointerId)photoOrbitPointer=null;
+});
+
+/* Wire Settings Radio & Auto Environment Controls */
+if($("autoEnvSelect")){
+ $("autoEnvSelect").addEventListener("change",e=>{
+  autoEnvCycle=(e.target.value==="auto");
+  saveGame();
+  showToast(autoEnvCycle?"AUTO TIME & WEATHER ENABLED":"MANUAL ENVIRONMENT MODE");
+ });
+}
+if($("radioPowerBtn")){
+ $("radioPowerBtn").addEventListener("click",()=>setRadioPower(!radioEnabled));
+}
+if($("radioPlayPauseBtn")){
+ $("radioPlayPauseBtn").addEventListener("click",toggleRadioPlayPause);
+}
+if($("radioStationSelect")){
+ $("radioStationSelect").addEventListener("change",e=>selectRadioStation(Number(e.target.value)));
+}
+if($("radioVolumeInput")){
+ $("radioVolumeInput").addEventListener("input",e=>{
+  radioVolume=Number(e.target.value)/100;
+  if(radioAudio)radioAudio.volume=radioVolume;
+  updateRadioUI();
+  saveGame();
+ });
+}
+
+const origOpenSettings=openSettings;
+openSettings=function(fromPause=false){
+ origOpenSettings(fromPause);
+ if($("autoEnvSelect"))$("autoEnvSelect").value=autoEnvCycle?"auto":"manual";
+ if($("radioStationSelect"))$("radioStationSelect").value=String(radioStationIndex);
+ if($("radioVolumeInput"))$("radioVolumeInput").value=Math.round(radioVolume*100);
+ updateRadioUI();
+};
+
+const origReturnHome=returnHome;
+returnHome=function(){
+ if(radioEnabled)setRadioPower(false);
+ origReturnHome();
+};
+
+/* Hook landmarks, pursuit, petrol pumps, passenger missions & auto env into chunk & frame loops */
+const origCreateRoadChunk=createRoadChunk;
+createRoadChunk=function(index){
+ origCreateRoadChunk(index);
+ const group=chunks.get(index);
+ if(!group)return;
+ const center=-index*CONFIG.CHUNK_LENGTH;
+ const start=index*CONFIG.CHUNK_LENGTH;
+ const end=(index+1)*CONFIG.CHUNK_LENGTH;
+
+ if(52200>=start&&52200<end){
+  createKarnaphuliTunnel3D(group,center);
+ }
+ if(90500>=start&&90500<end){
+  createKaptaiAndRangamatiLandmarks3D(group,center);
+ }
+ for(const p of petrolPumpStations){
+  if(p.meters>=start&&p.meters<end){
+   createPetrolPump3D(p,group,center);
+  }
+ }
+};
+
+const origAnimate=animate;
+animate=function(now){
+ if(running&&!paused){
+  const dtStep=lastTime?Math.min((now-lastTime)/1000,0.05):0.016;
+  updateAutoEnvironment(dtStep);
+  updatePetrolPumpProximity(dtStep);
+  updatePolicePursuit(dtStep);
+  updatePassengerMissions(dtStep);
+ }
+ origAnimate(now);
+};
 
 /* =========================================================
    WORLD INITIALIZATION & MAIN ANIMATION LOOP
