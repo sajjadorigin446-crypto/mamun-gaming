@@ -1335,9 +1335,6 @@ function material(color,roughness=.8,metalness=0,map=null){
 const M={
  road:material(0x23262b,.92,0.0,roadTexture),
  wetRoad:material(0x1b2026,.25,.18,roadTexture),
- // MeshBasicMaterial prevents directional sun from washing out the flyover deck into pale grey
- flyoverDeck:new THREE.MeshBasicMaterial({color:0x26292e,map:roadTexture}),
- flyoverWetDeck:new THREE.MeshBasicMaterial({color:0x181c21,map:roadTexture}),
  flyoverConcrete:material(0x6e6a62,.9,0.0),
  flyoverPillar:material(0x5a564f,.92,0.0),
  sidewalk:material(0x8d8980,.9),
@@ -2202,7 +2199,7 @@ function buildContinuousFlyoverStrip(startM,endM,chunkCenter,steps,deckMat){
 
   if(i<steps){
    const base=i*2;
-   topIndices.push(base,base+2,base+1, base+1,base+2,base+3);
+   topIndices.push(base,base+1,base+2, base+1,base+3,base+2);
    botIndices.push(base,base+1,base+2, base+1,base+3,base+2);
 
    const lBase=i*4;
@@ -2351,7 +2348,7 @@ function createRoadChunk(index){
  const area=getArea(index*CONFIG.CHUNK_LENGTH);
  const isWet=weather==="rain"||weather==="heavy_rain";
  const roadMat=isWet?M.wetRoad:M.road;
- const flyoverMat=isWet?M.flyoverWetDeck:M.flyoverDeck;
+ const flyoverMat=roadMat;
  const isStreetLit=timeOfDay==="night"||timeOfDay==="evening";
 
  const sliceCount=Math.round(CONFIG.CHUNK_LENGTH/CONFIG.SLICE_LENGTH);
@@ -4371,246 +4368,170 @@ $("lightBtn").addEventListener("click",()=>{
 $("hazardBtn").addEventListener("click",()=>{
  hazard=!hazard;
  $("hazardBtn").classList.toggle("active",hazard);
- if(!hazard){
-  for(const lamp of hazardLamps)lamp.visible=false;
-  $("hazardBtn").style.opacity="1";
- }
+ playTickSound(hazard);
  showToast(hazard?"HAZARD LIGHTS ON":"HAZARD LIGHTS OFF");
 });
 
 $("handbrakeBtn").addEventListener("click",()=>{
  handbrake=!handbrake;
  $("handbrakeBtn").classList.toggle("active",handbrake);
- playTickSound(false);
+ playTickSound(handbrake);
  showToast(handbrake?"HANDBRAKE ENGAGED":"HANDBRAKE RELEASED");
 });
 
 $("parkBtn").addEventListener("click",()=>{
- if(Math.abs(speed)>2){
-  showToast("STOP VEHICLE TO REPAIR");
-  return;
- }
- if(damage<=0){
-  showToast("VEHICLE ALREADY AT 100% CONDITION");
-  return;
- }
- damage=0;
- updateStats();
- saveGame();
- showToast("VEHICLE REPAIRED");
-});
-
-$("parkGearBtn").addEventListener("click",()=>{
  if(Math.abs(speed)>3){
-  showToast("SLOW DOWN BEFORE PARKING");
+  showToast("STOP VEHICLE TO PARK & REPAIR");
   return;
  }
  parked=!parked;
+ $("parkBtn").classList.toggle("active",parked);
  if(parked){
-  speed=0;
-  accelerator=false;
-  braking=false;
+  gear="P";
+  updateGearButtons();
+  if(damage>0){
+   damage=0;
+   updateStats();
+   showToast("PARKED • VEHICLE REPAIRED TO 100%");
+  }else{
+   showToast("VEHICLE PARKED");
+  }
+ }else{
+  gear="D";
+  updateGearButtons();
+  showToast("READY TO DRIVE");
  }
- updateGearButtons();
- showToast(parked?"PARK GEAR (P)":"PARK RELEASED");
 });
-
-$("reverseBtn").addEventListener("click",()=>{
- if(Math.abs(speed)>5){
-  showToast("STOP BEFORE CHANGING GEAR");
-  return;
- }
- gear="R";
- parked=false;
- updateGearButtons();
- showToast("REVERSE GEAR (R)");
-});
-
-$("driveBtn").addEventListener("click",()=>{
- if(Math.abs(speed)>5){
-  showToast("STOP BEFORE CHANGING GEAR");
-  return;
- }
- gear="D";
- parked=false;
- updateGearButtons();
- showToast("DRIVE GEAR (D)");
-});
-
-$("neutralBtn").addEventListener("click",()=>{
- gear="N";
- parked=false;
- updateGearButtons();
- showToast("NEUTRAL GEAR (N)");
-});
-
-function updateGearButtons(){
- $("parkGearBtn").classList.toggle("active",parked);
- $("reverseBtn").classList.toggle("active",!parked&&gear==="R");
- $("driveBtn").classList.toggle("active",!parked&&gear==="D");
- $("neutralBtn").classList.toggle("active",!parked&&gear==="N");
-}
 
 $("refuelBtn").addEventListener("click",()=>{
- if(Math.abs(speed)>2){
+ if(Math.abs(speed)>3){
   showToast("STOP VEHICLE TO REFUEL");
   return;
  }
+ if(fuel>=99){
+  showToast("FUEL TANK ALREADY FULL");
+  return;
+ }
  fuel=100;
- nitro=100;
  updateStats();
- saveGame();
- showToast("FUEL & NITRO REFILLED (100%)");
+ playTickSound(true);
+ showToast("FUEL TANK REFILLED (100%)");
+});
+
+function updateGearButtons(){
+ $("parkGearBtn").classList.toggle("active",gear==="P");
+ $("reverseBtn").classList.toggle("active",gear==="R");
+ $("neutralBtn").classList.toggle("active",gear==="N");
+ $("driveBtn").classList.toggle("active",gear==="D");
+}
+
+function setGear(newGear){
+ if(Math.abs(speed)>15&&newGear==="R"){
+  showToast("SLOW DOWN BEFORE SHIFTING TO REVERSE");
+  return;
+ }
+ gear=newGear;
+ parked=(newGear==="P");
+ $("parkBtn").classList.toggle("active",parked);
+ updateGearButtons();
+ playTickSound(true);
+}
+
+$("parkGearBtn").addEventListener("click",()=>setGear("P"));
+$("reverseBtn").addEventListener("click",()=>setGear("R"));
+$("neutralBtn").addEventListener("click",()=>setGear("N"));
+$("driveBtn").addEventListener("click",()=>setGear("D"));
+
+window.addEventListener("resize",()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+ const rainCanvas=$("rainOverlay");
+ rainCanvas.width=innerWidth;
+ rainCanvas.height=innerHeight;
 });
 
 /* =========================================================
-   INITIALIZATION & MAIN LOOP
+   WORLD INITIALIZATION & MAIN ANIMATION LOOP
    ========================================================= */
 
 function initializeWorld(){
- if(initialized)return;
- initialized=true;
-
- roadOffset=-6.8;
- const startZ=-distance;
- const startRoadX=getRoadCenterX(startZ);
- const deckY=getFlyoverDeckY(distance);
- onFlyover=deckY>0.03&&Math.abs(roadOffset)<(CONFIG.FLYOVER_WIDTH/2-1.1);
- playerY=onFlyover?deckY:0;
-
- player.position.set(startRoadX+roadOffset,playerY,startZ);
+ player.position.set(getRoadCenterX(-distance)+roadOffset,0,-distance);
+ player.rotation.y=getRoadTangentAngle(-distance);
 
  buildPlayerVehicle();
  updateCharacter();
-
+ applyEnvironment(false);
+ applyGraphics();
  updateWorld();
  createTraffic();
-
- applyEnvironment(true);
- createRain();
- applyGraphics();
-
- camera.position.set(player.position.x,playerY+6.8,player.position.z+14.8);
- camera.lookAt(player.position.x,playerY+1,player.position.z-10);
-
  updateLocation();
- drawMap();
  updateStats();
+ drawMap();
+
+ initialized=true;
 }
 
-function animate(time){
+function animate(now){
  requestAnimationFrame(animate);
 
- const rawDt=lastTime?(time-lastTime)/1000:0;
- const dt=Math.min(Math.max(rawDt,0),.05);
- lastTime=time;
+ if(!lastTime)lastTime=now;
+ const dt=Math.min((now-lastTime)/1000,0.05);
+ lastTime=now;
 
  if(running&&!paused){
   updatePlayer(dt);
-  updateTraffic(dt);
   updateWorld();
-  updateCamera(dt);
-  updateRain(dt);
+  updateTraffic(dt);
   updateParticles(dt);
-  updateEngine();
-  updateMissionProgress(dt);
-
+  updateRain(dt);
+  updateCamera(dt);
   updateLocation();
+  updateMissionProgress(dt);
+  updateEngine();
   drawMap();
 
+  blinkState=Math.floor(now/420)%2===0;
   if(hazard){
-   blinkState=Math.floor(time/420)%2===0;
-   if(blinkState!==lastBlinkState){
-    lastBlinkState=blinkState;
-    playTickSound(blinkState);
-    $("hazardBtn").style.opacity=blinkState?"1":".45";
-    for(const lamp of hazardLamps){
-     lamp.visible=blinkState;
-    }
-   }
+   for(const lamp of hazardLamps)lamp.visible=blinkState;
+   if(blinkState!==lastBlinkState)playTickSound(blinkState);
+  }else{
+   for(const lamp of hazardLamps)lamp.visible=false;
   }
+  lastBlinkState=blinkState;
 
   saveAccumulator+=dt;
   if(saveAccumulator>=5){
    saveAccumulator=0;
    saveGame();
   }
-
-  renderer.render(scene,camera);
  }
+
+ renderOnce();
 }
 
 /* =========================================================
-   RESIZE & LOAD
+   BOOT SEQUENCE
    ========================================================= */
 
-function resizeGame(){
- const width=innerWidth;
- const height=innerHeight;
- camera.aspect=width/height;
- camera.updateProjectionMatrix();
- renderer.setSize(width,height);
- applyGraphics();
-}
-
-window.addEventListener("resize",resizeGame);
-window.addEventListener("orientationchange",()=>{
- setTimeout(resizeGame,200);
-});
-
-document.addEventListener("visibilitychange",()=>{
- if(document.hidden){
-  resetControls();
-  if(running&&!paused)pauseGame();
-  saveGame();
- }
-});
-
-window.addEventListener("pagehide",saveGame);
-
-window.addEventListener("error",event=>{
- console.error("GAME ERROR:",event.message);
-});
-
-window.addEventListener("unhandledrejection",event=>{
- console.error("ASYNC ERROR:",event.reason);
-});
-
-async function initializeGame(){
+async function boot(){
  loadSave();
-
- $("weatherSelect").value=weather;
- $("timeSelect").value=timeOfDay;
- $("qualitySelect").value=graphicsQuality;
-
- $("loadingStatus").textContent="LOADING VEHICLE MODELS...";
- await loadCustomGLB();
-
- buildPlayerVehicle();
- updateCharacter();
  updateMenuSummary();
 
- applyEnvironment(true);
- applyGraphics();
+ $("loadingStatus").textContent="LOADING 3D VEHICLE ASSETS...";
+ await loadCustomGLB();
 
+ $("loadingStatus").textContent="GENERATING CHATTOGRAM HIGHWAY...";
  initializeWorld();
+ renderOnce();
 
- $("loading").style.display="none";
- requestAnimationFrame(animate);
+ setTimeout(()=>{
+  $("loading").style.display="none";
+  requestAnimationFrame(animate);
+ },450);
 }
 
-try{
- initializeGame();
-}catch(error){
- console.error("MAMUN'S DRIVE ERROR",error);
- $("loading").innerHTML=
-  '<div class="logo">MAMUN\'S DRIVE</div>'+
-  '<p style="color:#d4af37">WORLD INITIALIZATION FAILED</p>'+
-  '<p style="color:#999;font-size:11px;text-align:center;padding:15px">'+
-  'Check WebGL, internet connection and browser compatibility.'+
-  '</p>'+
-  '<button onclick="location.reload()" style="padding:12px 24px;background:#d4af37;color:#080808;font-weight:bold;border:0;border-radius:6px">RELOAD GAME</button>';
-}
+boot();
 </script>
 </body>
 </html>
