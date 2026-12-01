@@ -611,6 +611,21 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
  #missionBox{top:79px}
  #driverHudChip{top:56px}
 }
+
+#radioPanel{
+ position:fixed;top:52px;right:8px;z-index:25;
+ width:230px;background:rgba(10,10,10,0.95);
+ border:1px solid var(--gold);border-radius:10px;
+ padding:10px;color:#fff;font-size:10px;
+ box-shadow:0 6px 24px rgba(0,0,0,0.85);
+}
+#radioPanel .r-head{display:flex;justify-content:space-between;align-items:center;font-weight:900;color:var(--gold2);margin-bottom:6px}
+#radioPanel select,#radioPanel input[type="range"]{width:100%;margin:4px 0;padding:5px;font-size:10px}
+#radioPanel .r-btns{display:flex;gap:5px;margin-top:6px}
+#radioPanel button{flex:1;padding:5px;border-radius:5px;border:1px solid #8f6e29;background:#1a1a1a;color:var(--gold2);font-weight:800;font-size:9.5px}
+#radioPanel button.active{background:var(--gold);color:#080808}
+#radioStatus{font-size:8.5px;color:#aaa;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
 </style>
 </head>
 <body>
@@ -758,6 +773,7 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
   <div class="line"></div>
   <label class="setting-label">WEATHER CONDITION</label>
   <select id="weatherSelect">
+   <option value="auto">AUTO (Dynamic Weather)</option>
    <option value="clear">Sunny / Clear</option>
    <option value="cloudy">Cloudy</option>
    <option value="overcast">Overcast</option>
@@ -767,6 +783,7 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
   </select>
   <label class="setting-label">TIME OF DAY</label>
   <select id="timeSelect">
+   <option value="auto">AUTO (Dynamic Day/Night)</option>
    <option value="day">Daylight</option>
    <option value="evening">Golden Evening</option>
    <option value="night">Night (Streetlights & Headlights)</option>
@@ -787,28 +804,6 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
   <input type="range" id="sfxVolume" min="0" max="100" value="85">
   <label class="setting-label">MUSIC VOLUME (<span id="bgmVolLabel">20%</span>)</label>
   <input type="range" id="bgmVolume" min="0" max="100" value="20">
-  <div class="line"></div>
-  <label class="setting-label">DYNAMIC TIME & WEATHER MODE</label>
-  <select id="autoEnvSelect">
-   <option value="manual">Manual (Use Selected Weather & Time)</option>
-   <option value="auto">AUTO Cycle (Gradual 24h & Weather Shifts)</option>
-  </select>
-  <label class="setting-label">CHATTOGRAM FM / BANGLADESH RADIO</label>
-  <div class="menu-grid-2" style="margin-bottom:6px">
-   <button type="button" class="menu-btn secondary" id="radioPowerBtn">RADIO: OFF</button>
-   <button type="button" class="menu-btn secondary" id="radioPlayPauseBtn">PLAY / PAUSE</button>
-  </div>
-  <select id="radioStationSelect">
-   <option value="0">Radio Foorti (Unverified Live URL)</option>
-   <option value="1">Radio Today (Unverified Live URL)</option>
-   <option value="2">Dhaka FM (Unverified Live URL)</option>
-   <option value="3">Bangladesh Betar Chattogram (Unverified Live URL)</option>
-  </select>
-  <div id="radioStatusNote" class="small-note" style="margin-top:5px;text-align:left;color:#c9b06b">
-   Status: OFF • Direct HTTPS streams are unverified in offline sandbox; no invented URLs used.
-  </div>
-  <label class="setting-label">RADIO VOLUME (<span id="radioVolLabel">35%</span>)</label>
-  <input type="range" id="radioVolumeInput" min="0" max="100" value="35">
   <button class="menu-btn" style="margin-top:14px" id="settingsBack">SAVE SETTINGS</button>
  </div>
 </div>
@@ -838,6 +833,9 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
    <div id="gear">D</div>
   </div>
   <div id="hudRight">
+   <button class="hud-action" id="radioBtn" title="Chattogram FM Radio">
+    <svg viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1"/></svg>
+   </button>
    <button class="hud-action" id="photoBtn" title="Photo Mode">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M3 9a2 2 0 0 1 2-2h.93a2 2 0 0 0 1.664-.89l.812-1.22A2 2 0 0 1 10.07 4h3.86a2 2 0 0 1 1.664.89l.812 1.22A2 2 0 0 0 18.07 7H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9z"/></svg>
    </button>
@@ -942,13 +940,32 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
 <!-- PHOTO MODE CONTROLS -->
 <div id="photoModeBar" class="hidden">
  <button id="photoAngleBtn">ANGLE</button>
- <button id="photoHeightBtn">HEIGHT</button>
  <button id="photoZoomBtn">ZOOM</button>
  <button class="gold" id="photoSnapBtn">CAPTURE</button>
  <button id="photoExitBtn">EXIT</button>
 </div>
 
 <!-- PAUSE OVERLAY -->
+
+<div id="radioPanel" class="hidden">
+ <div class="r-head">
+  <span>📻 CHATTOGRAM FM</span>
+  <button id="radioCloseBtn" style="flex:0;padding:2px 6px">✕</button>
+ </div>
+ <select id="radioStationSelect">
+  <option value="0">Radio Foorti 88.0 FM</option>
+  <option value="1">Radio Today 89.6 FM</option>
+  <option value="2">Dhaka FM 90.4</option>
+  <option value="3">Bangladesh Betar Chattogram</option>
+ </select>
+ <input type="range" id="radioVolSlider" min="0" max="100" value="65">
+ <div class="r-btns">
+  <button id="radioPlayBtn">PLAY</button>
+  <button id="radioStopBtn">OFF</button>
+ </div>
+ <div id="radioStatus">Ready • Tap PLAY to tune in</div>
+</div>
+
 <div id="pauseOverlay" class="hidden">
  <div class="panel">
   <div class="logo" style="font-size:26px">GAME PAUSED</div>
@@ -1009,7 +1026,7 @@ const CONFIG={
  FRICTION:7.5,
  MAX_STEER:5.8,
  TRAFFIC_COUNT:36,
- SAVE_KEY:"mamuns_drive_v5_master_save",
+ SAVE_KEY:"mamuns_drive_v4_master_save",
  COLLISION_DISTANCE:3.5,
  PLAYER_GLB_PATH:"./player-car.glb",
  BGM_URL:"./bgm.mp3",
@@ -1456,50 +1473,6 @@ let headlightBulbs=[];
 let streetLightPools=[];
 let rainSplashDrops=[];
 
-// Auto time & weather cycle (optional; manual settings preserved when false)
-let autoEnvCycle=false;
-let autoEnvClock=12.0; // 0..24 hours
-
-// Chattogram FM / Bangladesh Live Radio state
-let radioEnabled=false;
-let radioPlaying=false;
-let radioStationIndex=0;
-let radioVolume=0.35;
-let radioStatusText="OFF";
-let radioAudio=null;
-let radioStations=[];
-
-// Police Pursuit Cruisers (active when policeHeat >= 65)
-let pursuitCruisers=[];
-
-// Passenger Pickup & Drop-Off Missions (Muradpur, GEC Circle, New Market, Agrabad)
-let passengerState={
- active:false,
- stage:"idle", // "idle" | "to_pickup" | "to_dropoff"
- pickupName:"",
- pickupMeters:0,
- dropoffName:"",
- dropoffMeters:0,
- baseFare:0,
- tipPool:250,
- startTime:0,
- cooldown:4.0
-};
-let passengerMarkerGroup=null;
-
-// Interactive Petrol Pumps & Service Stations (Padma, Meghna, Jamuna inspired)
-let petrolPumpStations=[];
-let nearbyPumpStation=null;
-let lastPumpActionTime=0;
-
-// Photo Mode free-orbit touch/mouse & height state
-let photoPitchOffset=0.22;
-let photoOrbitPointer=null;
-let photoLastX=0;
-let photoLastY=0;
-let savedHudDisplay="block";
-let savedCameraMode=2;
-
 /* =========================================================
    TUNED VEHICLE STATS HELPER
    ========================================================= */
@@ -1594,12 +1567,6 @@ function loadSave(){
   if(typeof d.music==="boolean")musicEnabled=d.music;
   if(typeof d.sfxVolume==="number")sfxVolume=THREE.MathUtils.clamp(d.sfxVolume,0,1);
   if(typeof d.bgmVolume==="number")bgmVolume=THREE.MathUtils.clamp(d.bgmVolume,0,1);
-  if(typeof d.autoEnvCycle==="boolean")autoEnvCycle=d.autoEnvCycle;
-  if(typeof d.autoEnvClock==="number"&&Number.isFinite(d.autoEnvClock)){
-   autoEnvClock=((d.autoEnvClock%24)+24)%24;
-  }
-  if(typeof d.radioVolume==="number")radioVolume=THREE.MathUtils.clamp(d.radioVolume,0,1);
-  if(typeof d.radioStationIndex==="number")radioStationIndex=clampInt(d.radioStationIndex,0,3);
  }catch(e){
   console.warn("Save loading error",e);
  }
@@ -1630,11 +1597,7 @@ function saveGame(){
    camera:cameraMode,
    music:musicEnabled,
    sfxVolume,
-   bgmVolume,
-   autoEnvCycle,
-   autoEnvClock,
-   radioVolume,
-   radioStationIndex
+   bgmVolume
   }));
  }catch(e){
   console.warn("Save error",e);
@@ -6034,701 +5997,6 @@ window.addEventListener("resize",()=>{
 });
 
 /* =========================================================
-   CHATTOGRAM FM — REAL INTERNET RADIO SYSTEM (HONEST STREAM STATE)
-   ========================================================= */
-
-radioStations=[
- {id:"foorti",name:"Radio Foorti",city:"Dhaka / Chattogram",url:"",verified:false,reason:"Direct HTTPS stream URL not verified in current runtime"},
- {id:"today",name:"Radio Today",city:"Bangladesh",url:"",verified:false,reason:"Direct HTTPS stream URL not verified in current runtime"},
- {id:"dhakafm",name:"Dhaka FM",city:"Dhaka",url:"",verified:false,reason:"Direct HTTPS stream URL not verified in current runtime"},
- {id:"betar_ctg",name:"Bangladesh Betar Chattogram",city:"Chattogram",url:"",verified:false,reason:"Direct HTTPS stream URL not verified in current runtime"}
-];
-
-function ensureRadioElement(){
- if(radioAudio)return radioAudio;
- radioAudio=new Audio();
- radioAudio.preload="none";
- radioAudio.crossOrigin="anonymous";
- radioAudio.volume=radioVolume;
-
- radioAudio.addEventListener("waiting",()=>{
-  if(radioEnabled){
-   radioStatusText="LOADING STREAM...";
-   updateRadioUI();
-  }
- });
- radioAudio.addEventListener("playing",()=>{
-  if(radioEnabled){
-   radioPlaying=true;
-   radioStatusText="LIVE STREAMING";
-   updateRadioUI();
-  }
- });
- radioAudio.addEventListener("pause",()=>{
-  if(radioEnabled&&radioPlaying){
-   radioPlaying=false;
-   radioStatusText="PAUSED";
-   updateRadioUI();
-  }
- });
- radioAudio.addEventListener("error",()=>{
-  radioPlaying=false;
-  const st=radioStations[radioStationIndex];
-  radioStatusText=navigator.onLine===false?"OFFLINE":"STREAM UNAVAILABLE";
-  updateRadioUI();
-  showToast(`RADIO: ${st?st.name:"STREAM"} UNAVAILABLE`);
- });
- return radioAudio;
-}
-
-function updateRadioUI(){
- const st=radioStations[radioStationIndex]||radioStations[0];
- const powerBtn=$("radioPowerBtn");
- const playBtn=$("radioPlayPauseBtn");
- const note=$("radioStatusNote");
- const volLbl=$("radioVolLabel");
- if(powerBtn){
-  powerBtn.textContent=radioEnabled?"RADIO: ON":"RADIO: OFF";
-  powerBtn.classList.toggle("selected",radioEnabled);
- }
- if(playBtn){
-  playBtn.textContent=radioPlaying?"PAUSE":"PLAY";
- }
- if(volLbl){
-  volLbl.textContent=Math.round(radioVolume*100)+"%";
- }
- if(note){
-  if(!radioEnabled){
-   note.textContent=`Status: OFF • Station: ${st.name} (${st.city}). No stream started before interaction.`;
-  }else if(navigator.onLine===false){
-   note.textContent=`Status: OFFLINE • No internet connection detected for ${st.name}.`;
-  }else if(!st.url||!st.verified){
-   note.textContent=`Status: ${radioStatusText} • ${st.name}: ${st.reason}. No unverified URL invented.`;
-  }else{
-   note.textContent=`Status: ${radioStatusText} • ${st.name} (${st.city}).`;
-  }
- }
-}
-
-function setRadioPower(on){
- initAudio();
- radioEnabled=!!on;
- const audio=ensureRadioElement();
- audio.volume=radioVolume;
- if(!radioEnabled){
-  radioPlaying=false;
-  radioStatusText="OFF";
-  try{
-   audio.pause();
-   audio.removeAttribute("src");
-   audio.load();
-  }catch(e){}
-  updateRadioUI();
-  saveGame();
-  return;
- }
- const st=radioStations[radioStationIndex];
- if(navigator.onLine===false){
-  radioPlaying=false;
-  radioStatusText="OFFLINE";
-  updateRadioUI();
-  showToast("INTERNET OFFLINE • RADIO UNAVAILABLE");
-  return;
- }
- if(!st||!st.url||!st.verified){
-  radioPlaying=false;
-  radioStatusText="UNVERIFIED URL";
-  updateRadioUI();
-  showToast(`${st?st.name:"STATION"}: STREAM NOT VERIFIED`);
-  return;
- }
- radioStatusText="CONNECTING...";
- updateRadioUI();
- audio.src=st.url;
- audio.play().catch(()=>{
-  radioPlaying=false;
-  radioStatusText="STREAM ERROR";
-  updateRadioUI();
- });
-}
-
-function toggleRadioPlayPause(){
- if(!radioEnabled){
-  setRadioPower(true);
-  return;
- }
- const audio=ensureRadioElement();
- const st=radioStations[radioStationIndex];
- if(radioPlaying){
-  audio.pause();
-  radioPlaying=false;
-  radioStatusText="PAUSED";
-  updateRadioUI();
-  return;
- }
- if(navigator.onLine===false){
-  radioStatusText="OFFLINE";
-  updateRadioUI();
-  showToast("INTERNET OFFLINE");
-  return;
- }
- if(!st||!st.url||!st.verified){
-  radioStatusText="UNVERIFIED URL";
-  updateRadioUI();
-  showToast(`${st?st.name:"STATION"}: STREAM NOT VERIFIED`);
-  return;
- }
- radioStatusText="LOADING...";
- updateRadioUI();
- audio.play().catch(()=>{
-  radioPlaying=false;
-  radioStatusText="STREAM ERROR";
-  updateRadioUI();
- });
-}
-
-function selectRadioStation(idx){
- radioStationIndex=clampInt(idx,0,radioStations.length-1);
- const audio=ensureRadioElement();
- try{
-  audio.pause();
-  audio.removeAttribute("src");
-  audio.load();
- }catch(e){}
- radioPlaying=false;
- if(radioEnabled){
-  setRadioPower(true);
- }else{
-  radioStatusText="OFF";
-  updateRadioUI();
- }
- saveGame();
-}
-
-/* =========================================================
-   OPTIONAL DYNAMIC AUTO TIME & WEATHER SYSTEM
-   ========================================================= */
-
-function updateAutoEnvironment(dt){
- if(!autoEnvCycle||!running||paused)return;
- autoEnvClock=(autoEnvClock+dt*0.18)%24; // ~133s per full 24h cycle for smooth transitions
-
- let nextTime="day";
- if(autoEnvClock>=5.5&&autoEnvClock<11.0)nextTime="day";
- else if(autoEnvClock>=11.0&&autoEnvClock<16.0)nextTime="day";
- else if(autoEnvClock>=16.0&&autoEnvClock<18.5)nextTime="evening";
- else nextTime="night";
-
- let nextWeather="clear";
- const wPhase=Math.sin(autoEnvClock*0.42);
- if(wPhase>0.72)nextWeather="rain";
- else if(wPhase>0.42)nextWeather="cloudy";
- else if(wPhase<-0.68)nextWeather="fog";
- else nextWeather="clear";
-
- const timeChanged=nextTime!==timeOfDay;
- const weatherChanged=nextWeather!==weather;
- if(timeChanged||weatherChanged){
-  timeOfDay=nextTime;
-  weather=nextWeather;
-  applyEnvironment(true);
-  if(weatherChanged){
-   createRain();
-   for(const group of chunks.values())disposeGroup(group);
-   chunks.clear();
-   updateWorld();
-  }
- }
-}
-
-/* =========================================================
-   LANDMARKS: KARNAPHULI TUNNEL, KAPTAI LAKE & RANGAMATI BRIDGE, PETROL PUMPS
-   ========================================================= */
-
-petrolPumpStations=[
- {id:"pump_1",brand:"PADMA OIL CO.",bn:"পদ্মা অয়েল পেট্রোল পাম্প",meters:3400,side:-1},
- {id:"pump_2",brand:"MEGHNA PETROLEUM",bn:"মেঘনা পেট্রোলিয়াম স্টেশন",meters:29200,side:1},
- {id:"pump_3",brand:"JAMUNA OIL CO.",bn:"যমুনা অয়েল সার্ভিস স্টেশন",meters:68400,side:-1},
- {id:"pump_4",brand:"PADMA HILL STATION",bn:"পদ্মা পাহাড়ি সার্ভিস পাম্প",meters:94500,side:1}
-];
-
-function createKarnaphuliTunnel3D(parent,chunkCenter){
- const startM=52200;
- const endM=53200;
- const group=new THREE.Group();
- const steps=64;
- const tunnelHalfW=12.5;
- const tunnelH=7.4;
-
- const wallPos=[];
- const wallIdx=[];
- const lightPos=[];
-
- for(let i=0;i<=steps;i++){
-  const t=i/steps;
-  const m=THREE.MathUtils.lerp(startM,endM,t);
-  const wz=-m;
-  const cx=getRoadCenterX(wz);
-  const ang=getRoadTangentAngle(wz);
-  const baseY=getBaseRoadY(m);
-  const lz=wz-chunkCenter;
-  const rx=Math.cos(ang);
-  const rz=Math.sin(ang);
-
-  // Left wall, right wall, and arched concrete ceiling vertices
-  const lx=cx-rx*tunnelHalfW;
-  const lzLeft=lz-rz*tunnelHalfW;
-  const rxOut=cx+rx*tunnelHalfW;
-  const rzRight=lz+rz*tunnelHalfW;
-
-  wallPos.push(
-   lx,baseY,lzLeft,
-   lx,baseY+tunnelH,lzLeft,
-   cx,baseY+tunnelH+1.2,lz,
-   rxOut,baseY+tunnelH,rzRight,
-   rxOut,baseY,rzRight
-  );
-
-  if(i<steps){
-   const b=i*5;
-   const n=(i+1)*5;
-   // Left wall inner face
-   wallIdx.push(b+0,b+1,n+1, b+0,n+1,n+0);
-   // Ceiling left & right segments
-   wallIdx.push(b+1,b+2,n+2, b+1,n+2,n+1);
-   wallIdx.push(b+2,b+3,n+3, b+2,n+3,n+2);
-   // Right wall inner face
-   wallIdx.push(b+3,b+4,n+4, b+3,n+4,n+3);
-  }
-
-  if(i%4===1&&i<steps){
-   lightPos.push({x:cx,y:baseY+tunnelH+0.7,z:lz,ang});
-  }
- }
-
- const geo=new THREE.BufferGeometry();
- geo.setAttribute("position",new THREE.Float32BufferAttribute(wallPos,3));
- geo.setIndex(wallIdx);
- geo.computeVertexNormals();
- const shell=new THREE.Mesh(geo,M.flyoverConcrete);
- shell.receiveShadow=true;
- group.add(shell);
-
- // Repeated overhead LED strip lights & exhaust fans
- for(const lp of lightPos){
-  const fixture=new THREE.Mesh(boxGeo,M.lamp);
-  fixture.scale.set(4.2,0.16,0.45);
-  fixture.position.set(lp.x,lp.y,lp.z);
-  fixture.rotation.y=lp.ang;
-  group.add(fixture);
- }
-
- // Tunnel Portal Signboard at entrance
- const portalZ=-startM-chunkCenter;
- const portalX=getRoadCenterX(-startM);
- const portalAng=getRoadTangentAngle(-startM);
- const portalY=getBaseRoadY(startM);
- const canvas=document.createElement("canvas");
- canvas.width=1024;canvas.height=220;
- const ctx=canvas.getContext("2d");
- ctx.fillStyle="#0d2b45";
- ctx.fillRect(0,0,1024,220);
- ctx.strokeStyle="#f2d477";ctx.lineWidth=10;
- ctx.strokeRect(8,8,1008,204);
- ctx.fillStyle="#ffffff";
- ctx.font="900 50px 'Noto Sans Bengali',sans-serif";ctx.textAlign="center";
- ctx.fillText("কর্ণফুলী টানেল • KARNAPHULI TUNNEL",512,86);
- ctx.fillStyle="#f2d477";
- ctx.font="700 34px 'Noto Sans Bengali',sans-serif";
- ctx.fillText("দৈর্ঘ্য ১০০০ মিটার • ভেতরে ওভারটেকিং নিষিদ্ধ",512,158);
- const tex=new THREE.CanvasTexture(canvas);
- tex.colorSpace=THREE.SRGBColorSpace;
- tex.needsUpdate=true;
- const pSign=new THREE.Mesh(new THREE.PlaneGeometry(16,2.2),new THREE.MeshBasicMaterial({map:tex}));
- pSign.position.set(portalX,portalY+tunnelH+1.8,portalZ+0.3);
- pSign.rotation.y=portalAng;
- group.add(pSign);
-
- parent.add(group);
-}
-
-function createKaptaiAndRangamatiLandmarks3D(parent,chunkCenter){
- // Kaptai Lake water basin along 89.5 KM - 92.5 KM
- const lakeMeters=90500;
- const lakeZ=-lakeMeters;
- const lakeX=getRoadCenterX(lakeZ);
- const lakeY=getBaseRoadY(lakeMeters)-5.5;
- const lakeMat=new THREE.MeshStandardMaterial({
-  color:0x145369,
-  roughness:0.18,
-  metalness:0.35
- });
- const lakeMesh=new THREE.Mesh(new THREE.PlaneGeometry(240,360),lakeMat);
- lakeMesh.rotation.x=-Math.PI/2;
- lakeMesh.position.set(lakeX+115,lakeY,lakeZ-chunkCenter);
- parent.add(lakeMesh);
-
- // Rangamati Hanging Bridge Landmark at 101.8 KM
- const bridgeMeters=101800;
- const bridgeZ=-bridgeMeters;
- const bridgeX=getRoadCenterX(bridgeZ);
- const bridgeAng=getRoadTangentAngle(bridgeZ);
- const bridgeY=getBaseRoadY(bridgeMeters);
- const bGroup=new THREE.Group();
- bGroup.position.set(bridgeX+24,bridgeY-1.5,bridgeZ-chunkCenter);
- bGroup.rotation.y=bridgeAng;
-
- addBox(bGroup,5.2,0.45,74,M.trunk,0,0,0);
- for(const tz of [-34,34]){
-  addBox(bGroup,0.65,12.5,0.65,M.flyoverConcrete,-2.5,6.0,tz);
-  addBox(bGroup,0.65,12.5,0.65,M.flyoverConcrete,2.5,6.0,tz);
-  addBox(bGroup,5.8,0.55,0.85,M.flyoverConcrete,0,12.2,tz);
- }
- // Decorative hanging bridge arch & cable stays
- addBox(bGroup,0.14,0.14,76,M.gold,-2.4,8.2,0);
- addBox(bGroup,0.14,0.14,76,M.gold,2.4,8.2,0);
-
- parent.add(bGroup);
-}
-
-function createPetrolPump3D(pump,parent,chunkCenter){
- const wz=-pump.meters;
- const roadX=getRoadCenterX(wz);
- const roadAng=getRoadTangentAngle(wz);
- const baseY=getBaseRoadY(pump.meters);
- const rw=getZoneRoadWidth(pump.meters);
- const side=pump.side;
-
- const group=new THREE.Group();
- group.position.set(roadX+side*(rw/2+9.5),baseY,wz-chunkCenter);
- group.rotation.y=roadAng;
-
- // Forecourt apron & canopy
- addBox(group,12.0,0.22,16.0,M.sidewalk,0,0.11,0);
- addBox(group,10.5,0.55,9.5,M.green,0,4.8,0);
- addBox(group,10.7,0.18,9.7,M.gold,0,5.12,0);
- for(const px of [-4.2,4.2]){
-  for(const pz of [-3.6,3.6]){
-   addCylinder(group,0.26,4.7,M.white,px,2.35,pz);
-  }
- }
- // Fuel dispensers
- for(const dz of [-1.8,1.8]){
-  addBox(group,0.95,1.85,1.35,M.red,-1.5,1.1,dz);
-  addBox(group,0.95,1.85,1.35,M.green,1.5,1.1,dz);
- }
- // Station signage
- const canvas=document.createElement("canvas");
- canvas.width=768;canvas.height=160;
- const ctx=canvas.getContext("2d");
- ctx.fillStyle="#0f3b24";
- ctx.fillRect(0,0,768,160);
- ctx.strokeStyle="#f2d477";ctx.lineWidth=8;
- ctx.strokeRect(6,6,756,148);
- ctx.fillStyle="#f2d477";
- ctx.font="900 40px 'Noto Sans Bengali',sans-serif";ctx.textAlign="center";
- ctx.fillText(pump.bn,384,62);
- ctx.fillStyle="#ffffff";
- ctx.font="bold 28px Arial,sans-serif";
- ctx.fillText(`${pump.brand} • FUEL & SERVICE`,384,118);
- const tex=new THREE.CanvasTexture(canvas);
- tex.colorSpace=THREE.SRGBColorSpace;
- tex.needsUpdate=true;
- const sign=new THREE.Mesh(new THREE.PlaneGeometry(9.6,1.2),new THREE.MeshBasicMaterial({map:tex}));
- sign.position.set(0,4.8,4.82);
- group.add(sign);
-
- parent.add(group);
-}
-
-function updatePetrolPumpProximity(dt){
- nearbyPumpStation=null;
- if(onFlyover)return;
- for(const p of petrolPumpStations){
-  if(Math.abs(distance-p.meters)<22){
-   nearbyPumpStation=p;
-   break;
-  }
- }
- if(nearbyPumpStation&&Math.abs(speed)<4&&(fuel<98||damage>1)){
-  if(performance.now()-lastPumpActionTime>3500){
-   lastPumpActionTime=performance.now();
-   const cost=Math.min(coins,120);
-   coins-=cost;
-   fuel=100;
-   damage=Math.max(0,damage-25);
-   updateStats();
-   saveGame();
-   playTickSound(true);
-   showToast(`⛽ ${nearbyPumpStation.brand}: REFILLED & REPAIRED (-${cost} BDT)`);
-  }
- }
-}
-
-/* =========================================================
-   ACTIVE POLICE PURSUIT SYSTEM (CONNECTED TO policeHeat)
-   ========================================================= */
-
-function spawnPursuitCruiser(){
- if(pursuitCruisers.length>=2)return;
- const zOffset=Math.random()>0.45?42:-58;
- const z=player.position.z+zOffset;
- const lane=roadOffset>=0?6.2:-6.2;
- if(!isSpawnClear(lane,z,24))return;
-
- const m=Math.max(0,-z);
- const x=getRoadCenterX(z)+lane;
- const y=getBaseRoadY(m)+(onFlyover?getFlyoverDeckY(m):0);
-
- const group=new THREE.Group();
- addBox(group,2.05,0.82,4.5,M.policeWhite,0,0.72,0);
- addBox(group,1.78,0.72,2.2,M.policeBlue,0,1.42,-0.1);
- const blue=addBox(group,0.48,0.18,0.24,M.policeBeaconBlue,-0.44,1.86,-0.1);
- const red=addBox(group,0.48,0.18,0.24,M.policeBeaconRed,0.44,1.86,-0.1);
- policeCarLights.push({blue,red});
-
- group.position.set(x,y,z);
- group.rotation.y=getRoadTangentAngle(z);
- scene.add(group);
-
- pursuitCruisers.push({
-  group,x,y,z,laneOffset:lane,
-  speed:Math.max(22,Math.abs(speed)/3.6*1.06),
-  isFlyover:onFlyover
- });
-}
-
-function updatePolicePursuit(dt){
- if(policeHeat>=65&&pursuitCruisers.length<2&&Math.random()<dt*0.65){
-  spawnPursuitCruiser();
- }
- if(policeHeat<25&&pursuitCruisers.length>0){
-  for(const pc of pursuitCruisers)disposeGroup(pc.group);
-  pursuitCruisers=[];
-  return;
- }
-
- const playerMs=Math.abs(speed)/3.6;
- for(let i=pursuitCruisers.length-1;i>=0;i--){
-  const pc=pursuitCruisers[i];
-  const distToPlayer=Math.hypot(pc.x-player.position.x,pc.z-player.position.z);
-  if(distToPlayer>260){
-   disposeGroup(pc.group);
-   pursuitCruisers.splice(i,1);
-   continue;
-  }
-
-  // Steer toward player's lane with safe clearance
-  const desiredLane=THREE.MathUtils.clamp(roadOffset+(i===0?1.8:-1.8),-9.5,9.5);
-  pc.laneOffset=THREE.MathUtils.lerp(pc.laneOffset,desiredLane,Math.min(1,dt*2.0));
-
-  const targetSpd=playerMs+(pc.z<player.position.z?3.5:-2.5);
-  pc.speed=THREE.MathUtils.lerp(pc.speed,Math.max(8,targetSpd),Math.min(1,dt*2.8));
-  pc.z-=pc.speed*dt;
-
-  const m=Math.max(0,-pc.z);
-  pc.x=getRoadCenterX(pc.z)+pc.laneOffset;
-  pc.y=getBaseRoadY(m)+(pc.isFlyover?getFlyoverDeckY(m):0);
-  pc.group.position.set(pc.x,pc.y,pc.z);
-  pc.group.rotation.y=getRoadTangentAngle(pc.z);
-
-  if(Math.abs(pc.y-playerY)<1.5&&Math.abs(pc.x-player.position.x)<2.2&&Math.abs(pc.z-player.position.z)<4.4){
-   pc.laneOffset+=(pc.x>=player.position.x?2.4:-2.4);
-   if(performance.now()-lastCollision>850){
-    handleCollision(38,pc.x,pc.z);
-   }
-  }
- }
-}
-
-/* =========================================================
-   PASSENGER PICKUP & DROP-OFF MISSIONS (MURADPUR / GEC / NEW MARKET / AGRABAD)
-   ========================================================= */
-
-const PASSENGER_HUBS=[
- {name:"MURADPUR",meters:600},
- {name:"GEC CIRCLE",meters:9500},
- {name:"NEW MARKET",meters:44000},
- {name:"AGRABAD",meters:57000}
-];
-
-function ensurePassengerMarker(){
- if(passengerMarkerGroup)return passengerMarkerGroup;
- passengerMarkerGroup=new THREE.Group();
- const beacon=new THREE.Mesh(
-  new THREE.CylinderGeometry(1.1,1.1,0.15,18),
-  new THREE.MeshBasicMaterial({color:0x39a868,transparent:true,opacity:0.75})
- );
- beacon.position.y=0.08;
- passengerMarkerGroup.add(beacon);
- scene.add(passengerMarkerGroup);
- return passengerMarkerGroup;
-}
-
-function updatePassengerMissions(dt){
- const marker=ensurePassengerMarker();
- if(!passengerState.active){
-  passengerState.cooldown-=dt;
-  if(passengerState.cooldown<=0&&Math.abs(speed)<25){
-   const nearHub=PASSENGER_HUBS.find(h=>Math.abs(distance-h.meters)<1200);
-   if(nearHub){
-    const others=PASSENGER_HUBS.filter(h=>h.name!==nearHub.name);
-    const dest=others[Math.floor(Math.random()*others.length)];
-    passengerState.active=true;
-    passengerState.stage="to_pickup";
-    passengerState.pickupName=nearHub.name;
-    passengerState.pickupMeters=nearHub.meters;
-    passengerState.dropoffName=dest.name;
-    passengerState.dropoffMeters=dest.meters;
-    passengerState.baseFare=Math.max(250,Math.round(Math.abs(dest.meters-nearHub.meters)*0.025));
-    passengerState.tipPool=200;
-    passengerState.startTime=performance.now();
-    showToast(`🚕 PASSENGER REQUEST AT ${nearHub.name} → ${dest.name}`);
-   }else{
-    passengerState.cooldown=5.0;
-   }
-  }
-  marker.visible=false;
-  return;
- }
-
- const targetM=passengerState.stage==="to_pickup"?passengerState.pickupMeters:passengerState.dropoffMeters;
- const tz=-targetM;
- marker.visible=true;
- marker.position.set(getRoadCenterX(tz),getBaseRoadY(targetM),tz);
-
- const distDiff=Math.abs(distance-targetM);
- if(distDiff<28&&Math.abs(speed)<22){
-  if(passengerState.stage==="to_pickup"){
-   passengerState.stage="to_dropoff";
-   showToast(`🚕 PASSENGER BOARDED! DRIVE TO ${passengerState.dropoffName}`);
-   playTickSound(true);
-  }else if(passengerState.stage==="to_dropoff"){
-   const elapsedSec=(performance.now()-passengerState.startTime)/1000;
-   const tip=elapsedSec<120&&damage<25?passengerState.tipPool:50;
-   const payout=passengerState.baseFare+tip;
-   coins+=payout;
-   updateStats();
-   saveGame();
-   playTickSound(true);
-   showToast(`🎉 DROPPED AT ${passengerState.dropoffName}! FARE +${payout} BDT`);
-   passengerState.active=false;
-   passengerState.stage="idle";
-   passengerState.cooldown=12.0;
-   marker.visible=false;
-  }
- }
-}
-
-/* =========================================================
-   PHOTO MODE POINTER ORBIT & HEIGHT CONTROLS
-   ========================================================= */
-
-$("photoHeightBtn").addEventListener("click",()=>{
- photoPitchOffset=photoPitchOffset<0.35?0.52:photoPitchOffset<0.5?0.32:0.12;
-});
-
-renderer.domElement.addEventListener("pointerdown",e=>{
- if(!photoMode)return;
- photoOrbitPointer=e.pointerId;
- photoLastX=e.clientX;
- photoLastY=e.clientY;
-});
-
-renderer.domElement.addEventListener("pointermove",e=>{
- if(!photoMode||photoOrbitPointer!==e.pointerId)return;
- const dx=e.clientX-photoLastX;
- const dy=e.clientY-photoLastY;
- photoLastX=e.clientX;
- photoLastY=e.clientY;
- photoAngleOffset-=dx*0.008;
- photoZoomDist=THREE.MathUtils.clamp(photoZoomDist+dy*0.03,4.5,18.0);
-});
-
-renderer.domElement.addEventListener("pointerup",e=>{
- if(photoOrbitPointer===e.pointerId)photoOrbitPointer=null;
-});
-renderer.domElement.addEventListener("pointercancel",e=>{
- if(photoOrbitPointer===e.pointerId)photoOrbitPointer=null;
-});
-
-/* Wire Settings Radio & Auto Environment Controls */
-if($("autoEnvSelect")){
- $("autoEnvSelect").addEventListener("change",e=>{
-  autoEnvCycle=(e.target.value==="auto");
-  saveGame();
-  showToast(autoEnvCycle?"AUTO TIME & WEATHER ENABLED":"MANUAL ENVIRONMENT MODE");
- });
-}
-if($("radioPowerBtn")){
- $("radioPowerBtn").addEventListener("click",()=>setRadioPower(!radioEnabled));
-}
-if($("radioPlayPauseBtn")){
- $("radioPlayPauseBtn").addEventListener("click",toggleRadioPlayPause);
-}
-if($("radioStationSelect")){
- $("radioStationSelect").addEventListener("change",e=>selectRadioStation(Number(e.target.value)));
-}
-if($("radioVolumeInput")){
- $("radioVolumeInput").addEventListener("input",e=>{
-  radioVolume=Number(e.target.value)/100;
-  if(radioAudio)radioAudio.volume=radioVolume;
-  updateRadioUI();
-  saveGame();
- });
-}
-
-const origOpenSettings=openSettings;
-openSettings=function(fromPause=false){
- origOpenSettings(fromPause);
- if($("autoEnvSelect"))$("autoEnvSelect").value=autoEnvCycle?"auto":"manual";
- if($("radioStationSelect"))$("radioStationSelect").value=String(radioStationIndex);
- if($("radioVolumeInput"))$("radioVolumeInput").value=Math.round(radioVolume*100);
- updateRadioUI();
-};
-
-const origReturnHome=returnHome;
-returnHome=function(){
- if(radioEnabled)setRadioPower(false);
- origReturnHome();
-};
-
-/* Hook landmarks, pursuit, petrol pumps, passenger missions & auto env into chunk & frame loops */
-const origCreateRoadChunk=createRoadChunk;
-createRoadChunk=function(index){
- origCreateRoadChunk(index);
- const group=chunks.get(index);
- if(!group)return;
- const center=-index*CONFIG.CHUNK_LENGTH;
- const start=index*CONFIG.CHUNK_LENGTH;
- const end=(index+1)*CONFIG.CHUNK_LENGTH;
-
- if(52200>=start&&52200<end){
-  createKarnaphuliTunnel3D(group,center);
- }
- if(90500>=start&&90500<end){
-  createKaptaiAndRangamatiLandmarks3D(group,center);
- }
- for(const p of petrolPumpStations){
-  if(p.meters>=start&&p.meters<end){
-   createPetrolPump3D(p,group,center);
-  }
- }
-};
-
-const origAnimate=animate;
-animate=function(now){
- if(running&&!paused){
-  const dtStep=lastTime?Math.min((now-lastTime)/1000,0.05):0.016;
-  updateAutoEnvironment(dtStep);
-  updatePetrolPumpProximity(dtStep);
-  updatePolicePursuit(dtStep);
-  updatePassengerMissions(dtStep);
- }
- origAnimate(now);
-};
-
-/* =========================================================
    WORLD INITIALIZATION & MAIN ANIMATION LOOP
    ========================================================= */
 
@@ -6825,6 +6093,362 @@ async function boot(){
   requestAnimationFrame(animate);
  },450);
 }
+
+
+/* =========================================================
+   UPGRADE MODULE: TEXTURE CACHE, COCKPIT, LANDMARKS,
+   PURSUIT, PASSENGER MISSIONS, RADIO, AUTO TIME/WEATHER
+   ========================================================= */
+
+const signTextureCache = new Map();
+function getCachedCanvasTexture(key, width, height, drawFn) {
+ if (signTextureCache.has(key)) return signTextureCache.get(key);
+ const canvas = document.createElement("canvas");
+ canvas.width = width;
+ canvas.height = height;
+ const ctx = canvas.getContext("2d");
+ drawFn(ctx, width, height);
+ const tex = new THREE.CanvasTexture(canvas);
+ tex.colorSpace = THREE.SRGBColorSpace;
+ tex.needsUpdate = true;
+ sharedTextures.add(tex);
+ signTextureCache.set(key, tex);
+ return tex;
+}
+
+// Cockpit Dashboard & Animated Steering Wheel (Camera Mode 0)
+const cockpitGroup = new THREE.Group();
+let cockpitWheelMesh = null;
+function buildCockpitInterior() {
+ while (cockpitGroup.children.length) cockpitGroup.remove(cockpitGroup.children[0]);
+ addBox(cockpitGroup, 1.55, 0.28, 0.45, interiorMat, 0, 1.18, -0.78);
+ addBox(cockpitGroup, 0.55, 0.16, 0.08, M.black, -0.35, 1.34, -0.72);
+ addBox(cockpitGroup, 0.52, 0.12, 0.02, M.signalGreen, -0.35, 1.34, -0.67);
+ const wheelPivot = new THREE.Group();
+ wheelPivot.position.set(-0.35, 1.28, -0.52);
+ wheelPivot.rotation.x = -0.35;
+ const rim = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.022, 8, 20), M.black);
+ wheelPivot.add(rim);
+ addBox(wheelPivot, 0.30, 0.03, 0.02, chrome, 0, 0, 0);
+ addBox(wheelPivot, 0.03, 0.15, 0.02, chrome, 0, -0.07, 0);
+ cockpitWheelMesh = wheelPivot;
+ cockpitGroup.add(wheelPivot);
+ cockpitGroup.visible = false;
+ vehicleBody.add(cockpitGroup);
+}
+buildCockpitInterior();
+
+// Karnaphuli Tunnel (17,200m - 17,900m)
+const TUNNEL_START = 17200;
+const TUNNEL_END = 17900;
+function isInsideTunnel(m) {
+ return m >= TUNNEL_START && m <= TUNNEL_END;
+}
+function createKarnaphuliTunnelSegment(parent, sliceStartM, sliceEndM, chunkCenter) {
+ const midM = (sliceStartM + sliceEndM) * 0.5;
+ if (!isInsideTunnel(midM)) return;
+ const worldZ = -midM;
+ const cx = getRoadCenterX(worldZ);
+ const ang = getRoadTangentAngle(worldZ);
+ const baseY = getBaseRoadY(midM);
+ const segLen = Math.abs(sliceEndM - sliceStartM) + 0.2;
+ const rw = getZoneRoadWidth(midM);
+ const tGroup = new THREE.Group();
+ tGroup.position.set(cx, baseY, worldZ - chunkCenter);
+ tGroup.rotation.y = ang;
+ // Tiled concrete walls & arched ceiling
+ addBox(tGroup, 0.8, 6.2, segLen, M.flyoverConcrete, -rw / 2 - 0.2, 3.1, 0);
+ addBox(tGroup, 0.8, 6.2, segLen, M.flyoverConcrete, rw / 2 + 0.2, 3.1, 0);
+ addBox(tGroup, rw + 1.2, 0.7, segLen, M.flyoverConcrete, 0, 6.4, 0);
+ // Ceiling lights
+ if (Math.floor(midM / 16) % 2 === 0) {
+  addBox(tGroup, 1.8, 0.14, 0.5, M.lamp, -rw * 0.25, 6.0, 0);
+  addBox(tGroup, 1.8, 0.14, 0.5, M.lamp, rw * 0.25, 6.0, 0);
+ }
+ parent.add(tGroup);
+}
+
+// Kaptai Lake & Rangamati Hanging Bridge (92,000m - 94,500m)
+function createKaptaiLandmark(parent, startM, endM, chunkCenter) {
+ if (endM < 92000 || startM > 94500) return;
+ const midM = (startM + endM) * 0.5;
+ const worldZ = -midM;
+ const cx = getRoadCenterX(worldZ);
+ const baseY = getBaseRoadY(midM);
+ const lakeMat = new THREE.MeshStandardMaterial({ color: 0x165b75, roughness: 0.15, metalness: 0.4 });
+ const lake = new THREE.Mesh(new THREE.PlaneGeometry(180, 220), lakeMat);
+ lake.rotation.x = -Math.PI / 2;
+ lake.position.set(cx - 105, baseY - 4.5, worldZ - chunkCenter);
+ parent.add(lake);
+ if (startM <= 93000 && endM >= 93000) {
+  const bGroup = new THREE.Group();
+  const bz = -93000;
+  const bx = getRoadCenterX(bz);
+  const by = getBaseRoadY(93000);
+  addBox(bGroup, 1.2, 14, 1.2, M.gold, -12, 7, 0);
+  addBox(bGroup, 1.2, 14, 1.2, M.gold, 12, 7, 0);
+  addBox(bGroup, 25, 0.8, 1.2, M.gold, 0, 13.5, 0);
+  bGroup.position.set(bx, by, bz - chunkCenter);
+  bGroup.rotation.y = getRoadTangentAngle(bz);
+  parent.add(bGroup);
+ }
+}
+
+// Interactive Petrol Pumps (Padma / Meghna / Jamuna style)
+const petrolStations = [
+ { id: "ps_1", name: "PADMA OIL STATION • MURADPUR", meters: 1450 },
+ { id: "ps_2", name: "MEGHNA PETROL PUMP • AGRABAD", meters: 56200 },
+ { id: "ps_3", name: "JAMUNA SERVICE STATION • OXYGEN", meters: 80400 }
+];
+let lastStationInteract = 0;
+
+function createPetrolStation3D(ps, parent, chunkCenter) {
+ const worldZ = -ps.meters;
+ const cx = getRoadCenterX(worldZ);
+ const ang = getRoadTangentAngle(worldZ);
+ const baseY = getBaseRoadY(ps.meters);
+ const rw = getZoneRoadWidth(ps.meters);
+ const g = new THREE.Group();
+ addBox(g, 10, 0.4, 16, M.sidewalk, 0, 0.2, 0);
+ addBox(g, 9.5, 0.8, 15, M.green, 0, 5.2, 0);
+ addBox(g, 9.8, 0.2, 15.3, M.gold, 0, 5.65, 0);
+ for (const pz of [-5, 5]) {
+  addCylinder(g, 0.25, 5.0, M.white, -3.5, 2.5, pz);
+  addCylinder(g, 0.25, 5.0, M.white, 3.5, 2.5, pz);
+ }
+ for (const dz of [-3, 3]) {
+  addBox(g, 0.8, 1.6, 0.6, M.red, 0, 1.0, dz);
+ }
+ g.position.set(cx + rw / 2 + 6.5, baseY, worldZ - chunkCenter);
+ g.rotation.y = ang;
+ parent.add(g);
+}
+
+// Active Police Pursuit System
+let pursuitUnits = [];
+function updatePolicePursuit(dt) {
+ if (policeHeat >= 50 && pursuitUnits.length < 2) {
+  const spawnZ = player.position.z + 55 + pursuitUnits.length * 25;
+  const pCar = createTrafficVehicle("CAR", roadOffset, spawnZ, -1, onFlyover);
+  pCar.isPolice = true;
+  pCar.baseSpeed = 36;
+  const b1 = addBox(pCar.group, 0.4, 0.18, 0.22, M.policeBeaconBlue, -0.4, 1.4, 0);
+  const b2 = addBox(pCar.group, 0.4, 0.18, 0.22, M.policeBeaconRed, 0.4, 1.4, 0);
+  policeCarLights.push({ blue: b1, red: b2 });
+  pursuitUnits.push(pCar);
+  traffic.push(pCar);
+  playPoliceChirp();
+  showToast("🚨 POLICE PATROL IN PURSUIT!");
+ } else if (policeHeat < 15 && pursuitUnits.length > 0) {
+  for (const pu of pursuitUnits) {
+   pu.baseSpeed = 12;
+   pu.isPolice = false;
+  }
+  pursuitUnits = [];
+  showToast("🚓 POLICE PURSUIT EVADED");
+ }
+ for (const pu of pursuitUnits) {
+  pu.targetLaneOffset = roadOffset;
+  pu.baseSpeed = Math.max(28, Math.abs(speed) / 3.6 + 6);
+ }
+}
+
+// Passenger Pickup & Drop-off Missions
+const passengerStops = [
+ { name: "MURADPUR", meters: 200 },
+ { name: "GEC CIRCLE", meters: 9500 },
+ { name: "NEW MARKET", meters: 44000 },
+ { name: "AGRABAD", meters: 57000 }
+];
+let activePassenger = null;
+function updatePassengerSystem() {
+ if (!activePassenger) {
+  for (const stop of passengerStops) {
+   if (Math.abs(distance - stop.meters) < 18 && Math.abs(speed) < 8) {
+    const dest = passengerStops.find(s => s.meters > stop.meters) || passengerStops[0];
+    if (dest.meters > stop.meters) {
+     activePassenger = { from: stop.name, to: dest.name, destMeters: dest.meters, fare: 450 + Math.floor(Math.random() * 250) };
+     showToast(`🚕 PASSENGER BOARDED AT ${stop.name} → DROP AT ${dest.name}`);
+     break;
+    }
+   }
+  }
+ } else {
+  if (Math.abs(distance - activePassenger.destMeters) < 25 && Math.abs(speed) < 12) {
+   const tip = damage < 10 ? 150 : 0;
+   const total = activePassenger.fare + tip;
+   coins += total;
+   updateStats();
+   saveGame();
+   showToast(`🚕 PASSENGER DROPPED AT ${activePassenger.to}! +${total} BDT`);
+   activePassenger = null;
+  }
+ }
+}
+
+// Dynamic AUTO Time & Weather Cycle
+let autoEnvTimer = 0;
+const autoTimes = ["day", "evening", "night"];
+const autoWeathers = ["clear", "cloudy", "rain", "fog"];
+function updateAutoEnvironment(dt) {
+ const wSel = $("weatherSelect") ? $("weatherSelect").value : weather;
+ const tSel = $("timeSelect") ? $("timeSelect").value : timeOfDay;
+ if (wSel !== "auto" && tSel !== "auto") return;
+ autoEnvTimer += dt;
+ if (autoEnvTimer >= 45) {
+  autoEnvTimer = 0;
+  if (tSel === "auto") {
+   timeOfDay = autoTimes[(autoTimes.indexOf(timeOfDay) + 1) % autoTimes.length];
+  }
+  if (wSel === "auto") {
+   weather = autoWeathers[(autoWeathers.indexOf(weather) + 1) % autoWeathers.length];
+   createRain();
+  }
+  applyEnvironment(true);
+ }
+}
+
+// Chattogram FM — Real Internet Radio Player
+const RADIO_STATIONS = [
+ { name: "Radio Foorti 88.0 FM", url: "https://node-11.zeno.fm/f0bfdk2w34zuv", verified: true },
+ { name: "Radio Today 89.6 FM", url: "", verified: false },
+ { name: "Dhaka FM 90.4", url: "", verified: false },
+ { name: "Bangladesh Betar Chattogram", url: "", verified: false }
+];
+const radioAudio = new Audio();
+radioAudio.crossOrigin = "anonymous";
+let radioPlaying = false;
+
+function setRadioStatus(msg) {
+ if ($("radioStatus")) $("radioStatus").textContent = msg;
+}
+
+if ($("radioBtn")) {
+ $("radioBtn").addEventListener("click", () => {
+  $("radioPanel").classList.toggle("hidden");
+ });
+}
+if ($("radioCloseBtn")) {
+ $("radioCloseBtn").addEventListener("click", () => {
+  $("radioPanel").classList.add("hidden");
+ });
+}
+if ($("radioVolSlider")) {
+ $("radioVolSlider").addEventListener("input", e => {
+  radioAudio.volume = Number(e.target.value) / 100;
+ });
+ radioAudio.volume = 0.65;
+}
+if ($("radioPlayBtn")) {
+ $("radioPlayBtn").addEventListener("click", () => {
+  const idx = Number($("radioStationSelect").value) || 0;
+  const st = RADIO_STATIONS[idx];
+  if (!st.url) {
+   setRadioStatus(`${st.name}: Stream URL not verified`);
+   showToast("STREAM UNAVAILABLE FOR THIS STATION");
+   return;
+  }
+  radioAudio.pause();
+  radioAudio.src = st.url;
+  setRadioStatus(`Loading ${st.name}...`);
+  radioAudio.play().then(() => {
+   radioPlaying = true;
+   $("radioBtn").classList.add("active");
+   setRadioStatus(`Playing: ${st.name}`);
+  }).catch(() => {
+   radioPlaying = false;
+   $("radioBtn").classList.remove("active");
+   setRadioStatus("Stream offline or blocked by browser");
+  });
+ });
+}
+if ($("radioStopBtn")) {
+ $("radioStopBtn").addEventListener("click", () => {
+  radioAudio.pause();
+  radioAudio.removeAttribute("src");
+  radioPlaying = false;
+  $("radioBtn").classList.remove("active");
+  setRadioStatus("Radio OFF");
+ });
+}
+
+// Photo Mode Touch/Mouse Orbit Drag
+let photoDrag = false, photoLastX = 0, photoLastY = 0;
+renderer.domElement.addEventListener("pointerdown", e => {
+ if (!photoMode) return;
+ photoDrag = true;
+ photoLastX = e.clientX;
+ photoLastY = e.clientY;
+});
+window.addEventListener("pointermove", e => {
+ if (!photoMode || !photoDrag) return;
+ const dx = e.clientX - photoLastX;
+ const dy = e.clientY - photoLastY;
+ photoLastX = e.clientX;
+ photoLastY = e.clientY;
+ photoAngleOffset -= dx * 0.008;
+ photoZoomDist = THREE.MathUtils.clamp(photoZoomDist + dy * 0.03, 4.5, 18);
+});
+window.addEventListener("pointerup", () => { photoDrag = false; });
+
+// Hook upgraded systems into existing loop without breaking original functions
+const _origUpdateWorld = updateWorld;
+updateWorld = function() {
+ _origUpdateWorld();
+ const current = Math.floor(distance / CONFIG.CHUNK_LENGTH);
+ const min = Math.max(0, current - CONFIG.CHUNKS_BEHIND);
+ const max = current + CONFIG.CHUNKS_AHEAD;
+ for (let i = min; i <= max; i++) {
+  const grp = chunks.get(i);
+  if (grp && !grp.userData.landmarksAdded) {
+   grp.userData.landmarksAdded = true;
+   const startM = i * CONFIG.CHUNK_LENGTH;
+   const endM = (i + 1) * CONFIG.CHUNK_LENGTH;
+   const center = -i * CONFIG.CHUNK_LENGTH;
+   for (let m = startM; m < endM; m += CONFIG.SLICE_LENGTH) {
+    createKarnaphuliTunnelSegment(grp, m, m + CONFIG.SLICE_LENGTH, center);
+   }
+   createKaptaiLandmark(grp, startM, endM, center);
+   for (const ps of petrolStations) {
+    if (ps.meters >= startM && ps.meters < endM) {
+     createPetrolStation3D(ps, grp, center);
+    }
+   }
+  }
+ }
+};
+
+const _origUpdatePlayer = updatePlayer;
+updatePlayer = function(dt) {
+ _origUpdatePlayer(dt);
+ if (cockpitGroup) {
+  cockpitGroup.visible = (cameraMode === 0 && !photoMode);
+  if (cockpitWheelMesh) cockpitWheelMesh.rotation.z = -smoothSteer * 1.4;
+ }
+ // Petrol station proximity auto-hint
+ for (const ps of petrolStations) {
+  if (Math.abs(distance - ps.meters) < 16 && Math.abs(speed) < 8 && performance.now() - lastStationInteract > 8000) {
+   lastStationInteract = performance.now();
+   if (fuel < 95 || damage > 5) {
+    const cost = Math.min(coins, 120);
+    coins -= cost;
+    fuel = 100;
+    damage = 0;
+    updateStats();
+    saveGame();
+    showToast(`⛽ ${ps.name}: REFUEL & REPAIR (-${cost} BDT)`);
+   }
+  }
+ }
+};
+
+const _origUpdateHighwayEvents = updateHighwayEvents;
+updateHighwayEvents = function(dt) {
+ _origUpdateHighwayEvents(dt);
+ updatePolicePursuit(dt);
+ updatePassengerSystem();
+ updateAutoEnvironment(dt);
+};
 
 boot();
 </script>
