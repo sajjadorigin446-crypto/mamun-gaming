@@ -358,6 +358,23 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
  white-space:nowrap;max-width:60vw;overflow:hidden;text-overflow:ellipsis;
 }
 
+#gpsNavStrip{
+ position:absolute;top:114px;left:50%;
+ transform:translateX(-50%);
+ background:rgba(10,18,14,0.92);border:1px solid #39a868;
+ border-radius:7px;padding:4px 10px;
+ font-size:8.5px;font-weight:800;color:#8cf0b4;
+ white-space:nowrap;max-width:76vw;overflow:hidden;text-overflow:ellipsis;
+ display:none;z-index:8;
+}
+#gpsOverlay{
+ position:fixed;inset:0;z-index:40;
+ display:flex;align-items:center;justify-content:center;
+ background:rgba(0,0,0,0.86);padding:15px;
+ backdrop-filter:blur(5px);
+}
+#gpsOverlay .panel{width:min(92%,390px)}
+
 /* ALERT BANNER FOR POLICE / TOLL / SPEED TRAP */
 #eventBanner{
  position:absolute;top:114px;left:50%;
@@ -853,6 +870,9 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
    <div id="gear">D</div>
   </div>
   <div id="hudRight">
+      <button class="hud-action" id="gpsBtn" title="Chattogram GPS Navigation">
+    <svg viewBox="0 0 24 24"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+   </button>
    <button class="hud-action" id="radioBtn" title="Chattogram FM Radio">
     <svg viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1"/></svg>
    </button>
@@ -878,6 +898,7 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
 
  <div id="distanceBox">DISTANCE: 0.00 KM • GROUND</div>
  <div id="missionBox">MISSION: EXPLORE CHITTOGRAM</div>
+ <div id="gpsNavStrip">🧭 GPS: SELECT DESTINATION</div>
  <div id="eventBanner">POLICE CHECKPOINT AHEAD • SLOW DOWN</div>
 
  <div id="statsBox">
@@ -963,6 +984,20 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
  <button id="photoZoomBtn">ZOOM</button>
  <button class="gold" id="photoSnapBtn">CAPTURE</button>
  <button id="photoExitBtn">EXIT</button>
+</div>
+
+<!-- GPS DESTINATION OVERLAY -->
+<div id="gpsOverlay" class="hidden">
+ <div class="panel">
+  <div class="logo" style="font-size:22px">CHATTOGRAM GPS</div>
+  <div class="subtitle">SELECT DESTINATION ON ROAD NETWORK</div>
+  <div class="line"></div>
+  <select id="gpsDestSelect" style="margin-bottom:10px"></select>
+  <div id="gpsRoutePreview" class="small-note" style="margin-bottom:10px;color:#8cf0b4"></div>
+  <button class="menu-btn" id="gpsSetBtn">SET NAVIGATION ROUTE</button>
+  <button class="menu-btn secondary" id="gpsClearBtn">CLEAR ROUTE</button>
+  <button class="menu-btn secondary" id="gpsCloseBtn">CLOSE</button>
+ </div>
 </div>
 
 <!-- PAUSE OVERLAY -->
@@ -1338,12 +1373,6 @@ function getFlyoverZone(meters){
  for(const f of flyovers){
   if(meters>=f.startM&&meters<=f.endM)return f;
  }
- const cycle=6500;
- const mod=meters%cycle;
- if(meters>12000&&meters<86000&&mod>=2200&&mod<=3800){
-  const base=Math.floor(meters/cycle)*cycle;
-  return{name:"CHATTOGRAM EXPRESS OVERPASS",bn:"চট্টগ্রাম এক্সপ্রেস ওভারপাস",startM:base+2200,endM:base+3800};
- }
  return null;
 }
 
@@ -1389,12 +1418,18 @@ function isSpecialZoneAt(meters){
  return false;
 }
 
+const JUNCTION_METERS = [
+ 4500, 9500, 15000, 21000, 26500, 32000, 38000, 44000,
+ 50000, 57000, 65000, 73000, 81000
+];
+
 function isIntersectionAt(meters){
  if(meters<320||meters>88000)return false;
  if(isSpecialZoneAt(meters))return false;
- const step=1100;
- const rem=meters%step;
- return rem<20||rem>(step-20);
+ for(const jm of JUNCTION_METERS){
+  if(Math.abs(meters-jm)<22)return true;
+ }
+ return false;
 }
 
 /* =========================================================
@@ -4877,10 +4912,14 @@ function updatePlayer(dt){
   if(Math.abs(distance-ps.meters)<16&&Math.abs(speed)<8&&performance.now()-lastStationInteract>8000){
    lastStationInteract=performance.now();
    if(fuel<95||damage>5){
-    const cost=Math.min(coins,120);
-    coins-=cost;fuel=100;damage=0;
-    updateStats();saveGame();
-    showToast(`⛽ ${ps.name}: REFUEL & REPAIR (-${cost} BDT)`);
+    const cost=120;
+    if(coins<cost){
+     showToast(`⛽ ${ps.name}: NEED ${cost} BDT FOR SERVICE`);
+    }else{
+     coins-=cost;fuel=100;damage=0;
+     updateStats();saveGame();
+     showToast(`⛽ ${ps.name}: REFUEL & REPAIR (-${cost} BDT)`);
+    }
    }
   }
  }
@@ -5376,6 +5415,7 @@ function restartGame(){
  updateWorld();
  updateLocation();
  drawMap();
+   updateGpsHud();
  updateStats();
  startMission(activeMissionIndex);
 
@@ -5999,12 +6039,16 @@ $("parkBtn").addEventListener("click",()=>{
   gear="P";
   updateGearButtons();
   if(damage>0){
-   const repairCost=Math.min(coins,150);
-   coins-=repairCost;
-   damage=0;
-   updateStats();
-   saveGame();
-   showToast(`GARAGE SERVICE (-${repairCost} BDT) • REPAIRED 100%`);
+   const repairCost=150;
+   if(coins<repairCost){
+    showToast(`NEED ${repairCost} BDT FOR FULL REPAIR`);
+   }else{
+    coins-=repairCost;
+    damage=0;
+    updateStats();
+    saveGame();
+    showToast(`GARAGE SERVICE (-${repairCost} BDT) • REPAIRED 100%`);
+   }
   }else{
    showToast("VEHICLE PARKED");
   }
@@ -6024,7 +6068,11 @@ $("refuelBtn").addEventListener("click",()=>{
   showToast("FUEL TANK ALREADY FULL");
   return;
  }
- const fuelCost=Math.min(coins,100);
+ const fuelCost=100;
+ if(coins<fuelCost){
+  showToast(`NEED ${fuelCost} BDT TO REFUEL`);
+  return;
+ }
  coins-=fuelCost;
  fuel=100;
  updateStats();
@@ -6150,7 +6198,9 @@ function animate(now){
   }
  }
 
- renderOnce();
+ if(running&&(!paused||photoMode)){
+  renderOnce();
+ }
 }
 
 /* =========================================================
@@ -6889,6 +6939,88 @@ window.addEventListener("pointermove", e => {
  photoZoomDist = THREE.MathUtils.clamp(photoZoomDist + dy * 0.03, 4.5, 18);
 });
 window.addEventListener("pointerup", () => { photoDrag = false; });
+
+
+/* =========================================================
+   CHATTOGRAM ROAD NETWORK GPS & NAVIGATION SYSTEM
+   ========================================================= */
+let gpsDestinationIndex = -1;
+
+function populateGpsDestinations() {
+ const sel = $("gpsDestSelect");
+ if (!sel) return;
+ sel.innerHTML = "";
+ locations.forEach((loc, idx) => {
+  const opt = document.createElement("option");
+  opt.value = idx;
+  opt.textContent = `${loc.name} (${loc.bn}) — ${loc.km} KM`;
+  sel.appendChild(opt);
+ });
+ if (gpsDestinationIndex >= 0) sel.value = gpsDestinationIndex;
+ updateGpsPreview();
+}
+
+function updateGpsPreview() {
+ const sel = $("gpsDestSelect");
+ const prev = $("gpsRoutePreview");
+ if (!sel || !prev) return;
+ const idx = Number(sel.value) || 0;
+ const dest = locations[idx];
+ const distKm = Math.max(0, dest.km - distance / 1000);
+ const etaMin = Math.max(1, Math.round((distKm / 45) * 60));
+ prev.textContent = `ROUTE: ${getArea(distance).name} → ${dest.name} • ${distKm.toFixed(1)} KM • ETA ~${etaMin} MIN`;
+}
+
+function updateGpsHud() {
+ const strip = $("gpsNavStrip");
+ if (!strip) return;
+ if (gpsDestinationIndex < 0) {
+  strip.style.display = "none";
+  return;
+ }
+ const dest = locations[gpsDestinationIndex];
+ const remKm = (dest.km * 1000 - distance) / 1000;
+ if (remKm <= 0.15) {
+  strip.style.display = "none";
+  gpsDestinationIndex = -1;
+  showToast(`🧭 ARRIVED AT ${dest.name} (${dest.bn})`);
+  return;
+ }
+ const etaMin = Math.max(1, Math.round((remKm / Math.max(25, Math.abs(speed) || 40)) * 60));
+ strip.style.display = "block";
+ strip.textContent = `🧭 GPS → ${dest.name} (${remKm.toFixed(1)} KM • ~${etaMin} MIN)`;
+}
+
+if ($("gpsBtn")) {
+ $("gpsBtn").addEventListener("click", () => {
+  populateGpsDestinations();
+  $("gpsOverlay").classList.remove("hidden");
+ });
+}
+if ($("gpsDestSelect")) {
+ $("gpsDestSelect").addEventListener("change", updateGpsPreview);
+}
+if ($("gpsSetBtn")) {
+ $("gpsSetBtn").addEventListener("click", () => {
+  gpsDestinationIndex = Number($("gpsDestSelect").value) || 0;
+  $("gpsOverlay").classList.add("hidden");
+  updateGpsHud();
+  showToast(`🧭 GPS ROUTE SET: ${locations[gpsDestinationIndex].name}`);
+ });
+}
+if ($("gpsClearBtn")) {
+ $("gpsClearBtn").addEventListener("click", () => {
+  gpsDestinationIndex = -1;
+  $("gpsOverlay").classList.add("hidden");
+  updateGpsHud();
+  showToast("🧭 GPS ROUTE CLEARED");
+ });
+}
+if ($("gpsCloseBtn")) {
+ $("gpsCloseBtn").addEventListener("click", () => {
+  $("gpsOverlay").classList.add("hidden");
+ });
+}
 
 boot();
 </script>
