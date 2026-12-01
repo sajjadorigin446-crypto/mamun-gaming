@@ -677,7 +677,7 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
  <div class="logo">MAMUN'S DRIVE</div>
  <div class="subtitle">ULTIMATE 3D EDITION</div>
  <div class="loader"></div>
- <small id="loadingStatus" style="color:#999;letter-spacing:1px">BUILDING CHATTOGRAM HIGHWAY NETWORK...</small>
+ <small id="loadingStatus" style="color:#999;letter-spacing:1px">BUILDING CHATTOGRAM NETWORK...</small>
 </div>
 
 <!-- MAIN MENU -->
@@ -692,7 +692,7 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
     <div class="avatar-circle" id="menuAvatar">M</div>
     <div class="menu-profile-meta">
      <strong id="menuDriverName">MAMUN</strong>
-     <span id="menuVehicleName">CUSTOM GLB CAR • STAGE 0</span>
+     <span id="menuVehicleName">SPACIAL EDITION CAR • STAGE 0</span>
     </div>
    </div>
    <div class="menu-coins">
@@ -975,7 +975,7 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
    </button>
   </div>
  </div>
- <div id="mobileHint">LEFT: STEER • RIGHT: BRAKE / GAS • WATCH FOR POLICE & TOLL PLAZAS</div>
+ <div id="mobileHint">MAMUN</div>
 </div>
 
 <!-- PHOTO MODE CONTROLS -->
@@ -1716,25 +1716,70 @@ function renderOnce(){
    LIGHTING
    ========================================================= */
 
-const hemi=new THREE.HemisphereLight(0xd9ecff,0x53432d,1.85);
+
+// ============================================
+// MAMUN'S DRIVE — PREMIUM CINEMATIC LIGHTING
+// ============================================
+
+// 1. Natural Sky & Ground Illumination
+const hemi = new THREE.HemisphereLight(
+    0xdce9f5,
+    0x62513d,
+    1.05
+);
 scene.add(hemi);
 
-const sun=new THREE.DirectionalLight(0xffedcc,2.2);
-sun.position.set(-70,120,50);
-sun.castShadow=true;
-sun.shadow.mapSize.set(1024,1024);
-sun.shadow.camera.left=-75;
-sun.shadow.camera.right=75;
-sun.shadow.camera.top=75;
-sun.shadow.camera.bottom=-75;
-sun.shadow.camera.near=.5;
-sun.shadow.camera.far=280;
-sun.shadow.bias=-.0003;
+// 2. Main Sunlight
+const sun = new THREE.DirectionalLight(
+    0xffe5c2,
+    2.4
+);
+
+sun.position.set(-100, 140, 80);
+sun.castShadow = true;
+
+sun.shadow.mapSize.set(2048, 2048);
+
+sun.shadow.camera.left = -90;
+sun.shadow.camera.right = 90;
+sun.shadow.camera.top = 90;
+sun.shadow.camera.bottom = -90;
+
+sun.shadow.camera.near = 0.5;
+sun.shadow.camera.far = 320;
+
+sun.shadow.bias = -0.00015;
+sun.shadow.normalBias = 0.025;
+sun.shadow.radius = 4;
+
 scene.add(sun);
 
-const fillLight=new THREE.DirectionalLight(0xc1d9ff,.4);
-fillLight.position.set(50,30,-60);
+// 3. Cinematic Ambient Fill
+const fillLight = new THREE.DirectionalLight(
+    0xc6d9ed,
+    0.32
+);
+
+fillLight.position.set(70, 45, -80);
 scene.add(fillLight);
+
+// 4. Soft Environment Bounce
+const bounceLight = new THREE.DirectionalLight(
+    0xffd6a3,
+    0.18
+);
+
+bounceLight.position.set(0, 12, 100);
+scene.add(bounceLight);
+
+// 5. Renderer Tone Mapping
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+
+// 6. Shadow Quality
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
 
 /* =========================================================
    PROCEDURAL TEXTURES & SHARED GEOMETRIES / MATERIALS
