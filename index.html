@@ -790,6 +790,8 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
   <div class="subtitle">CUSTOM GLB & CHATTOGRAM FLEET</div>
   <div class="line"></div>
   <div id="vehicleList"></div>
+  <input type="file" id="glbFileInput" accept=".glb,.gltf" class="hidden">
+  <button class="menu-btn" id="loadGlbFileBtn" style="margin-bottom:6px">LOAD CUSTOM .GLB FILE FROM DEVICE</button>
   <button class="menu-btn secondary" id="vehicleBack">CONFIRM & BACK</button>
  </div>
 </div>
@@ -1069,6 +1071,8 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
 <script type="module">
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 /* =========================================================
    MAMUN'S DRIVE — ULTIMATE BANGLADESH OPEN-WORLD 3D SIMULATOR
@@ -2234,44 +2238,54 @@ let driverSkin=material(characters[0].skin);
 let driverShirt=material(characters[0].shirt);
 
 const gltfLoader=new GLTFLoader();
+const dracoLoader=new DRACOLoader();
+dracoLoader.setDecoderPath("https://cdn.jsdelivr.net/npm/three@0.181.2/examples/jsm/libs/draco/gltf/");
+gltfLoader.setDRACOLoader(dracoLoader);
+gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+
+function prepareCustomGLBModel(model){
+ const box=new THREE.Box3().setFromObject(model);
+ const size=new THREE.Vector3();
+ const center=new THREE.Vector3();
+ box.getSize(size);
+
+ const maxDim=Math.max(size.x,size.y,size.z)||1;
+ const scale=4.8/maxDim;
+ model.scale.setScalar(scale);
+
+ if(size.x>size.z){
+  model.rotation.y=Math.PI/2;
+ }
+
+ box.setFromObject(model);
+ box.getCenter(center);
+ model.position.set(-center.x,-box.min.y,-center.z);
+
+ model.traverse(child=>{
+  if(child.isMesh){
+   child.castShadow=true;
+   child.receiveShadow=true;
+  }
+ });
+
+ customCarModel=model;
+ if(initialized&&vehicles[selectedVehicle]?.type==="glb"){
+  buildPlayerVehicle();
+  renderOnce();
+ }
+}
 
 function loadCustomGLB(){
  return new Promise(resolve=>{
   gltfLoader.load(
    CONFIG.PLAYER_GLB_PATH,
    gltf=>{
-    const model=gltf.scene;
-    const box=new THREE.Box3().setFromObject(model);
-    const size=new THREE.Vector3();
-    const center=new THREE.Vector3();
-    box.getSize(size);
-    box.getCenter(center);
-
-    const maxDim=Math.max(size.x,size.y,size.z)||1;
-    const scale=4.8/maxDim;
-    model.scale.setScalar(scale);
-
-    box.setFromObject(model);
-    box.getCenter(center);
-    model.position.set(-center.x,-box.min.y,-center.z);
-
-    if(size.x>size.z){
-     model.rotation.y=Math.PI/2;
-    }
-
-    model.traverse(child=>{
-     if(child.isMesh){
-      child.castShadow=true;
-      child.receiveShadow=true;
-     }
-    });
-
-    customCarModel=model;
+    prepareCustomGLBModel(gltf.scene);
     resolve(true);
    },
    undefined,
    err=>{
-    console.warn("player-car.glb not found, using procedural 3D vehicle:",err);
+    console.warn("player-car.glb not found or blocked (e.g. file:// CORS), using fallback or device picker:",err);
     resolve(false);
    }
   );
@@ -6564,6 +6578,34 @@ $("vehicleBtn").addEventListener("click",()=>{
  $("vehicleScreen").classList.remove("hidden");
  renderVehicles();
 });
+if($("loadGlbFileBtn")&&$("glbFileInput")){
+ $("loadGlbFileBtn").addEventListener("click",()=>$("glbFileInput").click());
+ $("glbFileInput").addEventListener("change",e=>{
+  const file=e.target.files&&e.target.files[0];
+  if(!file)return;
+  showToast("LOADING "+file.name.toUpperCase()+"...");
+  const reader=new FileReader();
+  reader.onload=ev=>{
+   gltfLoader.parse(
+    ev.target.result,
+    "",
+    gltf=>{
+     prepareCustomGLBModel(gltf.scene);
+     changeVehicle(0);
+     renderVehicles();
+     showToast("CUSTOM GLB LOADED: "+file.name.toUpperCase());
+    },
+    err=>{
+     console.error("GLB parse error:",err);
+     showToast("FAILED TO PARSE GLB FILE");
+    }
+   );
+  };
+  reader.readAsArrayBuffer(file);
+  e.target.value="";
+ });
+}
+
 $("vehicleBack").addEventListener("click",()=>{
  $("vehicleScreen").classList.add("hidden");
  $("mainMenu").classList.remove("hidden");
