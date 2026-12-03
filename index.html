@@ -1,3 +1,4 @@
+```html
 
 <!DOCTYPE html>
 <html lang="en">
@@ -1715,20 +1716,52 @@ function getBranchLateralOffset(branch,meters){
  return branch.side*branch.maxOffset*(s*s)+anchorOff;
 }
 
+function getBranchWorldPos(branch,meters){
+ const f=getRoadFrame(meters);
+ const lat=getBranchLateralOffset(branch,meters);
+ return{
+  x:f.cx+f.rightX*lat,
+  y:f.y,
+  z:f.z+f.rightZ*lat
+ };
+}
+
 function getBranchCenterX(branch,meters){
- const wz=-meters;
- const baseCx=getRoadCenterX(wz);
- const ang=getRoadTangentAngle(wz);
- return baseCx+getBranchLateralOffset(branch,meters)*Math.cos(ang);
+ return getBranchWorldPos(branch,meters).x;
 }
 
 function getBranchTangentAngle(branch,meters){
  const eps=1.2;
  const m1=Math.max(0,meters-eps),m2=meters+eps;
- const x1=getBranchCenterX(branch,m1),x2=getBranchCenterX(branch,m2);
- const z1=-m1-getBranchLateralOffset(branch,m1)*Math.sin(getRoadTangentAngle(-m1));
- const z2=-m2-getBranchLateralOffset(branch,m2)*Math.sin(getRoadTangentAngle(-m2));
- return Math.atan2(x1-x2,z1-z2);
+ const p1=getBranchWorldPos(branch,m1);
+ const p2=getBranchWorldPos(branch,m2);
+ return Math.atan2(p1.x-p2.x,p1.z-p2.z);
+}
+
+function projectToBranch(branch,wx,wz,hintM){
+ const baseM=THREE.MathUtils.clamp(Number.isFinite(hintM)?hintM:branch.entryM,branch.entryM,branch.exitM);
+ let bestM=baseM,bestD2=Infinity;
+ const lo=Math.max(branch.entryM,baseM-28),hi=Math.min(branch.exitM,baseM+28);
+ for(let m=lo;m<=hi;m+=3){
+  const p=getBranchWorldPos(branch,m);
+  const dx=wx-p.x,dz=wz-p.z;
+  const d2=dx*dx+dz*dz;
+  if(d2<bestD2){bestD2=d2;bestM=m;}
+ }
+ for(let step=1.2;step>=0.2;step*=0.5){
+  const a=Math.max(branch.entryM,bestM-step*2),b=Math.min(branch.exitM,bestM+step*2);
+  for(let m=a;m<=b;m+=step){
+   const p=getBranchWorldPos(branch,m);
+   const dx=wx-p.x,dz=wz-p.z;
+   const d2=dx*dx+dz*dz;
+   if(d2<bestD2){bestD2=d2;bestM=m;}
+  }
+ }
+ const p=getBranchWorldPos(branch,bestM);
+ const ang=getBranchTangentAngle(branch,bestM);
+ const rx=Math.cos(ang),rz=-Math.sin(ang);
+ const offset=(wx-p.x)*rx+(wz-p.z)*rz;
+ return{m:bestM,roadOffset:offset,angle:ang,pos:p};
 }
 
 function getRoadFrame(meters){
@@ -1907,7 +1940,7 @@ let totalFines=0;
 let totalTollsPaid=0;
 
 let vehicleTunes=vehicles.map(v=>({turbo:0,tires:0,brakes:0,nitroTank:0,paintHex:v.color}));
-let autoResScaling=typeof window!=="undefined"&&window.matchMedia?window.matchMedia("(pointer:coarse)").matches:true;
+let autoResScaling=true;
 let activeBranch=null;
 let branchSteerPrompted=null;
 let carDirt=0;
@@ -2373,17 +2406,9 @@ const carCubeCamera=new THREE.CubeCamera(0.6,420,carCubeRT);
 let cubeCamTick=0;
 function renderOnce(){
  if(renderer&&scene&&camera){
-  if(graphicsQuality==="ultra"&&running&&!paused&&cameraMode!==0){
-   cubeCamTick=(cubeCamTick+1)%12;
-   if(cubeCamTick===0){
-    player.visible=false;
-    carCubeCamera.position.set(player.position.x,playerY+1.25,player.position.z);
-    carCubeCamera.update(renderer,scene);
-    player.visible=true;
-    carPaint.envMap=carCubeRT.texture;
-    carPaint.envMapIntensity=1.25;
-    M.glass.envMap=carCubeRT.texture;
-   }
+  if(carPaint.envMap){
+   carPaint.envMap=null;
+   M.glass.envMap=null;
   }
   renderer.setScissorTest(false);
   renderer.setViewport(0,0,innerWidth,innerHeight);
@@ -5165,9 +5190,11 @@ function createRoadChunk(index){
    sb.rotation.y=frame.angle;
   }
 
-  // Mountain Guardposts (Kaptai & Rangamati) every 16m on both shoulders
+  // Mountain Guardposts (Kaptai & Rangamati) every 16m on both shoulders (skipping branch mouths)
   if(isMountain&&s%2===0){
+   const nearBrMouth=BRANCH_ROUTES.some(br=>(sliceMidM>=br.entryM-20&&sliceMidM<=br.entryM+95)||(sliceMidM>=br.exitM-95&&sliceMidM<=br.exitM+20));
    for(const gSide of [-1,1]){
+    if(nearBrMouth&&gSide<0)continue;
     const gx=frame.cx+frame.rightX*(gSide*(rWidth/2+0.55));
     const gz=localZ+frame.rightZ*(gSide*(rWidth/2+0.55));
     addBox(group,0.26,0.95,0.26,M.white,gx,frame.y+0.48,gz);
@@ -5483,6 +5510,22 @@ function createRoadChunk(index){
     lg.setAttribute("position",new THREE.Float32BufferAttribute(linePos,3));
     lg.setIndex(lineIdx);lg.computeVertexNormals();
     group.add(new THREE.Mesh(lg,M.line));
+    if(br.theme==="kaptai_dam"){
+     const skPos=[],skIdx=[];
+     for(let i=0;i<=steps;i++){
+      const m=THREE.MathUtils.lerp(bStart,bEnd,i/steps);
+      const f=getRoadFrame(m);
+      const effLat=getBranchLateralOffset(br,m);
+      const bx=f.cx+f.rightX*effLat,bz=(f.z-center)+f.rightZ*effLat;
+      const botY=f.y-16.0;
+      skPos.push(bx-f.rightX*6.2,botY,bz-f.rightZ*6.2, bx-f.rightX*6.2,f.y,bz-f.rightZ*6.2, bx+f.rightX*6.2,f.y,bz+f.rightZ*6.2, bx+f.rightX*6.2,botY,bz+f.rightZ*6.2);
+      if(i<steps){const b4=i*4;skIdx.push(b4,b4+4,b4+1,b4+1,b4+4,b4+5, b4+2,b4+6,b4+3,b4+3,b4+6,b4+7);}
+     }
+     const skg=new THREE.BufferGeometry();
+     skg.setAttribute("position",new THREE.Float32BufferAttribute(skPos,3));
+     skg.setIndex(skIdx);skg.computeVertexNormals();
+     group.add(new THREE.Mesh(skg,M.flyoverConcrete));
+    }
     // Branch themed scenery
     const midBr=(bStart+bEnd)*0.5;
     const mf=getRoadFrame(midBr);
@@ -6972,37 +7015,7 @@ function updateCamera(dt){
    cameraPosition.y=Math.max(playerY+1.65,ceilingY);
   }
 
-  // Layer 2: Raycaster Occlusion Fallback (throttled for mobile FPS)
-  if(typeof updateCamera._rcTick==="undefined")updateCamera._rcTick=0;
-  updateCamera._rcTick=(updateCamera._rcTick+1)%3;
-  if(updateCamera._rcTick===0&&graphicsQuality!=="low"){
-  camRayOrigin.set(player.position.x,playerY+1.5,player.position.z);
-  camRayDir.subVectors(cameraPosition,camRayOrigin);
-  const rayDist=camRayDir.length();
-  if(rayDist>0.5){
-   camRayDir.divideScalar(rayDist);
-   camRaycaster.set(camRayOrigin,camRayDir);
-   camRaycaster.near=0.6;
-   camRaycaster.far=rayDist;
-   const curChunk=Math.floor(distance/CONFIG.CHUNK_LENGTH);
-   const nearbyGroups=[];
-   for(let ci=curChunk-1;ci<=curChunk+1;ci++){
-    const g=chunks.get(ci);
-    if(g)nearbyGroups.push(g);
-   }
-   if(nearbyGroups.length){
-    const hits=camRaycaster.intersectObjects(nearbyGroups,true);
-    for(const h of hits){
-     if(h.distance>0.8&&h.distance<rayDist-0.1&&h.object.visible){
-      const safeDist=Math.max(1.2,h.distance-0.45);
-      cameraPosition.copy(camRayOrigin).addScaledVector(camRayDir,safeDist);
-      cameraPosition.y=Math.max(playerY+1.55,cameraPosition.y);
-      break;
-     }
-    }
-   }
-  }
-  }
+  // Overhead clearance is handled analytically via getOverheadCeilingY() for zero-stutter 60 FPS
 
   if(cameraMode===1){
    cameraTarget.set(
@@ -7727,39 +7740,58 @@ function updatePlayerStep(dt,isFinalStep){
  worldZ-=Math.cos(carHeading)*ds+Math.sin(carHeading)*lateralVel*dt;
  if(worldZ>12){worldZ=12;speed=Math.max(0,speed);}
 
- const proj=projectToHighway(worldX,worldZ,distance);
- distance=proj.m;
- const mainFrame=proj.frame;
- let mainOffset=proj.roadOffset;
-
  let prevBranch=activeBranch;
  activeBranch=null;
- if(!onFlyover){
-  for(const br of BRANCH_ROUTES){
-   if(distance>=br.entryM-12&&distance<=br.exitM+12){
-    if(distance<=br.entryM+95&&branchSteerPrompted!==br.id){
-     branchSteerPrompted=br.id;
-     showToast(`↰ ${br.name} AHEAD • STEER ${br.side<0?"LEFT":"RIGHT"} TO ENTER`);
-    }
-    const brLat=getBranchLateralOffset(br,THREE.MathUtils.clamp(distance,br.entryM,br.exitM));
-    const distToBranch=Math.abs(mainOffset-brLat);
-    const onBranchSurface=distToBranch<7.2&&Math.abs(brLat)>2.0&&(mainOffset*br.side>2.5);
-    if(onBranchSurface||(prevBranch===br&&distance>=br.entryM&&distance<=br.exitM&&distToBranch<10.5)){
-     activeBranch=br;
-     roadOffset=mainOffset-brLat;
-     if(prevBranch!==br){
-      if(turnSignal===br.side){coins+=75;showToast(`✅ ENTERED ${br.name} • +75 BDT SIGNAL BONUS`);}
-      else showToast(`🛣️ ENTERED ${br.name}`);
-      updateStats();
+ let mainFrame=getRoadFrame(distance);
+ let mainOffset=roadOffset;
+ let branchProj=null;
+
+ if(!onFlyover&&prevBranch&&distance>=prevBranch.entryM-6&&distance<=prevBranch.exitM+6){
+  const bp=projectToBranch(prevBranch,worldX,worldZ,distance);
+  if(bp.m>=prevBranch.entryM&&bp.m<=prevBranch.exitM&&Math.abs(bp.roadOffset)<9.5){
+   activeBranch=prevBranch;
+   branchProj=bp;
+   distance=bp.m;
+   mainFrame=getRoadFrame(distance);
+   roadOffset=bp.roadOffset;
+  }
+ }
+
+ if(!activeBranch){
+  const proj=projectToHighway(worldX,worldZ,distance);
+  distance=proj.m;
+  mainFrame=proj.frame;
+  mainOffset=proj.roadOffset;
+  if(!onFlyover){
+   for(const br of BRANCH_ROUTES){
+    if(distance>=br.entryM-12&&distance<=br.exitM+12){
+     if(distance<=br.entryM+95&&branchSteerPrompted!==br.id){
+      branchSteerPrompted=br.id;
+      showToast(`↰ ${br.name} AHEAD • STEER ${br.side<0?"LEFT":"RIGHT"} TO ENTER`);
      }
-     break;
+     const brLat=getBranchLateralOffset(br,THREE.MathUtils.clamp(distance,br.entryM,br.exitM));
+     const distToBranch=Math.abs(mainOffset-brLat);
+     if(distToBranch<5.8&&Math.abs(brLat)>2.0&&(mainOffset*br.side>2.5)){
+      activeBranch=br;
+      roadOffset=THREE.MathUtils.clamp(mainOffset-brLat,-5.5,5.5);
+      if(prevBranch!==br){
+       if(turnSignal===br.side){coins+=75;showToast(`✅ ENTERED ${br.name} • +75 BDT SIGNAL BONUS`);}
+       else showToast(`🛣️ ENTERED ${br.name}`);
+       updateStats();
+      }
+      break;
+     }
     }
    }
   }
- }
- if(!activeBranch){
-  if(prevBranch)showToast(`🛣️ REJOINED MAIN HIGHWAY FROM ${prevBranch.name}`);
-  roadOffset=mainOffset;
+  if(!activeBranch){
+   if(prevBranch){
+    showToast(`🛣️ REJOINED MAIN HIGHWAY FROM ${prevBranch.name}`);
+    const maxSafeMain=getZoneRoadWidth(distance)*0.5-0.4;
+    mainOffset=THREE.MathUtils.clamp(mainOffset,-maxSafeMain,maxSafeMain);
+   }
+   roadOffset=mainOffset;
+  }
  }
 
  totalDistance+=Math.abs(ds);
@@ -7882,35 +7914,41 @@ function updatePlayerStep(dt,isFinalStep){
   }
  }
 
- // Roadside shoulder (1.8m bumpy dirt/grass) + guardrail limits
- const activeRoadW=activeBranch?11.2:getZoneRoadWidth(distance);
+ // Roadside shoulder + guardrail limits (flared smoothly at branch junctions, aligned to branch tangent)
+ let activeRoadW=getZoneRoadWidth(distance);
+ if(activeBranch){
+  const tEntry=THREE.MathUtils.clamp((distance-activeBranch.entryM)/75,0,1);
+  const tExit=THREE.MathUtils.clamp((activeBranch.exitM-distance)/75,0,1);
+  const mouthBlend=Math.min(tEntry,tExit);
+  activeRoadW=11.2+4.8*(1-mouthBlend);
+ }
+ const alignAngle=activeBranch?getBranchTangentAngle(activeBranch,distance):mainFrame.angle;
  const nearFuelBay=!activeBranch&&!onFlyover&&petrolStations.some(ps=>Math.abs(distance-ps.meters)<18);
  const rightExtra=nearFuelBay?6.5:0;
- const asphaltHalf=activeRoadW/2-1.0;
+ const asphaltHalf=activeRoadW/2-0.6;
  const onShoulder=!onFlyover&&!nearFuelBay&&(Math.abs(roadOffset)>asphaltHalf);
  if(onShoulder&&absSpdNow>8){
-  speed*=Math.max(0.92,1-0.45*dt);
-  suspVelocity+=(Math.random()-0.5)*1.6;
-  if(Math.random()<0.25)spawnImpactParticles(player.position.x,player.position.z,2,false);
+  speed*=Math.max(0.95,1-0.25*dt);
+  if(Math.random()<0.15)spawnImpactParticles(player.position.x,player.position.z,1,false);
  }
  const leftLimit=activeRoadW/2+0.65;
  const roadLimit=leftLimit+rightExtra;
  if(roadOffset>roadLimit){
   roadOffset=roadLimit;
   velocityX=0;
-  carHeading=THREE.MathUtils.lerp(carHeading,mainFrame.angle,0.35);
-  speed*=.94;
-  if(Math.abs(speed)>25&&performance.now()-lastCollision>950){
-   handleCollision(Math.abs(speed)*0.4,getRoadCenterX(worldZ)+roadLimit,worldZ);
+  carHeading=THREE.MathUtils.lerp(carHeading,alignAngle,0.35);
+  speed*=.95;
+  if(Math.abs(speed)>32&&performance.now()-lastCollision>950){
+   handleCollision(Math.abs(speed)*0.35,player.position.x,player.position.z);
   }
  }
  if(roadOffset<-leftLimit){
   roadOffset=-leftLimit;
   velocityX=0;
-  carHeading=THREE.MathUtils.lerp(carHeading,mainFrame.angle,0.35);
-  speed*=.94;
-  if(Math.abs(speed)>25&&performance.now()-lastCollision>950){
-   handleCollision(Math.abs(speed)*0.4,getRoadCenterX(worldZ)-leftLimit,worldZ);
+  carHeading=THREE.MathUtils.lerp(carHeading,alignAngle,0.35);
+  speed*=.95;
+  if(Math.abs(speed)>32&&performance.now()-lastCollision>950){
+   handleCollision(Math.abs(speed)*0.35,player.position.x,player.position.z);
   }
  }
 
@@ -7922,19 +7960,24 @@ function updatePlayerStep(dt,isFinalStep){
     carHeading+=wz.side*Math.sin(performance.now()*0.015)*0.35*dt;
     spawnWaterSplash(player.position.x,player.position.z,4);
     playSplashSound();
-    if((weather==="heavy_rain"||weather==="thunderstorm")&&Math.abs(speed)>75&&engineStallTimer<=0){
-     engineStallTimer=2.2;
-     showToast("🌊 জলাবদ্ধতায় ইঞ্জিন সাময়িক বন্ধ! গতি কমান");
+    if((weather==="heavy_rain"||weather==="thunderstorm")&&Math.abs(speed)>85&&engineStallTimer<=0){
+     engineStallTimer=0.55;
+     showToast("🌊 জলাবদ্ধতায় চাকা স্লিপ করছে! গতি কমান");
     }
     break;
    }
   }
  }
 
- const branchLat=activeBranch?getBranchLateralOffset(activeBranch,THREE.MathUtils.clamp(distance,activeBranch.entryM,activeBranch.exitM)):0;
- const totalLat=branchLat+roadOffset;
- worldX=mainFrame.cx+totalLat*mainFrame.rightX;
- worldZ=mainFrame.z+totalLat*mainFrame.rightZ;
+ if(activeBranch){
+  const bpWorld=getBranchWorldPos(activeBranch,THREE.MathUtils.clamp(distance,activeBranch.entryM,activeBranch.exitM));
+  const bAng=getBranchTangentAngle(activeBranch,distance);
+  worldX=bpWorld.x+roadOffset*Math.cos(bAng);
+  worldZ=bpWorld.z-roadOffset*Math.sin(bAng);
+ }else{
+  worldX=mainFrame.cx+roadOffset*mainFrame.rightX;
+  worldZ=mainFrame.z+roadOffset*mainFrame.rightZ;
+ }
  const roadTangent=activeBranch?getBranchTangentAngle(activeBranch,distance):mainFrame.angle;
  const rampSlope=onFlyover?getFlyoverSlope(distance):getBaseRoadSlope(distance);
 
@@ -8011,8 +8054,12 @@ function updatePlayerStep(dt,isFinalStep){
   const absOn=(absEnabled&&braking&&Math.abs(speed)>40);
   const tcsOn=(tcsEnabled&&accelerator&&driveMode!=="drift"&&(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm")&&Math.abs(speed)>25);
   const escOn=(escEnabled&&driveMode!=="drift"&&Math.abs(carYawOffset)>0.18&&Math.abs(speed)>50);
-  const cOff="#555",cIdle="#7ee0a3";
-  assistEl.innerHTML=`<span style="color:${!absEnabled?cOff:(absOn?"#f59e0b":cIdle)}">ABS</span> • <span style="color:${!tcsEnabled?cOff:(tcsOn?"#38bdf8":cIdle)}">TCS</span> • <span style="color:${!escEnabled?cOff:(escOn?"#f43f5e":cIdle)}">ESC</span>`;
+  const assistKey=`${absEnabled?1:0}${absOn?1:0}${tcsEnabled?1:0}${tcsOn?1:0}${escEnabled?1:0}${escOn?1:0}`;
+  if(assistEl.dataset.key!==assistKey){
+   assistEl.dataset.key=assistKey;
+   const cOff="#555",cIdle="#7ee0a3";
+   assistEl.innerHTML=`<span style="color:${!absEnabled?cOff:(absOn?"#f59e0b":cIdle)}">ABS</span> • <span style="color:${!tcsEnabled?cOff:(tcsOn?"#38bdf8":cIdle)}">TCS</span> • <span style="color:${!escEnabled?cOff:(escOn?"#f43f5e":cIdle)}">ESC</span>`;
+  }
  }
 
  const arcEl=$("speedGaugeArc");
@@ -10310,7 +10357,9 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
    const box=new THREE.Group();
    addBox(box,9,2.6,2.45,colors[i],0,1.3,0);
    for(let rib=0;rib<8;rib++)addBox(box,.045,2.4,.05,M.trainGold,-4.1+rib*1.17,1.3,1.25);
-   placeAtRoadNormal(box,mid+(i%2?-22:22),chunkCenter,-(44+Math.floor(i/2)*11));
+   const cMeters=mid+(i%2?-22:22);
+   const cLat=-(cMeters>=2550&&cMeters<=3350?72:44+Math.floor(i/2)*11);
+   placeAtRoadNormal(box,cMeters,chunkCenter,cLat);
    parent.add(box);
   }
   if(mid>2100&&mid<2800){
@@ -10384,8 +10433,13 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
   for(let t=0;t<4;t++){
    const side=t%2===0?1:-1;
    const tOff=trw/2+4.2;
-   const stf=getRoadFrame(mid-65+t*42);
-   createSirishCanopyTree(parent,stf.cx+stf.rightX*(side*tOff),stf.y,(stf.z-chunkCenter)+stf.rightZ*(side*tOff),side,Math.floor(mid)+t*17);
+   const tm=mid-65+t*42;
+   const stf=getRoadFrame(tm);
+   const tx=stf.cx+stf.rightX*(side*tOff);
+   const tz=(stf.z-chunkCenter)+stf.rightZ*(side*tOff);
+   if(isClearOfRoadCorridor(tx,chunkCenter+tz,3.5)){
+    createSirishCanopyTree(parent,tx,stf.y,tz,side,Math.floor(mid)+t*17);
+   }
   }
  }
  if(7450>=startM&&7450<endM){
@@ -11578,3 +11632,4 @@ boot();
 </script>
 </body>
 </html>
+```
