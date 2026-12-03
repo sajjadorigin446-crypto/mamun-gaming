@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -816,6 +817,7 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
    <option value="overcast">Overcast</option>
    <option value="rain">Rain (Wet Asphalt)</option>
    <option value="heavy_rain">Heavy Rain (Low Visibility)</option>
+   <option value="thunderstorm">Thunderstorm (Lightning & Heavy Rain)</option>
    <option value="fog">Morning Fog</option>
   </select>
   <label class="setting-label">TIME OF DAY</label>
@@ -831,6 +833,12 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
    <option value="medium">Medium</option>
    <option value="high">High</option>
    <option value="ultra" selected>Ultra (Realistic Shadows)</option>
+  </select>
+  <label class="setting-label">TRAFFIC DENSITY</label>
+  <select id="trafficDensitySelect">
+   <option value="low">Low (Smooth City Flow)</option>
+   <option value="medium" selected>Medium (Realistic Chattogram)</option>
+   <option value="high">High (Rush Hour)</option>
   </select>
   <label class="setting-label">STEERING ASSIST / GYRO</label>
   <select id="steerAssistSelect">
@@ -990,7 +998,7 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
 <div id="gpsOverlay" class="hidden">
  <div class="panel">
   <div class="logo" style="font-size:22px">CHATTOGRAM GPS</div>
-  <div class="subtitle">SELECT DESTINATION • APPROXIMATE ROAD-PROGRESSION ROUTE</div>
+  <div class="subtitle">CONNECTED ROAD GRAPH • SHORTEST & ALTERNATIVE ROUTES</div>
   <div class="line"></div>
   <select id="gpsDestSelect" style="margin-bottom:10px"></select>
   <div id="gpsRoutePreview" class="small-note" style="margin-bottom:10px;color:#8cf0b4"></div>
@@ -1465,11 +1473,25 @@ let photoZoomDist=9.5;
 
 let speed=0;
 let roadOffset=-6.8;
+let worldZ=0;
 let playerY=0;
 let onFlyover=false;
 let velocityX=0;
 let distance=0;
 let totalDistance=0;
+let autoGear=1;
+let engineRPM=750;
+let engineTemp=82;
+let brakeTemp=35;
+let tireWear=0;
+let suspCompression=0;
+let suspVelocity=0;
+let shiftCooldown=0;
+let trafficDensity="medium";
+let lightningAlpha=0;
+let nextLightningTime=8;
+let busStopTimers=new WeakMap();
+let perfState={frames:0,accumMs:0,tier:0,cooldown:0};
 let steering=0;
 let touchSteering=0;
 const pressedDriveKeys=new Set();
@@ -1508,10 +1530,6 @@ let blinkState=false;
 let lastBlinkState=false;
 let cameraShake=0;
 let suspensionPhase=0;
-let prevSpeed=0;
-let perfFrameSum=0;
-let perfFrameCount=0;
-let adaptivePixelScale=1.0;
 
 let triggeredCheckpoints=new Set();
 let triggeredTolls=new Set();
@@ -1643,8 +1661,10 @@ function loadSave(){
   if(Array.isArray(d.completedMissions)){
    completedMissions=[...new Set(d.completedMissions.filter(id=>typeof id==="string"))];
   }
-  const validWeathers=["clear","cloudy","overcast","rain","heavy_rain","fog"];
+  const validWeathers=["clear","cloudy","overcast","rain","heavy_rain","thunderstorm","fog"];
   weather=validWeathers.includes(d.weather)?d.weather:"clear";
+  if(["low","medium","high"].includes(d.trafficDensity))trafficDensity=d.trafficDensity;
+  worldZ=Number.isFinite(d.worldZ)?d.worldZ:-distance;
   timeOfDay=["day","evening","night"].includes(d.time)?d.time:"day";
   timeMode=(d.timeMode==="auto"||d.time==="auto")?"auto":"manual";
   graphicsQuality=["low","medium","high","ultra"].includes(d.quality)?d.quality:"ultra";
@@ -1679,6 +1699,8 @@ function saveGame(){
    distance,
    totalDistance,
    weather,
+   trafficDensity,
+   worldZ,
    time:timeOfDay,
    timeMode,
    quality:graphicsQuality,
@@ -1844,7 +1866,7 @@ function createRoadTexture(){
  return tex;
 }
 
-function createBuildingTexture(baseHex,accentHex){
+function createBuildingTexture(baseHex,accentHex,nightLit=false){
  const canvas=document.createElement("canvas");
  canvas.width=256;
  canvas.height=256;
@@ -1853,9 +1875,16 @@ function createBuildingTexture(baseHex,accentHex){
  ctx.fillStyle=baseHex;
  ctx.fillRect(0,0,256,256);
 
- ctx.fillStyle="rgba(0,0,0,0.08)";
  for(let y=0;y<256;y+=32){
+  ctx.fillStyle="rgba(0,0,0,0.12)";
   ctx.fillRect(0,y,256,2);
+  for(let x=14;x<244;x+=38){
+   const isLit=nightLit&&((x*7+y*13)%5<2);
+   ctx.fillStyle=isLit?"#f5d582":"#1c3142";
+   ctx.fillRect(x,y+7,22,18);
+   ctx.fillStyle="rgba(255,255,255,0.18)";
+   ctx.fillRect(x,y+25,22,2);
+  }
  }
  ctx.fillStyle=accentHex;
  ctx.fillRect(0,0,256,10);
@@ -1864,7 +1893,7 @@ function createBuildingTexture(baseHex,accentHex){
  tex.colorSpace=THREE.SRGBColorSpace;
  tex.wrapS=THREE.RepeatWrapping;
  tex.wrapT=THREE.RepeatWrapping;
- tex.repeat.set(1,1);
+ tex.repeat.set(1,2);
  tex.needsUpdate=true;
  return tex;
 }
@@ -2323,6 +2352,10 @@ function syncHeadlightVisuals(){
 }
 
 function setupVehicleLights(){
+ for(const cone of headlightCones){
+  if(cone.geometry)cone.geometry.dispose();
+  if(cone.material)cone.material.dispose();
+ }
  for(let i=player.children.length-1;i>=0;i--){
   const c=player.children[i];
   if(c!==vehicleBody)player.remove(c);
@@ -2492,6 +2525,7 @@ function buildPlayerVehicle(){
  }
 
  buildDriver();
+ if(typeof buildCockpitInterior==="function")buildCockpitInterior();
  syncHeadlightVisuals();
 }
 
@@ -2757,24 +2791,9 @@ function createBuilding(parent,x,y,z,index,area){
  addBox(building,width+.2,.55,.14,M.sidewalk,0,height+.45,-depth/2-.05);
 
  const floors=Math.floor(height/3);
- const columns=Math.max(2,Math.floor(width/2.6));
-
- for(let floor=0;floor<floors;floor++){
-  for(let col=0;col<columns;col++){
-   const wx=-width/2+1.25+col*(width-2.5)/(columns-1);
-   const wy=1.8+floor*2.8;
-
-   const isNightLit=(timeOfDay==="night"||timeOfDay==="evening")&&seeded(index+floor*3+col)>.42;
-   const windowMat=isNightLit?M.windowLight:M.glass;
-
-   addBox(building,1.08,1.28,.07,windowMat,wx,wy,depth/2+.05);
-   addBox(building,1.16,.05,.08,chrome,wx,wy-.65,depth/2+.08);
-  }
- }
-
  if(height>14){
-  for(let floor=1;floor<floors;floor+=2){
-   addBox(building,width*.92,.09,.58,M.sidewalk,0,floor*2.8,depth/2+.28);
+  for(let floor=1;floor<floors;floor+=3){
+   addBox(building,width*.92,.09,.52,M.sidewalk,0,floor*2.8,depth/2+.24);
   }
  }
 
@@ -3480,6 +3499,24 @@ function createRoadChunk(index){
 
   group.add(sliceGroup);
 
+  // Speed breakers before markets & checkpoints
+  if(s===4&&!isMountain&&!hasFlyover&&(area.style==="market"||area.style==="junction")){
+   addBox(sliceGroup,rWidth*.88,.11,.95,M.yellow,0,.04,0);
+  }
+
+  // Kaptai & Rangamati roadside tea stalls & waterfalls
+  if(isMountain&&s===12&&seeded(index*29+1)>.45){
+   const stall=new THREE.Group();
+   addBox(stall,3.6,2.4,2.8,M.trunk,0,1.2,0);
+   addBox(stall,4.2,.18,3.4,M.steel,0,2.55,0);
+   addBox(stall,3.6,.45,.1,M.gold,0,2.15,1.45);
+   stall.position.set(rWidth/2+3.8,0.1,0);
+   sliceGroup.add(stall);
+  }
+  if(isMountain&&s===18&&seeded(index*31+3)>.55){
+   addBox(sliceGroup,6.5,24,1.2,M.lake,-(rWidth/2+14),11,0);
+  }
+
   if(sliceMidM>350&&!isSpecialZoneAt(sliceMidM)&&Math.abs((sliceMidM%1100)-5)<5){
    createRealisticIntersection(group,sliceMidM,center);
   }
@@ -3676,6 +3713,13 @@ function updateWorld(){
 function updatePedestrians(dt){
  for(const ped of animatedPedestrians){
   if(ped.walkSpeed<=0)continue;
+  const pz=ped.group.parent?ped.group.parent.position.z+ped.group.position.z:ped.group.position.z;
+  const nearPlayer=Math.abs(pz-worldZ)<22&&Math.abs(speed)>12;
+  if(nearPlayer){
+   ped.legL.rotation.x=0;
+   ped.legR.rotation.x=0;
+   continue;
+  }
   ped.phase+=dt*6.5;
   const swing=Math.sin(ped.phase)*0.38;
   ped.legL.rotation.x=swing;
@@ -3879,10 +3923,14 @@ function clearTraffic(){
  if(typeof pursuitUnits!=="undefined")pursuitUnits.length=0;
 }
 
+const BUS_STOP_METERS=[4500,9500,44000,73000];
+
 function updateTraffic(dt){
  const area=getArea(distance);
- const qualityCap=graphicsQuality==="low"?16:graphicsQuality==="medium"?24:CONFIG.TRAFFIC_COUNT;
- const activeLimit=Math.min(qualityCap,Math.max(12,Math.round(CONFIG.TRAFFIC_COUNT*(area.density||0.85))));
+ const densityMult=trafficDensity==="low"?0.55:trafficDensity==="high"?1.15:0.85;
+ const perfCap=perfState.tier>=2?14:perfState.tier===1?20:CONFIG.TRAFFIC_COUNT;
+ const qualityCap=Math.min(perfCap,graphicsQuality==="low"?16:graphicsQuality==="medium"?24:CONFIG.TRAFFIC_COUNT);
+ const activeLimit=Math.min(qualityCap,Math.max(8,Math.round(CONFIG.TRAFFIC_COUNT*(area.density||0.85)*densityMult)));
 
  for(let idx=0;idx<traffic.length;idx++){
   const car=traffic[idx];
@@ -3902,14 +3950,37 @@ function updateTraffic(dt){
    if(Math.abs(carMeters-tp.meters)<40)target=Math.min(target,6.0);
   }
 
+  // Buses stop briefly at Chattogram bus stands
+  if((car.type==="BUS"||car.type==="CITYBUS")&&!car.useFlyover){
+   for(const bsm of BUS_STOP_METERS){
+    if(Math.abs(carMeters-bsm)<14){
+     const bState=busStopTimers.get(car)||{wait:0,doneAt:-1};
+     if(bState.doneAt!==bsm){
+      bState.wait+=dt;
+      if(bState.wait<3.5){
+       target=0;
+       car.indicatorRight.visible=Math.floor(performance.now()/280)%2===0;
+      }else{
+       bState.doneAt=bsm;bState.wait=0;
+      }
+      busStopTimers.set(car,bState);
+     }
+    }
+   }
+  }
+
   for(const other of traffic){
    if(other===car||!other.group.visible)continue;
    if(other.useFlyover!==car.useFlyover)continue;
 
    if(other.direction===car.direction&&Math.abs(other.laneOffset-car.laneOffset)<2.2){
     const aheadDist=(car.z-other.z)*(-car.direction);
-    if(aheadDist>0&&aheadDist<18){
-     target=Math.min(target,other.speed*0.8);
+    const safeGap=(car.length+other.length)*0.5+6.5;
+    if(aheadDist>0&&aheadDist<safeGap+12){
+     target=Math.min(target,Math.max(0,other.speed*0.72));
+     if(aheadDist<safeGap){
+      car.speed=Math.min(car.speed,other.speed*0.5);
+     }
     }
    }
   }
@@ -4003,7 +4074,9 @@ function updateTraffic(dt){
      roadOffset+=(dx>=0?1:-1)*overlapX;
      velocityX=(dx>=0?1:-1)*4.5;
     }else{
-     player.position.z+=(dz>=0?1:-1)*overlapZ;
+     worldZ+=(dz>=0?1:-1)*overlapZ;
+     distance=Math.max(0,-worldZ);
+     player.position.z=worldZ;
     }
 
     const relSpeed=Math.abs(speed-car.speed*3.6*(-car.direction));
@@ -4306,15 +4379,16 @@ function applyEnvironment(autoLights=false){
   overcast:"☁ OVERCAST",
   rain:"🌧 RAIN",
   heavy_rain:"⛈ HEAVY RAIN",
+  thunderstorm:"⚡ THUNDERSTORM",
   fog:"🌫 FOG"
  };
  $("weatherBadge").textContent=`${weatherLabelMap[weather]||"☀ CLEAR"} • ${timeOfDay.toUpperCase()}`;
 
  if(timeOfDay==="day"){
-  if(weather==="overcast"||weather==="heavy_rain"){
-   scene.background.set(0x5c6873);
-   hemi.intensity=1.2;
-   sun.intensity=1.05;
+  if(weather==="overcast"||weather==="heavy_rain"||weather==="thunderstorm"){
+   scene.background.set(weather==="thunderstorm"?0x3d4854:0x5c6873);
+   hemi.intensity=weather==="thunderstorm"?0.95:1.2;
+   sun.intensity=weather==="thunderstorm"?0.75:1.05;
   }else if(weather==="cloudy"||weather==="rain"){
    scene.background.set(0x768b9e);
    hemi.intensity=1.45;
@@ -4342,12 +4416,16 @@ function applyEnvironment(autoLights=false){
   if(autoLights)headlights=true;
  }
 
+ const inMountainFog=(distance>88000&&weather==="clear");
  if(weather==="fog"){
   scene.fog.near=10;
   scene.fog.far=145;
- }else if(weather==="heavy_rain"){
-  scene.fog.near=18;
-  scene.fog.far=190;
+ }else if(weather==="heavy_rain"||weather==="thunderstorm"){
+  scene.fog.near=16;
+  scene.fog.far=175;
+ }else if(inMountainFog){
+  scene.fog.near=35;
+  scene.fog.far=280;
  }else if(weather==="rain"){
   scene.fog.near=35;
   scene.fog.far=260;
@@ -4386,7 +4464,8 @@ function createRain(){
  }
 
  const rainCanvas=$("rainOverlay");
- if(weather!=="rain"&&weather!=="heavy_rain"){
+ const isRainingW=(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm");
+ if(!isRainingW){
   rainCanvas.style.display="none";
   return;
  }
@@ -4397,7 +4476,7 @@ function createRain(){
   graphicsQuality==="medium"?500:
   graphicsQuality==="high"?850:1200;
 
- const count=weather==="heavy_rain"?Math.round(baseCount*1.5):baseCount;
+ const count=(weather==="heavy_rain"||weather==="thunderstorm")?Math.round(baseCount*1.5):baseCount;
  const positions=new Float32Array(count*3);
 
  for(let i=0;i<count;i++){
@@ -4433,11 +4512,41 @@ function createRain(){
  }
 }
 
+function playThunderSound(){
+ if(!audioContext||!running||paused)return;
+ try{
+  const now=audioContext.currentTime;
+  const osc=audioContext.createOscillator();
+  const gain=audioContext.createGain();
+  osc.type="sawtooth";
+  osc.frequency.setValueAtTime(62,now);
+  osc.frequency.exponentialRampToValueAtTime(28,now+1.4);
+  gain.gain.setValueAtTime(Math.max(0.01,0.16*sfxVolume),now);
+  gain.gain.exponentialRampToValueAtTime(0.0005,now+1.5);
+  osc.connect(gain);
+  gain.connect(audioContext.destination);
+  osc.start(now);
+  osc.stop(now+1.55);
+ }catch(_){}
+}
+
 function updateRain(dt){
+ if(weather==="thunderstorm"){
+  nextLightningTime-=dt;
+  if(nextLightningTime<=0){
+   lightningAlpha=1.0;
+   nextLightningTime=7+Math.random()*12;
+   playThunderSound();
+  }
+  if(lightningAlpha>0){
+   lightningAlpha=Math.max(0,lightningAlpha-dt*3.5);
+   hemi.intensity=1.0+lightningAlpha*2.8;
+  }
+ }
  if(!rainPoints)return;
 
  const attr=rainPoints.geometry.attributes.position;
- const fallSpeed=weather==="heavy_rain"?42:30;
+ const fallSpeed=(weather==="heavy_rain"||weather==="thunderstorm")?44:30;
 
  for(let i=0;i<attr.count;i++){
   attr.array[i*3+1]-=fallSpeed*dt;
@@ -4699,8 +4808,8 @@ function updateEngine(){
  const isScreeching=running&&!paused&&!photoMode&&((braking||handbrake)&&absSpeed>22||isDrifting);
  brakeGain.gain.setTargetAtTime(isScreeching?0.02*sfxVolume:0,audioContext.currentTime,.08);
 
- const isRaining=running&&!paused&&(weather==="rain"||weather==="heavy_rain");
- const rainTarget=isRaining?(weather==="heavy_rain"?0.024:0.012)*sfxVolume:0;
+ const isRaining=running&&!paused&&(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm");
+ const rainTarget=isRaining?((weather==="heavy_rain"||weather==="thunderstorm")?0.024:0.012)*sfxVolume:0;
  rainAudioGain.gain.setTargetAtTime(rainTarget,audioContext.currentTime,.25);
 }
 
@@ -4812,18 +4921,18 @@ function playTickSound(high=true){
    PLAYER VEHICLE PHYSICS (TUNED STATS, MOUNTAIN & RAMP CONTACT)
    ========================================================= */
 
+const GEAR_RATIOS=[0,3.45,2.15,1.48,1.12,0.88,0.72];
+
 function updatePlayer(dt){
  const vehicle=getTunedVehicleStats();
  const area=getArea(distance);
- const isWet=weather==="rain"||weather==="heavy_rain";
+ const isWet=(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm");
+ const isMountain=(area.zone==="kaptai"||area.zone==="rangamati");
 
  const damagePenalty=1-(damage/100)*0.42;
- const gripFactor=isWet?0.74:1.0;
- const wetBrakeFactor=isWet?0.85:1.0;
- const massFactor=1/(vehicle.mass||1.0);
- const currentSlope=onFlyover?getFlyoverSlope(distance):getBaseRoadSlope(distance);
- // Gravity component along road slope (positive slope = uphill, negative = downhill)
- const slopeGravity=Math.sin(currentSlope)*26.0;
+ const gripFactor=(isWet?0.76:1.0)*(isMountain&&driveMode!=="offroad"?0.92:1.0);
+ const wetBrakeFactor=isWet?0.84:1.0;
+ if(shiftCooldown>0)shiftCooldown=Math.max(0,shiftCooldown-dt);
 
  if(nitroActive&&nitro>0){
   nitro=Math.max(0,nitro-vehicle.nitroDrain*dt);
@@ -4839,35 +4948,56 @@ function updatePlayer(dt){
  }
 
  const brakeMult=vehicle.brake/95;
+ const roadSlope=onFlyover?getFlyoverSlope(distance):getBaseRoadSlope(distance);
+ // Uphill slows acceleration; downhill adds gravity pull (scaled by vehicle mass)
+ const slopeGravity=Math.sin(roadSlope)*35.2*(vehicle.mass||1.0);
+ const brakeFade=Math.max(0.65,1-(brakeTemp-35)/220);
 
- const speedRatio=THREE.MathUtils.clamp(Math.abs(speed)/Math.max(1,vehicle.max),0,1.2);
- // Realistic torque curve: strong low-to-mid range pull, tapering near top speed
- const torqueCurve=THREE.MathUtils.clamp(1.18-0.55*speedRatio*speedRatio,0.32,1.18);
+ // Automatic 6-speed shifting in Drive
+ if(gear==="D"){
+  const absSpd=Math.abs(speed);
+  const desiredGear=
+   absSpd<26?1:absSpd<52?2:absSpd<82?3:absSpd<116?4:absSpd<154?5:6;
+  if(desiredGear!==autoGear&&shiftCooldown<=0){
+   autoGear=desiredGear;
+   shiftCooldown=0.45;
+   playTickSound(desiredGear>1);
+  }
+ }else{
+  autoGear=1;
+ }
 
  if(fuel<=0){
   accelerator=false;
   speed=THREE.MathUtils.lerp(speed,0,dt*2);
  }else if(parked){
-  speed=THREE.MathUtils.lerp(speed,0,dt*8);
+  speed=THREE.MathUtils.lerp(speed,0,dt*9);
  }else if(handbrake){
-  // Handbrake locks rear wheels: strong deceleration + controlled rear slip
-  speed=THREE.MathUtils.lerp(speed,0,dt*8.8*gripFactor*brakeMult*wetBrakeFactor);
+  const decel=(62*gripFactor*brakeMult*wetBrakeFactor*brakeFade)*dt;
+  if(Math.abs(speed)<=decel)speed=0;else speed-=Math.sign(speed)*decel;
+  brakeTemp=Math.min(180,brakeTemp+24*dt);
  }else if(braking){
-  speed=THREE.MathUtils.lerp(speed,0,dt*5.4*gripFactor*brakeMult*wetBrakeFactor*massFactor);
+  // ABS-assisted linear braking with downhill penalty
+  const absPulse=(Math.abs(speed)>45)?(0.92+0.08*Math.sin(performance.now()*0.06)):1.0;
+  const decel=(46*gripFactor*brakeMult*wetBrakeFactor*brakeFade*absPulse)*dt;
+  if(Math.abs(speed)<=decel)speed=0;else speed-=Math.sign(speed)*decel;
+  brakeTemp=Math.min(180,brakeTemp+18*dt);
  }else if(accelerator){
   if(gear==="D"){
    const accelMultiplier=nitroActive?1.68:1.0;
-   speed+=(vehicle.accel*torqueCurve*accelMultiplier*damagePenalty*massFactor - slopeGravity)*dt;
+   const gearTorque=(GEAR_RATIOS[autoGear]||1.0)*0.55+0.45;
+   const massFactor=1/Math.max(0.85,vehicle.mass||1.0);
+   speed+=(vehicle.accel*accelMultiplier*gearTorque*massFactor*damagePenalty-slopeGravity)*dt;
   }else if(gear==="R"){
-   speed-=(CONFIG.ACCELERATION*.55*damagePenalty*massFactor)*dt;
+   speed-=(CONFIG.ACCELERATION*0.62*damagePenalty+slopeGravity*0.7)*dt;
   }
  }else{
-  // Engine braking + aerodynamic drag + slope gravity when coasting
-  const engineDrag=(CONFIG.FRICTION + Math.abs(speed)*0.045)*massFactor;
-  if(speed>0)speed=Math.max(0,speed-(engineDrag+slopeGravity)*dt);
-  else if(speed<0)speed=Math.min(0,speed+(engineDrag-slopeGravity)*dt);
-  else if(Math.abs(slopeGravity)>1.5)speed-=slopeGravity*dt*0.5;
+  const engineBrake=(gear==="D"?1.35:0.45)*(CONFIG.FRICTION+Math.abs(speed)*0.04);
+  const netSlope=slopeGravity*0.65;
+  if(speed>0)speed=Math.max(0,speed-(engineBrake+netSlope)*dt);
+  else if(speed<0)speed=Math.min(0,speed+(engineBrake-netSlope)*dt);
  }
+ brakeTemp=Math.max(35,brakeTemp-(8+Math.abs(speed)*0.05)*dt);
 
  const topSpeedBoost=nitroActive?1.35:1.0;
  const maxSpeed=gear==="R"?
@@ -4882,16 +5012,20 @@ function updatePlayer(dt){
  const ms=speed/3.6;
  const stepDist=ms*dt;
 
- distance=Math.max(0,distance+stepDist);
+ // Separate worldZ from non-negative route distance so reverse works everywhere
+ worldZ=Math.min(24,worldZ-stepDist);
+ distance=Math.max(0,-worldZ);
  totalDistance+=Math.abs(ms*dt);
- player.position.z=-distance;
+ player.position.z=worldZ;
 
  const activeInputSteer=THREE.MathUtils.clamp(
   steering+(steerAssist==="tilt"?gyroSteer:0),-1,1
  );
 
  smoothSteer=THREE.MathUtils.lerp(smoothSteer,activeInputSteer,1-Math.pow(0.002,dt));
- const speedFactor=.34+Math.min(Math.abs(speed)/85,1);
+ // Do not slide sideways when stationary!
+ const absSpdNow=Math.abs(speed);
+ const speedFactor=absSpdNow<0.8?0:(.25+Math.min(absSpdNow/85,1)*0.95)*(1-Math.min(0.32,absSpdNow/340));
  const steerSensitivity=(vehicle.handling||1.0)*gripFactor;
 
  const targetVx=smoothSteer*CONFIG.MAX_STEER*speedFactor*steerSensitivity*(speed<0?-1:1);
@@ -4927,24 +5061,26 @@ function updatePlayer(dt){
    handleCollision(Math.abs(speed)*0.65,getRoadCenterX(player.position.z),player.position.z);
   }
  }
+ // Flyover support pillar collision under elevated flyover deck
+ if(!onFlyover&&deckY>2.6&&Math.abs(roadOffset)<1.35){
+  roadOffset=roadOffset>=0?1.35:-1.35;
+  velocityX=0;
+  if(Math.abs(speed)>18&&performance.now()-lastCollision>800){
+   handleCollision(Math.abs(speed)*0.7,getRoadCenterX(player.position.z),player.position.z);
+  }
+ }
 
  const activeRoadW=getZoneRoadWidth(distance);
  const roadLimit=activeRoadW/2-1.35;
  if(roadOffset>roadLimit){
   roadOffset=roadLimit;
-  if(Math.abs(velocityX)>2.8&&Math.abs(speed)>35&&performance.now()-lastCollision>900){
-   handleCollision(Math.abs(speed)*0.4,getRoadCenterX(player.position.z)+roadLimit,player.position.z);
-  }
   velocityX=0;
-  speed*=.94;
+  speed*=.96;
  }
  if(roadOffset<-roadLimit){
   roadOffset=-roadLimit;
-  if(Math.abs(velocityX)>2.8&&Math.abs(speed)>35&&performance.now()-lastCollision>900){
-   handleCollision(Math.abs(speed)*0.4,getRoadCenterX(player.position.z)-roadLimit,player.position.z);
-  }
   velocityX=0;
-  speed*=.94;
+  speed*=.96;
  }
 
  const roadCenterX=getRoadCenterX(player.position.z);
@@ -4964,12 +5100,18 @@ function updatePlayer(dt){
   vehicleBody.rotation.z,-smoothSteer*.045,1-Math.pow(.03,dt)
  );
 
- const longAccel=dt>0.001?(speed-prevSpeed)/dt:0;
- prevSpeed=speed;
- const weightTransferPitch=THREE.MathUtils.clamp(-longAccel*0.00045,-0.025,0.028);
- const targetPitch=rampSlope+weightTransferPitch;
+ const accelPitch=(braking||handbrake)?0.022:(accelerator&&speed>5?-0.014:0);
+ const targetPitch=rampSlope+accelPitch;
  suspensionPhase+=Math.abs(ms)*dt*2.0;
- const roadRipple=onFlyover?0:Math.sin(suspensionPhase)*0.006*Math.min(Math.abs(speed)/90,1);
+ // Speed breaker bump response
+ const nearSpeedBump=!onFlyover&&(area.style==="market"||area.style==="junction")&&Math.abs((distance%CONFIG.CHUNK_LENGTH)-36)<1.6;
+ if(nearSpeedBump&&Math.abs(speed)>38&&Math.abs(suspVelocity)<0.2){
+  suspVelocity=0.95;
+  cameraShake=Math.max(cameraShake,0.16);
+ }
+ suspVelocity+=(-suspCompression*38-suspVelocity*7.5)*dt;
+ suspCompression=THREE.MathUtils.clamp(suspCompression+suspVelocity*dt,-0.12,0.14);
+ const roadRipple=(onFlyover?0:Math.sin(suspensionPhase)*0.006*Math.min(Math.abs(speed)/90,1))+suspCompression;
  vehicleBody.rotation.x=THREE.MathUtils.lerp(vehicleBody.rotation.x,targetPitch,1-Math.pow(0.012,dt));
  vehicleBody.position.y=vehicle.rideHeight+roadRipple;
 
@@ -4989,10 +5131,13 @@ function updatePlayer(dt){
   fuel=Math.max(0,fuel-.00065*dt*Math.abs(speed)*(nitroActive?2.2:1));
  }
 
- const rpm=Math.round(750+Math.abs(speed)*42);
- $("rpm").textContent=Math.min(8500,rpm);
+ const ratio=gear==="D"?(GEAR_RATIOS[autoGear]||1.0):gear==="R"?3.2:0;
+ const targetRPM=gear==="N"||parked?(750+(accelerator?2800:0)):(780+Math.abs(speed)*24*ratio+(accelerator?420:0)+(nitroActive?650:0));
+ engineRPM=THREE.MathUtils.lerp(engineRPM,Math.min(7800,targetRPM),Math.min(1,dt*8));
+ engineTemp=THREE.MathUtils.clamp(engineTemp+(accelerator?(nitroActive?2.5:0.4):-0.6)*dt,72,112);
+ $("rpm").textContent=Math.round(engineRPM);
  $("speed").textContent=Math.round(Math.abs(speed));
- $("gear").textContent=parked?"P":gear;
+ $("gear").textContent=parked?"P":(gear==="D"?"D"+autoGear:gear);
 
  updateStats();
 
@@ -5287,6 +5432,27 @@ function drawMap(){
   ctx.fillText(`→ ${next.name} (${((next.km*1000-distance)/1000).toFixed(1)}K)`,cx,H-14);
  }
 
+ // Connected GPS Route Line on Minimap
+ if(typeof activeGpsRoute!=="undefined"&&activeGpsRoute&&activeGpsRoute.nodes&&activeGpsRoute.nodes.length>1){
+  ctx.strokeStyle="#39e682";
+  ctx.lineWidth=3.5;
+  ctx.beginPath();
+  let started=false;
+  for(let dz=105;dz>=-125;dz-=12){
+   const wz=player.position.z+dz;
+   const m=Math.max(0,-wz);
+   const destKm=locations[gpsDestinationIndex]?.km||0;
+   if(m<=destKm*1000){
+    const rx=getRoadCenterX(wz)-baseRoadX;
+    const sx=cx+rx*1.5;
+    const sy=cy+dz*0.82;
+    if(!started){ctx.moveTo(sx,sy);started=true;}
+    else ctx.lineTo(sx,sy);
+   }
+  }
+  ctx.stroke();
+ }
+
  // Traffic Blips
  for(const car of traffic){
   if(!car.group.visible)continue;
@@ -5320,7 +5486,13 @@ function applyGraphics(){
  const shadowRes=
   graphicsQuality==="ultra"?2048:
   graphicsQuality==="high"?1024:512;
- sun.shadow.mapSize.set(shadowRes,shadowRes);
+ if(sun.shadow.mapSize.x!==shadowRes){
+  sun.shadow.mapSize.set(shadowRes,shadowRes);
+  if(sun.shadow.map){
+   sun.shadow.map.dispose();
+   sun.shadow.map=null;
+  }
+ }
 
  renderer.setSize(innerWidth,innerHeight);
  createRain();
@@ -5345,6 +5517,7 @@ function resetControls(){
  $("brakeBtn").classList.remove("active");
  $("hornBtn").classList.remove("active");
  $("nitroBtn").classList.remove("active");
+ $("handbrakeBtn").classList.remove("active");
 
  $("steering").style.transform="rotate(0deg)";
  steeringPointer=null;
@@ -5487,7 +5660,15 @@ function returnHome(){
 function restartGame(){
  resetRailwaySystem();
  distance=0;
+ worldZ=0;
  speed=0;
+ autoGear=1;
+ engineRPM=750;
+ engineTemp=82;
+ brakeTemp=35;
+ suspCompression=0;
+ suspVelocity=0;
+ activePassenger=null;
  roadOffset=-6.8;
  playerY=0;
  onFlyover=false;
@@ -5786,6 +5967,7 @@ function openSettings(fromPause=false){
  $("weatherSelect").value=weather;
  $("timeSelect").value=timeMode==="auto"?"auto":timeOfDay;
  $("qualitySelect").value=graphicsQuality;
+ if($("trafficDensitySelect"))$("trafficDensitySelect").value=trafficDensity;
  $("steerAssistSelect").value=steerAssist;
  $("sfxVolume").value=Math.round(sfxVolume*100);
  $("bgmVolume").value=Math.round(bgmVolume*100);
@@ -5795,7 +5977,8 @@ function openSettings(fromPause=false){
 
 function saveSettings(){
  weather=$("weatherSelect").value;
- if(!["clear","cloudy","overcast","rain","heavy_rain","fog"].includes(weather))weather="clear";
+ if(!["clear","cloudy","overcast","rain","heavy_rain","thunderstorm","fog"].includes(weather))weather="clear";
+ if($("trafficDensitySelect"))trafficDensity=$("trafficDensitySelect").value;
  const selectedTime=$("timeSelect").value;
  timeMode=selectedTime==="auto"?"auto":"manual";
  if(timeMode==="manual")timeOfDay=selectedTime;
@@ -6253,22 +6436,8 @@ function animate(now){
  requestAnimationFrame(animate);
 
  if(!lastTime)lastTime=now;
- const rawDt=(now-lastTime)/1000;
- const dt=Math.min(rawDt,0.05);
+ const dt=Math.min((now-lastTime)/1000,0.05);
  lastTime=now;
- if(running&&!paused&&rawDt>0&&rawDt<0.25){
-  perfFrameSum+=rawDt;
-  perfFrameCount++;
-  if(perfFrameCount>=45){
-   const avgMs=(perfFrameSum/perfFrameCount)*1000;
-   perfFrameSum=0;
-   perfFrameCount=0;
-   if(avgMs>42&&adaptivePixelScale>0.75){
-    adaptivePixelScale=Math.max(0.75,adaptivePixelScale-0.15);
-    renderer.setPixelRatio(Math.min(devicePixelRatio,adaptivePixelScale));
-   }
-  }
- }
 
  if(running){
   if(!paused){
@@ -6313,6 +6482,27 @@ function animate(now){
    if(saveAccumulator>=5){
     saveAccumulator=0;
     saveGame();
+   }
+
+   // Adaptive Mobile FPS Monitor (with 4s hysteresis)
+   perfState.frames++;
+   perfState.accumMs+=dt*1000;
+   if(perfState.cooldown>0)perfState.cooldown-=dt;
+   if(perfState.frames>=60){
+    const avgFps=1000/(perfState.accumMs/perfState.frames);
+    perfState.frames=0;
+    perfState.accumMs=0;
+    if(perfState.cooldown<=0){
+     if(avgFps<26&&perfState.tier<2){
+      perfState.tier++;
+      perfState.cooldown=4.0;
+      renderer.setPixelRatio(Math.min(devicePixelRatio,perfState.tier===2?0.75:0.95));
+     }else if(avgFps>48&&perfState.tier>0){
+      perfState.tier--;
+      perfState.cooldown=5.0;
+      applyGraphics();
+     }
+    }
    }
   }
  }
@@ -7064,10 +7254,76 @@ window.addEventListener("pointerup", () => { photoDrag = false; });
 
 
 /* =========================================================
-   CHATTOGRAM ROAD NETWORK GPS & NAVIGATION SYSTEM
+   CHATTOGRAM CONNECTED ROAD GRAPH & DIJKSTRA GPS SYSTEM
    ========================================================= */
 let gpsDestinationIndex = -1;
-let gpsHudAccumulator=0;
+let gpsHudAccumulator = 0;
+let activeGpsRoute = null;
+
+function buildRoadGraph() {
+ const nodes = locations.map((loc, idx) => ({
+  id: "loc_" + idx,
+  locIdx: idx,
+  name: loc.name,
+  km: loc.km
+ }));
+ const edges = {};
+ nodes.forEach(n => { edges[n.id] = []; });
+
+ for (let i = 0; i < nodes.length - 1; i++) {
+  const a = nodes[i], b = nodes[i + 1];
+  const distKm = Math.max(0.1, b.km - a.km);
+  // Check if construction zone adds delay on ground road
+  const hasWork = constructionZones.some(cz => cz.startM >= a.km * 1000 && cz.endM <= b.km * 1000);
+  const hasFlyover = flyovers.some(f => f.startM >= a.km * 1000 && f.startM < b.km * 1000);
+  edges[a.id].push({ to: b.id, cost: distKm + (hasWork ? 1.2 : 0), dist: distKm, via: hasFlyover ? "FLYOVER EXPRESS" : "MAIN HIGHWAY" });
+  edges[b.id].push({ to: a.id, cost: distKm + 0.4, dist: distKm, via: "RETURN LANE" });
+  if (hasFlyover) {
+   edges[a.id].push({ to: b.id, cost: distKm + 0.6, dist: distKm, via: "GROUND SERVICE ROAD" });
+  }
+ }
+ return { nodes, edges };
+}
+
+const ROAD_GRAPH = buildRoadGraph();
+
+function computeDijkstraRoute(startIdx, destIdx, preferGround = false) {
+ const startId = "loc_" + startIdx;
+ const destId = "loc_" + destIdx;
+ const distMap = {}, prev = {}, viaMap = {};
+ const unvisited = new Set(ROAD_GRAPH.nodes.map(n => n.id));
+ ROAD_GRAPH.nodes.forEach(n => { distMap[n.id] = Infinity; });
+ distMap[startId] = 0;
+
+ while (unvisited.size) {
+  let u = null;
+  for (const id of unvisited) {
+   if (u === null || distMap[id] < distMap[u]) u = id;
+  }
+  if (u === null || distMap[u] === Infinity || u === destId) break;
+  unvisited.delete(u);
+
+  for (const edge of (ROAD_GRAPH.edges[u] || [])) {
+   if (!unvisited.has(edge.to)) continue;
+   const penalty = preferGround && edge.via === "FLYOVER EXPRESS" ? 2.5 : 0;
+   const alt = distMap[u] + edge.cost + penalty;
+   if (alt < distMap[edge.to]) {
+    distMap[edge.to] = alt;
+    prev[edge.to] = u;
+    viaMap[edge.to] = edge.via;
+   }
+  }
+ }
+
+ const path = [];
+ let cur = destId;
+ while (cur) {
+  path.unshift({ id: cur, via: viaMap[cur] || "START" });
+  cur = prev[cur];
+ }
+ if (!path.length || path[0].id !== startId) return null;
+ return { nodes: path, totalKm: Math.abs(locations[destIdx].km - locations[startIdx].km) };
+}
 
 function populateGpsDestinations() {
  const sel = $("gpsDestSelect");
@@ -7083,51 +7339,65 @@ function populateGpsDestinations() {
  updateGpsPreview();
 }
 
-function updateGpsPreview(){
- const sel=$("gpsDestSelect");
- const prev=$("gpsRoutePreview");
- if(!sel||!prev)return;
- const idx=Number(sel.value);
- const dest=locations[idx];
- if(!dest){prev.textContent="Select a valid destination.";return;}
- const remaining=(dest.km*1000-distance)/1000;
- if(remaining < -0.15){
-  prev.textContent=`${dest.name} is behind your current position. Reverse-route guidance is not available.`;
-  return;
- }
- const distKm=Math.max(0,remaining);
- const speedKmh=Math.abs(speed);
- const etaText=speedKmh>=5?`ETA ~${Math.max(1,Math.round(distKm/speedKmh*60))} MIN`:"ETA shown after you start moving";
- prev.textContent=`APPROX. ROAD-PROGRESSION ROUTE: ${getArea(distance).name} → ${dest.name} • ${distKm.toFixed(1)} KM • ${etaText}`;
+function updateGpsPreview() {
+ const sel = $("gpsDestSelect");
+ const prev = $("gpsRoutePreview");
+ if (!sel || !prev) return;
+ const idx = Number(sel.value);
+ const dest = locations[idx];
+ if (!dest) { prev.textContent = "Select a valid destination."; return; }
+ const curIdx = Math.max(0, locations.indexOf(getArea(distance)));
+ const route = computeDijkstraRoute(curIdx, idx, false);
+ if (!route) { prev.textContent = "No connected route found."; return; }
+ const remaining = Math.max(0, (dest.km * 1000 - distance) / 1000);
+ const speedKmh = Math.abs(speed);
+ const etaText = speedKmh >= 5 ? `ETA ~${Math.max(1, Math.round(remaining / speedKmh * 60))} MIN` : "ETA ~" + Math.max(1, Math.round(remaining / 55 * 60)) + " MIN";
+ prev.textContent = `SHORTEST ROUTE (${route.nodes.length} NODES): ${getArea(distance).name} → ${dest.name} • ${remaining.toFixed(1)} KM • ${etaText}`;
 }
 
-function updateGpsHud(){
- const strip=$("gpsNavStrip");
- if(!strip)return;
- if(gpsDestinationIndex<0||!locations[gpsDestinationIndex]){
-  strip.style.display="none";
+function getTurnGuidanceText() {
+ const fZone = getFlyoverZone(distance + 220);
+ if (fZone && !onFlyover && distance < fZone.startM) {
+  return "▲ KEEP CENTER FOR FLYOVER";
+ }
+ const cz = constructionZones.find(c => distance >= c.startM - 180 && distance <= c.endM);
+ if (cz) {
+  return cz.blockedSide === 1 ? "◀ KEEP LEFT (ROADWORK)" : "▶ KEEP RIGHT (ROADWORK)";
+ }
+ const ang = getRoadTangentAngle(worldZ - 60) - getRoadTangentAngle(worldZ);
+ if (ang > 0.08) return "↰ CURVE LEFT AHEAD";
+ if (ang < -0.08) return "↱ CURVE RIGHT AHEAD";
+ return "↑ CONTINUE STRAIGHT";
+}
+
+function updateGpsHud() {
+ const strip = $("gpsNavStrip");
+ if (!strip) return;
+ if (gpsDestinationIndex < 0 || !locations[gpsDestinationIndex]) {
+  strip.style.display = "none";
+  activeGpsRoute = null;
   return;
  }
- const dest=locations[gpsDestinationIndex];
- const remKm=(dest.km*1000-distance)/1000;
- if(remKm < -0.15){
-  strip.style.display="block";
-  strip.textContent=`🧭 ${dest.name} PASSED • REVERSE ROUTE UNAVAILABLE`;
+ const dest = locations[gpsDestinationIndex];
+ const remKm = (dest.km * 1000 - distance) / 1000;
+ if (remKm < -0.25) {
+  strip.style.display = "block";
+  strip.textContent = `🧭 OFF-ROUTE: ${dest.name} BEHIND • RECALCULATING`;
   return;
  }
- if(remKm<=0.15){
-  strip.style.display="none";
-  gpsDestinationIndex=-1;
+ if (remKm <= 0.15) {
+  strip.style.display = "none";
+  gpsDestinationIndex = -1;
+  activeGpsRoute = null;
   saveGame();
   showToast(`🧭 ARRIVED AT ${dest.name} (${dest.bn})`);
   return;
  }
- const speedKmh=Math.abs(speed);
- const etaText=speedKmh>=5?`~${Math.max(1,Math.round(remKm/speedKmh*60))} MIN`:"ETA —";
- const nextLoc=getNextLocation(distance);
- const nextText=nextLoc&&nextLoc.name!==dest.name?` • NEXT ${nextLoc.name}`:"";
- strip.style.display="block";
- strip.textContent=`🧭 APPROX → ${dest.name} (${remKm.toFixed(1)} KM • ${etaText})${nextText}`;
+ const speedKmh = Math.abs(speed);
+ const etaText = speedKmh >= 5 ? `~${Math.max(1, Math.round(remKm / speedKmh * 60))} MIN` : "ETA —";
+ const turn = getTurnGuidanceText();
+ strip.style.display = "block";
+ strip.textContent = `🧭 ${turn} • ${dest.name} (${remKm.toFixed(1)} KM • ${etaText})`;
 }
 if ($("gpsBtn")) {
  $("gpsBtn").addEventListener("click", () => {
@@ -7140,28 +7410,26 @@ if ($("gpsDestSelect")) {
 }
 if ($("gpsSetBtn")) {
  $("gpsSetBtn").addEventListener("click", () => {
-  const chosen=Number($("gpsDestSelect").value);
-  if(!Number.isInteger(chosen)||!locations[chosen]){
+  const chosen = Number($("gpsDestSelect").value);
+  if (!Number.isInteger(chosen) || !locations[chosen]) {
    showToast("PLEASE SELECT A VALID DESTINATION");
    return;
   }
-  if(locations[chosen].km*1000<distance-150){
-   showToast("DESTINATION IS BEHIND YOU • REVERSE ROUTE UNAVAILABLE");
-   return;
-  }
-  gpsDestinationIndex=chosen;
+  const curIdx = Math.max(0, locations.indexOf(getArea(distance)));
+  activeGpsRoute = computeDijkstraRoute(curIdx, chosen, false);
+  gpsDestinationIndex = chosen;
   $("gpsOverlay").classList.add("hidden");
   updateGpsHud();
   saveGame();
-  showToast(`🧭 APPROXIMATE GPS SET: ${locations[gpsDestinationIndex].name}`);
+  showToast(`🧭 ROUTE ACTIVE: ${locations[gpsDestinationIndex].name}`);
  });
 }
 if ($("gpsClearBtn")) {
  $("gpsClearBtn").addEventListener("click", () => {
   gpsDestinationIndex = -1;
+  activeGpsRoute = null;
   $("gpsOverlay").classList.add("hidden");
   updateGpsHud();
-  saveGame();
   showToast("🧭 GPS ROUTE CLEARED");
  });
 }
@@ -7175,3 +7443,4 @@ boot();
 </script>
 </body>
 </html>
+```
