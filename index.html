@@ -1,4 +1,3 @@
-```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -790,6 +789,7 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
   <div class="subtitle">CUSTOM GLB & CHATTOGRAM FLEET</div>
   <div class="line"></div>
   <div id="vehicleList"></div>
+  <div id="glbStatusNote" class="small-note" style="margin:6px 0;color:#f2d477"></div>
   <input type="file" id="glbFileInput" accept=".glb,.gltf" class="hidden">
   <button class="menu-btn" id="loadGlbFileBtn" style="margin-bottom:6px">LOAD CUSTOM .GLB FILE FROM DEVICE</button>
   <button class="menu-btn secondary" id="vehicleBack">CONFIRM & BACK</button>
@@ -2466,15 +2466,17 @@ function buildPlayerVehicle(){
      mName.includes("glass")||mName.includes("tire")||mName.includes("rubber")||
      mName.includes("chrome")||mName.includes("light")||mName.includes("lamp");
     if(!isExcluded&&child.material){
+     const applyPaint=(mat)=>{
+      const cm=mat.clone();
+      if(cm.color&&(!cm.map||paintHex!==v.color)){
+       cm.color.setHex(paintHex);
+      }
+      return cm;
+     };
      if(Array.isArray(child.material)){
-      child.material=child.material.map(mat=>{
-       const cm=mat.clone();
-       if(cm.color)cm.color.setHex(paintHex);
-       return cm;
-      });
+      child.material=child.material.map(applyPaint);
      }else{
-      child.material=child.material.clone();
-      if(child.material.color)child.material.color.setHex(paintHex);
+      child.material=applyPaint(child.material);
      }
     }
    }
@@ -6226,6 +6228,7 @@ function renderCharacters(){
 function renderVehicles(){
  const container=$("vehicleList");
  container.innerHTML="";
+ if($("glbStatusNote"))$("glbStatusNote").textContent=glbLoadStatus;
 
  vehicles.forEach((v,index)=>{
   const card=document.createElement("div");
@@ -6585,7 +6588,8 @@ if($("loadGlbFileBtn")&&$("glbFileInput")){
   if(!file)return;
   showToast("LOADING "+file.name.toUpperCase()+"...");
   const reader=new FileReader();
-  reader.onload=ev=>{
+  reader.onload=async ev=>{
+   await ensureGLBDecoders();
    gltfLoader.parse(
     ev.target.result,
     "",
@@ -6597,6 +6601,8 @@ if($("loadGlbFileBtn")&&$("glbFileInput")){
     },
     err=>{
      console.error("GLB parse error:",err);
+     glbLoadStatus="GLB Parse Error: "+(err&&err.message?err.message:"Invalid GLB");
+     if($("glbStatusNote"))$("glbStatusNote").textContent=glbLoadStatus;
      showToast("FAILED TO PARSE GLB FILE");
     }
    );
@@ -8042,4 +8048,3 @@ boot();
 </script>
 </body>
 </html>
-```
