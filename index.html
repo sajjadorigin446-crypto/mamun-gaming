@@ -1,4 +1,4 @@
-```html
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -744,6 +744,27 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
 #radioPanel button.active{background:var(--gold);color:#080808}
 #radioStatus{font-size:8.5px;color:#aaa;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
+
+.extra.cruise-active{background:#39a868;color:#080808;border-color:#fff;box-shadow:0 0 12px rgba(57,168,104,0.7)}
+#steerButtons{
+ display:none;align-items:center;gap:10px;margin-bottom:10px;margin-left:4px;
+}
+.steer-arrow-btn{
+ width:calc(clamp(62px,16vw,80px) * var(--ctrl-scale));
+ height:calc(clamp(62px,16vw,80px) * var(--ctrl-scale));
+ border-radius:16px;
+ background:linear-gradient(180deg,#25282e 0%,#121417 100%);
+ border:2px solid #8f6e29;color:var(--gold2);
+ display:flex;align-items:center;justify-content:center;
+ box-shadow:0 8px 20px rgba(0,0,0,0.85);
+ touch-action:none;
+}
+.steer-arrow-btn.active{
+ background:linear-gradient(180deg,#d4af37 0%,#9c782c 100%);
+ color:#080808;border-color:#fff;transform:scale(0.94);
+}
+.steer-arrow-btn svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+
 </style>
 </head>
 <body>
@@ -929,10 +950,15 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
    <option value="medium" selected>Medium (Realistic Chattogram)</option>
    <option value="high">High (Rush Hour)</option>
   </select>
+  <label class="setting-label">STEERING CONTROL STYLE</label>
+  <select id="steerControlSelect">
+   <option value="wheel">Steering Wheel</option>
+   <option value="buttons">Left / Right Buttons</option>
+  </select>
   <label class="setting-label">STEERING ASSIST / GYRO</label>
   <select id="steerAssistSelect">
-   <option value="touch">Touch Steering Wheel</option>
-   <option value="tilt">Phone Tilt / Gyroscope + Wheel</option>
+   <option value="touch">Touch Only</option>
+   <option value="tilt">Phone Tilt / Gyroscope + Touch</option>
   </select>
   <label class="setting-label">TRANSMISSION</label>
   <select id="transmissionSelect">
@@ -1033,15 +1059,10 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
   <div class="hud-mini-bar"><div class="hud-mini-fill nitro" id="nitroBar" style="width:100%"></div></div>
   DAMAGE: <strong id="damage">0%</strong>
   <div class="hud-mini-bar"><div class="hud-mini-fill dmg" id="damageBar" style="width:0%"></div></div>
-  HEAT: <strong id="policeHeat">0%</strong>
-  <div class="hud-mini-bar"><div class="hud-mini-fill heat" id="heatBar" style="width:0%"></div></div>
-  DIRT: <strong id="carDirt">0%</strong> • TIRE: <strong id="tireWear">0%</strong><br>
-  RPM: <strong id="rpm">750</strong> • TEMP: <strong id="engineTemp">82°C</strong><br>
+  RPM: <strong id="rpm">750</strong> • TIRE: <strong id="tireWear">0%</strong><br>
   WALLET: <strong id="hudScore">2,500</strong><br>
   <span id="assistTags" style="font-size:7.5px;color:#7ee0a3;font-weight:900;letter-spacing:.5px">ABS • TCS • ESC</span>
   <div id="cargoStabilityRow" style="display:none;color:#7ee0a3;font-weight:900;font-size:8px;margin-top:2px">CARGO: <span id="cargoStability">100%</span></div>
-  <div id="brakeWarn" style="display:none;color:#ff6b6b;font-weight:900;font-size:8px;margin-top:2px">⚠ BRAKE OVERHEAT</div>
-  <div id="engineOverheatWarn" style="display:none;color:#ff6b6b;font-weight:900;font-size:8px;margin-top:2px">🔥 ENGINE OVERHEAT</div>
  </div>
 
  <div id="rearviewMirrorFrame"></div>
@@ -1098,8 +1119,8 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
   <button class="extra" id="wiperBtn" title="Windshield Wipers (V)">
    <svg viewBox="0 0 24 24"><path d="M3 17a9 9 0 0 1 18 0"/><line x1="12" y1="17" x2="17" y2="9"/></svg>
   </button>
-  <button class="extra" id="carWashBtn" title="Car Wash (80 BDT)">
-   <svg viewBox="0 0 24 24"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+  <button class="extra" id="cruiseBtn" title="Cruise Control (C)">
+   <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
   </button>
   <button class="extra" id="resetCarBtn" title="Unstuck / Reset on Lane">
    <svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
@@ -1108,6 +1129,14 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
 
  <div id="controls">
   <div class="control-group">
+   <div id="steerButtons">
+    <button class="steer-arrow-btn" id="steerLeftBtn" title="Steer Left">
+     <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+    <button class="steer-arrow-btn" id="steerRightBtn" title="Steer Right">
+     <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+    </button>
+   </div>
    <div id="steering">
     <svg class="steer-spokes" viewBox="0 0 120 120">
      <defs>
@@ -1407,8 +1436,8 @@ const PAINT_SWATCHES=[
 
 const DRIVE_MODES={
  street:{label:"STREET",accelMult:1.0,topMult:1.0,steerMult:1.0,driftSlide:0.015,rideHeight:0.0},
- sport:{label:"SPORT+",accelMult:1.18,topMult:1.10,steerMult:1.14,driftSlide:0.008,rideHeight:-0.04},
- drift:{label:"DRIFT",accelMult:1.12,topMult:1.04,steerMult:1.26,driftSlide:0.14,rideHeight:-0.03},
+ sport:{label:"SPORT+",accelMult:1.18,topMult:1.10,steerMult:1.14,driftSlide:0.008,rideHeight:0.0},
+ drift:{label:"DRIFT",accelMult:1.12,topMult:1.04,steerMult:1.26,driftSlide:0.14,rideHeight:0.0},
  offroad:{label:"OFFROAD",accelMult:0.94,topMult:0.92,steerMult:0.95,driftSlide:0.03,rideHeight:0.12}
 };
 
@@ -1891,6 +1920,8 @@ let bestRunTimes={};
 let echallanActive=false;
 let driveMode="street";
 let steerAssist="touch";
+let steerControlType="wheel";
+let cruiseSpeed=null;
 let absEnabled=true;
 let tcsEnabled=true;
 let escEnabled=true;
@@ -2147,6 +2178,7 @@ function loadSave(){
   if(d.bestRunTimes&&typeof d.bestRunTimes==="object")bestRunTimes=d.bestRunTimes;
   if(DRIVE_MODES[d.driveMode])driveMode=d.driveMode;
   if(["touch","tilt"].includes(d.steerAssist))steerAssist=d.steerAssist;
+  if(["wheel","buttons"].includes(d.steerControlType))steerControlType=d.steerControlType;
   if(Array.isArray(d.completedMissions)){
    completedMissions=[...new Set(d.completedMissions.filter(id=>typeof id==="string"))];
   }
@@ -2200,6 +2232,7 @@ function saveGame(){
    vehicleTunes,
    driveMode,
    steerAssist,
+   steerControlType,
    coins,
    totalCollisions,
    totalFines,
@@ -3348,11 +3381,16 @@ function setupVehicleLights(){
  headlightGlows=[];
  brakeGlows=[];
 
- for(const x of [-.77,.77]){
+ const hw=playerVehicleDims.halfW||1.07;
+ const hl=playerVehicleDims.halfL||2.38;
+ const lxOff=hw<0.55?[0]:[-hw*0.72,hw*0.72];
+ const lightY=hl>3.2?0.92:0.96;
+
+ for(const x of lxOff){
   const spot=new THREE.SpotLight(
    0xfff5dc,0,155,.52,.72,1.15
   );
-  spot.position.set(x,1.02,-2.35);
+  spot.position.set(x,lightY,-hl);
   spot.target.position.set(x*1.12,0,-52);
 
   player.add(spot);
@@ -3372,7 +3410,7 @@ function setupVehicleLights(){
    side:THREE.FrontSide
   });
   const coneMesh=new THREE.Mesh(coneGeo,coneMat);
-  coneMesh.position.set(x,.96,-2.42);
+  coneMesh.position.set(x,lightY-0.04,-(hl+0.05));
   coneMesh.rotation.x=-0.035;
   coneMesh.visible=false;
   player.add(coneMesh);
@@ -3382,19 +3420,21 @@ function setupVehicleLights(){
    map:glowSpriteTex,color:0xfff4d4,transparent:true,opacity:0.5,
    blending:THREE.AdditiveBlending,depthWrite:false
   }));
-  gSprite.position.set(x,0.98,-2.48);
-  gSprite.scale.setScalar(1.55);
+  gSprite.position.set(x,lightY,-(hl+0.10));
+  gSprite.scale.setScalar(hw<0.55?1.1:1.55);
   gSprite.visible=false;
   player.add(gSprite);
   headlightGlows.push(gSprite);
+ }
 
+ for(const hx of [-hw*0.85,hw*0.85]){
   const hazFront=addBox(
    vehicleBody,.16,.12,.08,M.amber,
-   x*1.22,.98,-2.39
+   hx,lightY,-(hl+0.02)
   );
   const hazRear=addBox(
    vehicleBody,.16,.12,.08,M.amber,
-   x*1.22,.95,2.39
+   hx,lightY,(hl+0.02)
   );
   hazFront.visible=false;
   hazRear.visible=false;
@@ -3402,7 +3442,7 @@ function setupVehicleLights(){
  }
 
  const pShadow=new THREE.Mesh(trafficGlowGeo,M.trafficGlow);
- pShadow.scale.set(2.65,5.35,1);
+ pShadow.scale.set(hw*2.35,hl*2.25,1);
  pShadow.rotation.x=-Math.PI/2;
  pShadow.position.set(0,0.035,0);
  player.add(pShadow);
@@ -6164,9 +6204,7 @@ function updateHighwayEvents(dt){
  const banner=$("eventBanner");
  let activeBanner=null;
 
- if(policeHeat>0){
-  policeHeat=Math.max(0,policeHeat-2.8*dt);
- }
+ 
  for(const cp of policeCheckpoints){
   if(triggeredCheckpoints.has(cp.id)&&Math.abs(distance-cp.meters)>500)triggeredCheckpoints.delete(cp.id);
  }
@@ -6193,7 +6231,6 @@ function updateHighwayEvents(dt){
     coins=Math.max(0,coins-fine);
     totalFines++;
     missionState.fines++;
-    policeHeat=Math.min(100,policeHeat+45);
     playPoliceChirp();
     flashPoliceOverlay();
     showToast(`🚓 চেকপোস্ট অমান্য (${Math.round(spd)} KM/H)! জরিমানা -${fine} BDT`);
@@ -6221,7 +6258,6 @@ function updateHighwayEvents(dt){
     coins=Math.max(0,coins-penalty);
     totalFines++;
     missionState.fines++;
-    policeHeat=Math.min(100,policeHeat+40);
     playPoliceChirp();
     flashPoliceOverlay();
     showToast(`🚧 টোল গেট ব্যারিয়ার ভেঙেছেন! জরিমানা -${penalty} BDT`);
@@ -6256,7 +6292,6 @@ function updateHighwayEvents(dt){
     coins=Math.max(0,coins-st.fine);
     totalFines++;
     missionState.fines++;
-    policeHeat=Math.min(100,policeHeat+35);
     playPoliceChirp();
     flashPoliceOverlay();
     showToast(`📷 ওভারস্পিড রাডার ফ্ল্যাশ! ${Math.round(spd)} KM/H (-${st.fine} BDT)`);
@@ -6293,7 +6328,6 @@ function updateHighwayEvents(dt){
     coins=Math.max(0,coins-fine);
     totalFines++;
     missionState.fines++;
-    policeHeat=Math.min(100,policeHeat+25);
     playPoliceChirp();
     flashPoliceOverlay();
     showToast(`🚦 লাল সিগন্যাল অমান্য! জরিমানা -${fine} BDT`);
@@ -6315,12 +6349,7 @@ function updateHighwayEvents(dt){
   }
  }
 
- if(policeHeat>=70){
-  activeBanner={
-   text:`🚨 হাই পুলিশ অ্যালার্ট (${Math.round(policeHeat)}%) • গতি কমিয়ে সতর্ক থাকুন`,
-   cls:"wanted"
-  };
- }
+
 
  if(activeBanner){
   banner.style.display="block";
@@ -6330,7 +6359,6 @@ function updateHighwayEvents(dt){
   banner.style.display="none";
  }
 
- updatePolicePursuit(dt);
  updatePassengerSystem();
  updateAutoEnvironment(dt);
 }
@@ -7526,8 +7554,7 @@ function updatePlayerStep(dt,isFinalStep){
  const isMountain=(area.zone==="kaptai"||area.zone==="rangamati");
 
  const enginePenalty=1-((100-componentHealth.engine)/100)*0.32;
- const overheatPenalty=engineTemp>106?0.72:1.0;
- const damagePenalty=(1-(damage/100)*0.35)*enginePenalty*overheatPenalty;
+  const damagePenalty=(1-(damage/100)*0.35)*enginePenalty;
  const tireGripPenalty=1-(tireWear/100)*0.25-((100-componentHealth.tires)/100)*0.18;
  const isHeavyRain=(weather==="heavy_rain"||weather==="thunderstorm");
  const hydroplaneRisk=(isHeavyRain&&Math.abs(speed)>88&&tireWear>20)?0.72:1.0;
@@ -7551,8 +7578,7 @@ function updatePlayerStep(dt,isFinalStep){
  const brakeMult=vehicle.brake/95;
  const roadSlope=onFlyover?getFlyoverSlope(distance):getBaseRoadSlope(distance);
  const slopeGravity=Math.sin(roadSlope)*35.2*(vehicle.mass||1.0);
- const brakeFade=Math.max(0.65,1-(brakeTemp-35)/220);
-
+ 
  if(gear==="D"){
   if(transmissionMode==="manual"){
    autoGear=clampInt(manualGear,1,6);
@@ -7587,18 +7613,25 @@ function updatePlayerStep(dt,isFinalStep){
   }
  }else if(parked){
   speed=THREE.MathUtils.lerp(speed,0,dt*9);
- }else if(handbrake){
-  const decel=(64*gripFactor*brakeMult*wetBrakeFactor*brakeFade)*dt;
+ }else if(handbrake||brakeInput>0.03||parked||fuel<=0){
+  if(cruiseSpeed!==null){
+   cruiseSpeed=null;
+   if($("cruiseBtn"))$("cruiseBtn").classList.remove("cruise-active");
+  }
+ }
+ if(handbrake){
+  const decel=(64*gripFactor*brakeMult*wetBrakeFactor)*dt;
   if(Math.abs(speed)<=decel)speed=0;else speed-=Math.sign(speed)*decel;
-  brakeTemp=Math.min(180,brakeTemp+24*dt);
  }else if(brakeInput>0.03){
   const wheelLockRisk=(brakeInput>0.78&&Math.abs(speed)>40&&gripFactor<0.85);
   const absActive=absEnabled&&wheelLockRisk;
   const lockPenalty=(!absEnabled&&wheelLockRisk)?0.74:1.0;
   const absPulse=absActive?(0.94+0.06*Math.sin(performance.now()*0.07)):1.0;
-  const decel=(50*brakeInput*gripFactor*brakeMult*wetBrakeFactor*brakeFade*absPulse*lockPenalty)*dt;
+  const decel=(50*brakeInput*gripFactor*brakeMult*wetBrakeFactor*absPulse*lockPenalty)*dt;
   if(Math.abs(speed)<=decel)speed=0;else speed-=Math.sign(speed)*decel;
-  brakeTemp=Math.min(180,brakeTemp+18*brakeInput*dt);
+ }else if(cruiseSpeed!==null&&gear==="D"&&!parked&&fuel>0&&throttleInput<=0.03){
+  const diff=cruiseSpeed-speed;
+  speed+=THREE.MathUtils.clamp(diff*2.2,-18,16)*dt;
  }else if(throttleInput>0.03){
   if(gear==="D"){
    const accelMultiplier=nitroActive?1.68:1.0;
@@ -7625,8 +7658,7 @@ function updatePlayerStep(dt,isFinalStep){
   if(speed>0)speed=Math.max(0,speed-netDecel*dt);
   else if(speed<0)speed=Math.min(0,speed+(rollingRes-slopeGravity*0.65)*dt);
  }
- brakeTemp=Math.max(35,brakeTemp-(8+Math.abs(speed)*0.05)*dt);
-
+ 
  const topSpeedBoost=nitroActive?1.35:1.0;
  const maxSpeed=gear==="R"?
   CONFIG.REVERSE_SPEED:vehicle.max*topSpeedBoost*damagePenalty;
@@ -7642,28 +7674,29 @@ function updatePlayerStep(dt,isFinalStep){
  );
  const deadzone=0.04;
  const absRaw=Math.abs(rawInputSteer);
- const curvedInputSteer=absRaw<=deadzone?0:Math.sign(rawInputSteer)*Math.pow((absRaw-deadzone)/(1-deadzone),1.75);
+ const curvedInputSteer=absRaw<=deadzone?0:Math.sign(rawInputSteer)*Math.pow((absRaw-deadzone)/(1-deadzone),1.25);
 
  const absSpdNow=Math.abs(speed);
- const steerResponse=absSpdNow>90?0.16:(absSpdNow>40?0.09:0.045);
- smoothSteer=THREE.MathUtils.lerp(smoothSteer,curvedInputSteer,1-Math.pow(steerResponse,dt));
+ const steerSmoothing=absSpdNow>90?11.5:(absSpdNow>40?13.0:14.5);
+ const returnSmoothing=absRaw<=deadzone?15.0:steerSmoothing;
+ smoothSteer=THREE.MathUtils.lerp(smoothSteer,curvedInputSteer,Math.min(1,dt*returnSmoothing));
 
  const ms=speed/3.6;
  const wheelLockedNoAbs=(!absEnabled&&brakeInput>0.78&&absSpdNow>40&&gripFactor<0.85);
  const steerLockMult=wheelLockedNoAbs?0.45:1.0;
  const steerSensitivity=(vehicle.handling||1.0)*gripFactor*steerLockMult;
  const wheelbase=vehicle.wheelbase||2.75;
- const maxWheelAngle=(0.25/(1+absSpdNow/46))*steerSensitivity*(2.75/wheelbase);
+ const maxWheelAngle=(0.28/(1+absSpdNow/78))*steerSensitivity*(2.75/wheelbase);
  const dirSign=speed<-0.2?-1:1;
  const steerAngle=smoothSteer*maxWheelAngle;
  const targetYawOffset=THREE.MathUtils.clamp(
-  -steerAngle*dirSign*(0.45+Math.min(absSpdNow/140,0.25)),
-  -0.28,0.28
+  -steerAngle*dirSign*(0.40+Math.min(absSpdNow/150,0.22)),
+  -0.24,0.24
  );
- const maxSafeYaw=Math.min(1.05,5.8/Math.max(4.5,Math.abs(ms)));
+ const maxSafeYaw=Math.min(0.85,9.5/Math.max(4.5,Math.abs(ms)));
  const yawRate=(absSpdNow<0.5)?0:THREE.MathUtils.clamp((ms/wheelbase)*Math.sin(steerAngle),-maxSafeYaw,maxSafeYaw);
  const escStability=(escEnabled&&driveMode!=="drift")?0.06:0.18;
- const steerReturnRate=Math.abs(activeInputSteer)>0.05?0.012:escStability;
+ const steerReturnRate=Math.abs(rawInputSteer)>0.05?0.015:escStability;
  carYawOffset=THREE.MathUtils.lerp(
   carYawOffset,
   absSpdNow<0.5?carYawOffset:targetYawOffset,
@@ -7673,7 +7706,7 @@ function updatePlayerStep(dt,isFinalStep){
   speed=Math.max(0,speed-10*dt);
  }
  const lateralG=(ms*yawRate)/9.81;
- bodyRoll=THREE.MathUtils.lerp(bodyRoll,THREE.MathUtils.clamp(lateralG*0.048,-0.075,0.075),Math.min(1,dt*8));
+ bodyRoll=THREE.MathUtils.lerp(bodyRoll,THREE.MathUtils.clamp(lateralG*0.042,-0.065,0.065),Math.min(1,dt*8));
 
  // True World-Space Steering & Motion (ZERO auto-turn on curves!)
  if(engineStallTimer>0){
@@ -7865,6 +7898,7 @@ function updatePlayerStep(dt,isFinalStep){
  if(roadOffset>roadLimit){
   roadOffset=roadLimit;
   velocityX=0;
+  carHeading=THREE.MathUtils.lerp(carHeading,mainFrame.angle,0.35);
   speed*=.94;
   if(Math.abs(speed)>25&&performance.now()-lastCollision>950){
    handleCollision(Math.abs(speed)*0.4,getRoadCenterX(worldZ)+roadLimit,worldZ);
@@ -7873,6 +7907,7 @@ function updatePlayerStep(dt,isFinalStep){
  if(roadOffset<-leftLimit){
   roadOffset=-leftLimit;
   velocityX=0;
+  carHeading=THREE.MathUtils.lerp(carHeading,mainFrame.angle,0.35);
   speed*=.94;
   if(Math.abs(speed)>25&&performance.now()-lastCollision>950){
    handleCollision(Math.abs(speed)*0.4,getRoadCenterX(worldZ)-leftLimit,worldZ);
@@ -7907,28 +7942,7 @@ function updatePlayerStep(dt,isFinalStep){
  player.position.z=worldZ;
  player.position.y=playerY;
 
- // Vehicle Dirt accumulation in rain/offroad/mountain (supports both procedural & GLB)
- if(absSpdNow>10){
-  const dirtRate=(isWet||isMountain||driveMode==="offroad"||activeBranch)?0.38:0.04;
-  carDirt=Math.min(100,carDirt+dirtRate*dt);
-  if(carDirt>15){
-   const dirtMix=Math.min(0.45,(carDirt/100)*0.45);
-   const vBaseHex=(vehicleTunes[selectedVehicle]?.paintHex)??vehicles[selectedVehicle].color;
-   const c1=new THREE.Color(vBaseHex);
-   const mud=new THREE.Color(0x5a4632);
-   c1.lerp(mud,dirtMix);
-   carPaint.color.copy(c1);
-   vehicleBody.traverse(ch=>{
-    if(!ch.isMesh||!ch.material)return;
-    const mats=Array.isArray(ch.material)?ch.material:[ch.material];
-    for(const m of mats){
-     if(m&&m.userData&&m.userData.origHex!==undefined){
-      m.color.setHex(m.userData.origHex).lerp(mud,dirtMix);
-     }
-    }
-   });
-  }
- }
+
 
  const isBike=(vehicles[selectedVehicle]?.type==="bike");
  const driftYawBonus=driveMode==="drift"?0.16:0.06;
@@ -7979,10 +7993,7 @@ function updatePlayerStep(dt,isFinalStep){
   lamp.material=braking||handbrake?M.red:M.darkRed;
   lamp.scale.y=braking||handbrake?.26:.2;
  }
- const glowOp=THREE.MathUtils.clamp((brakeTemp-90)/70,0,0.75);
- for(const bg of brakeGlows){
-  bg.material.opacity=glowOp;
- }
+
 
  if(accelerator&&Math.abs(speed)>1){
   fuel=Math.max(0,fuel-.00065*dt*Math.abs(speed)*(nitroActive?2.2:1));
@@ -7991,12 +8002,9 @@ function updatePlayerStep(dt,isFinalStep){
  const ratio=gear==="D"?(GEAR_RATIOS[autoGear]||1.0):gear==="R"?3.2:0;
  const targetRPM=gear==="N"||parked?(750+(accelerator?2800:0)):(780+Math.abs(speed)*24*ratio+(accelerator?420:0)+(nitroActive?650:0));
  engineRPM=THREE.MathUtils.lerp(engineRPM,Math.min(7800,targetRPM),Math.min(1,dt*8));
- engineTemp=THREE.MathUtils.clamp(engineTemp+(accelerator?(nitroActive?2.5:0.4):-0.6)*dt,72,112);
- if(!isFinalStep)return;
+  if(!isFinalStep)return;
  $("rpm").textContent=Math.round(engineRPM);
- if($("engineTemp"))$("engineTemp").textContent=Math.round(engineTemp)+"°C";
- if($("engineOverheatWarn"))$("engineOverheatWarn").style.display=engineTemp>106?"block":"none";
- $("speed").textContent=Math.round(Math.abs(speed));
+   $("speed").textContent=Math.round(Math.abs(speed));
  $("gear").textContent=parked?"P":(gear==="D"?((transmissionMode==="manual"?"M":"D")+autoGear):gear);
  const assistEl=$("assistTags");
  if(assistEl){
@@ -8107,14 +8115,10 @@ function updateStats(){
  $("fuel").textContent=Math.round(fuel)+"%";
  $("nitro").textContent=nitroPct+"%";
  $("damage").textContent=Math.round(damage)+"%";
- $("policeHeat").textContent=Math.round(policeHeat)+"%";
  $("fuelBar").style.width=Math.round(fuel)+"%";
  $("nitroBar").style.width=nitroPct+"%";
  $("damageBar").style.width=Math.round(damage)+"%";
- $("heatBar").style.width=Math.round(policeHeat)+"%";
- if($("carDirt"))$("carDirt").textContent=Math.round(carDirt)+"%";
  if($("tireWear"))$("tireWear").textContent=Math.round(tireWear)+"%";
- if($("brakeWarn"))$("brakeWarn").style.display=brakeTemp>130?"block":"none";
  $("hudScore").textContent=coins.toLocaleString()+" BDT";
 }
 
@@ -9007,12 +9011,10 @@ function showProfile(){
  $("profileScreen").classList.remove("hidden");
  if(totalDistance>=10000)unlockedAchievements.add("HIGHWAY_CRUISER_10KM");
  if(completedMissions.length>=1)unlockedAchievements.add("FIRST_MISSION");
- if(carDirt===0&&totalDistance>500)unlockedAchievements.add("SPOTLESS_DRIVER");
- const achList=[
+  const achList=[
   {id:"FIRST_MISSION",label:"First Mission Complete"},
   {id:"HIGHWAY_CRUISER_10KM",label:"10 KM Highway Cruiser"},
-  {id:"RANGAMATI_SUMMIT",label:"Rangamati 95 KM Summit"},
-  {id:"SPOTLESS_DRIVER",label:"Spotless Car Wash"}
+  {id:"RANGAMATI_SUMMIT",label:"Rangamati 95 KM Summit"}
  ];
  const achHtml=achList.map(a=>`<div class="info-row"><span>🏆 ${a.label}</span><span>${unlockedAchievements.has(a.id)?"UNLOCKED ✓":"LOCKED"}</span></div>`).join("");
 
@@ -9049,6 +9051,7 @@ function openSettings(fromPause=false){
  $("qualitySelect").value=graphicsQuality;
  if($("autoResSelect"))$("autoResSelect").value=autoResScaling?"on":"off";
  if($("trafficDensitySelect"))$("trafficDensitySelect").value=trafficDensity;
+ if($("steerControlSelect"))$("steerControlSelect").value=steerControlType;
  $("steerAssistSelect").value=steerAssist;
  if($("transmissionSelect"))$("transmissionSelect").value=transmissionMode;
  if($("absSelect"))$("absSelect").value=absEnabled?"on":"off";
@@ -9073,6 +9076,8 @@ function saveSettings(){
  timeMode=selectedTime==="auto"?"auto":"manual";
  if(timeMode==="manual")timeOfDay=selectedTime;
  graphicsQuality=$("qualitySelect").value;
+ if($("steerControlSelect"))steerControlType=$("steerControlSelect").value;
+ applySteerControlUI();
  steerAssist=$("steerAssistSelect").value;
  if($("transmissionSelect"))transmissionMode=$("transmissionSelect").value;
  if($("absSelect"))absEnabled=($("absSelect").value==="on");
@@ -9084,6 +9089,7 @@ function saveSettings(){
   document.documentElement.style.setProperty("--ctrl-scale",String(controlScaleSetting));
  }
  updateGearButtons();
+  applySteerControlUI();
  sfxVolume=Number($("sfxVolume").value)/100;
  bgmVolume=Number($("bgmVolume").value)/100;
 
@@ -9187,9 +9193,9 @@ function changeSteering(e){
  const dy=e.clientY-cy;
  const distFromCenter=Math.hypot(dx,dy);
 
- const swipeVal=THREE.MathUtils.clamp(dx/(rect.width*.50),-1,1);
+ const swipeVal=THREE.MathUtils.clamp(dx/(rect.width*.44),-1,1);
  let angularVal=0;
- if(distFromCenter>14){
+ if(distFromCenter>18){
   const curAngle=Math.atan2(dy,dx);
   if(steerLastAngle===null){
    steerStartAngle=curAngle;
@@ -9199,14 +9205,14 @@ function changeSteering(e){
    let delta=curAngle-steerLastAngle;
    if(delta>Math.PI)delta-=Math.PI*2;
    if(delta<-Math.PI)delta+=Math.PI*2;
-   steerAccumAngle=THREE.MathUtils.clamp(steerAccumAngle+delta,-Math.PI*0.9,Math.PI*0.9);
+   steerAccumAngle=THREE.MathUtils.clamp(steerAccumAngle+delta,-Math.PI*0.75,Math.PI*0.75);
    steerLastAngle=curAngle;
   }
-  angularVal=THREE.MathUtils.clamp(steerAccumAngle/(Math.PI*0.85),-1,1);
+  angularVal=THREE.MathUtils.clamp(steerAccumAngle/(Math.PI*0.75),-1,1);
  }
- touchSteering=Math.abs(angularVal)>Math.abs(swipeVal)*0.7?angularVal:swipeVal;
+ touchSteering=Math.abs(angularVal)>Math.abs(swipeVal)*0.85?angularVal:swipeVal;
  steering=THREE.MathUtils.clamp(touchSteering+keyboardSteerValue(),-1,1);
- steeringElement.style.transform=`rotate(${touchSteering*110}deg)`;
+ steeringElement.style.transform=`rotate(${touchSteering*105}deg)`;
 }
 
 function releaseSteering(){
@@ -9231,6 +9237,26 @@ function syncKeyboardInputs(){
  handbrake=pressedDriveKeys.has(" ");
  if($("handbrakeBtn"))$("handbrakeBtn").classList.toggle("active",handbrake);
  steering=THREE.MathUtils.clamp(touchSteering+keyboardSteerValue(),-1,1);
+}
+
+
+function applySteerControlUI(){
+ const isBtns=(steerControlType==="buttons");
+ if($("steering"))$("steering").style.display=isBtns?"none":"flex";
+ if($("steerButtons"))$("steerButtons").style.display=isBtns?"flex":"none";
+}
+function syncArrowSteer(){
+ const lBtn=$("steerLeftBtn"),rBtn=$("steerRightBtn");
+ const lOn=lBtn&&lBtn.classList.contains("active");
+ const rOn=rBtn&&rBtn.classList.contains("active");
+ touchSteering=(lOn===rOn)?0:(lOn?-1:1);
+ steering=THREE.MathUtils.clamp(touchSteering+keyboardSteerValue(),-1,1);
+}
+if($("steerLeftBtn")){
+ holdButton($("steerLeftBtn"),syncArrowSteer,syncArrowSteer);
+}
+if($("steerRightBtn")){
+ holdButton($("steerRightBtn"),syncArrowSteer,syncArrowSteer);
 }
 
 steeringElement.addEventListener("pointerdown",e=>{
@@ -9268,6 +9294,7 @@ window.addEventListener("keydown",e=>{
   showToast("NITRO BOOST ENGAGED!");
  }
  if(key==="v"&&$("wiperBtn"))$("wiperBtn").click();
+ if(key==="c"&&$("cruiseBtn"))$("cruiseBtn").click();
  if(key==="["&&transmissionMode==="manual")shiftManualGear(-1);
  if(key==="]"&&transmissionMode==="manual")shiftManualGear(1);
  if(key==="escape"&&running)paused?resumeGame():pauseGame();
@@ -10446,23 +10473,7 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
   createBengaliRoadsideBoard(parent,95000,chunkCenter,"রাঙ্গামাটি ভিউপয়েন্ট • ৯৫ কি.মি.",1);
  }
 
- // Roadside Car Wash (কার ওয়াশ) Bays along Chattogram highway
- for(const cwM of [5400,16800,31200]){
-  if(cwM>=startM&&cwM<endM){
-   const cw=new THREE.Group();
-   addBox(cw,8.5,0.3,12,M.sidewalk,0,0.15,0,false);
-   addBox(cw,8.2,0.5,11,M.policeBlue,0,4.6,0);
-   for(const pz of [-4,4]){
-    addCylinder(cw,0.22,4.6,M.white,-3.4,2.3,pz);
-    addCylinder(cw,0.22,4.6,M.white,3.4,2.3,pz);
-   }
-   addBox(cw,0.4,3.8,0.4,M.signalGreen,-2.6,2.3,0);
-   addBox(cw,0.4,3.8,0.4,M.signalGreen,2.6,2.3,0);
-   placeAtRoadNormal(cw,cwM,chunkCenter,getZoneRoadWidth(cwM)/2+6.8);
-   parent.add(cw);
-   createBengaliRoadsideBoard(parent,cwM-18,chunkCenter,"কার ওয়াশ • ৮০ টাকা",1);
-  }
- }
+
 
  // Glowing Green Passenger Pickup Stop Beacons
  for(const pStop of passengerStops){
@@ -11488,7 +11499,29 @@ if($("wiperBtn")){
   showToast(manualWiper?"WIPERS ON":"WIPERS AUTO");
  });
 }
-if($("carWashBtn")){
+
+if($("cruiseBtn")){
+ $("cruiseBtn").addEventListener("click",()=>{
+  if(!running||paused)return;
+  if(cruiseSpeed!==null){
+   cruiseSpeed=null;
+   $("cruiseBtn").classList.remove("cruise-active");
+   playTickSound(false);
+   showToast("CRUISE CONTROL OFF");
+  }else{
+   if(gear!=="D"||Math.abs(speed)<20){
+    showToast("REACH 20+ KM/H IN DRIVE (D) FOR CRUISE");
+    return;
+   }
+   cruiseSpeed=Math.round(speed);
+   $("cruiseBtn").classList.add("cruise-active");
+   playTickSound(true);
+   showToast(`CRUISE LOCKED AT ${cruiseSpeed} KM/H`);
+  }
+ });
+}
+
+if(false && $("carWashBtn")){
  $("carWashBtn").addEventListener("click",()=>{
   if(Math.abs(speed)>5){showToast("STOP VEHICLE FOR CAR WASH");return;}
   if(coins<80){showToast("NEED 80 BDT FOR CAR WASH");return;}
@@ -11545,4 +11578,3 @@ boot();
 </script>
 </body>
 </html>
-```
