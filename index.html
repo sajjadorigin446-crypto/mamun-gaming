@@ -1,15 +1,19 @@
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#080808">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>MAMUN'S DRIVE - ULTIMATE BANGLADESH OPEN-WORLD 3D SIMULATOR</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
 :root{
+ --ctrl-scale:1;
  --gold:#d4af37;
  --gold2:#f2d477;
  --gold-dim:#8f6d24;
@@ -452,8 +456,8 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
  pointer-events:auto;
 }
 #steering{
- width:clamp(112px,27vw,146px);
- height:clamp(112px,27vw,146px);
+ width:calc(clamp(112px,27vw,146px) * var(--ctrl-scale));
+ height:calc(clamp(112px,27vw,146px) * var(--ctrl-scale));
  margin-bottom:6px;
  margin-left:4px;
  border-radius:50%;
@@ -501,8 +505,8 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
  transition:transform .09s ease-out,box-shadow .1s,filter .1s;
 }
 .ctrl.brake-pedal{
- width:clamp(62px,16vw,78px);
- height:clamp(68px,17vw,86px);
+ width:calc(clamp(62px,16vw,78px) * var(--ctrl-scale));
+ height:calc(clamp(68px,17vw,86px) * var(--ctrl-scale));
  border-radius:10px 10px 7px 7px;
  background:
   repeating-linear-gradient(180deg,rgba(255,255,255,0.06) 0 4px,rgba(0,0,0,0.35) 4px 8px),
@@ -522,8 +526,8 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
  box-shadow:0 2px 14px rgba(255,55,55,0.65);
 }
 .ctrl.accel-pedal{
- width:clamp(54px,14vw,68px);
- height:clamp(94px,24vw,120px);
+ width:calc(clamp(54px,14vw,68px) * var(--ctrl-scale));
+ height:calc(clamp(94px,24vw,120px) * var(--ctrl-scale));
  border-radius:9px 9px 6px 6px;
  background:
   repeating-linear-gradient(180deg,rgba(255,255,255,0.12) 0 5px,rgba(15,18,22,0.55) 5px 10px),
@@ -930,6 +934,30 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
    <option value="touch">Touch Steering Wheel</option>
    <option value="tilt">Phone Tilt / Gyroscope + Wheel</option>
   </select>
+  <label class="setting-label">TRANSMISSION</label>
+  <select id="transmissionSelect">
+   <option value="auto" selected>Automatic (P/R/N/D)</option>
+   <option value="manual">Manual (6-Speed Shift)</option>
+  </select>
+  <div class="menu-grid-2" style="margin-top:8px">
+   <div>
+    <label class="setting-label" style="margin-top:2px">ABS (BRAKES)</label>
+    <select id="absSelect"><option value="on" selected>ON</option><option value="off">OFF</option></select>
+   </div>
+   <div>
+    <label class="setting-label" style="margin-top:2px">TCS (TRACTION)</label>
+    <select id="tcsSelect"><option value="on" selected>ON</option><option value="off">OFF</option></select>
+   </div>
+  </div>
+  <label class="setting-label">ESC (STABILITY CONTROL)</label>
+  <select id="escSelect">
+   <option value="on" selected>ON (Active Stability)</option>
+   <option value="off">OFF (Raw Handling)</option>
+  </select>
+  <label class="setting-label">STEERING SENSITIVITY (<span id="steerSensLabel">100%</span>)</label>
+  <input type="range" id="steerSensRange" min="60" max="150" value="100">
+  <label class="setting-label">TOUCH CONTROL SIZE (<span id="ctrlSizeLabel">100%</span>)</label>
+  <input type="range" id="ctrlSizeRange" min="80" max="125" value="100">
   <label class="setting-label">SFX & ENGINE VOLUME (<span id="sfxVolLabel">85%</span>)</label>
   <input type="range" id="sfxVolume" min="0" max="100" value="85">
   <label class="setting-label">MUSIC VOLUME (<span id="bgmVolLabel">20%</span>)</label>
@@ -1008,10 +1036,12 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
   HEAT: <strong id="policeHeat">0%</strong>
   <div class="hud-mini-bar"><div class="hud-mini-fill heat" id="heatBar" style="width:0%"></div></div>
   DIRT: <strong id="carDirt">0%</strong> • TIRE: <strong id="tireWear">0%</strong><br>
-  RPM: <strong id="rpm">750</strong> • <strong id="hudScore">2,500</strong><br>
+  RPM: <strong id="rpm">750</strong> • TEMP: <strong id="engineTemp">82°C</strong><br>
+  WALLET: <strong id="hudScore">2,500</strong><br>
   <span id="assistTags" style="font-size:7.5px;color:#7ee0a3;font-weight:900;letter-spacing:.5px">ABS • TCS • ESC</span>
   <div id="cargoStabilityRow" style="display:none;color:#7ee0a3;font-weight:900;font-size:8px;margin-top:2px">CARGO: <span id="cargoStability">100%</span></div>
   <div id="brakeWarn" style="display:none;color:#ff6b6b;font-weight:900;font-size:8px;margin-top:2px">⚠ BRAKE OVERHEAT</div>
+  <div id="engineOverheatWarn" style="display:none;color:#ff6b6b;font-weight:900;font-size:8px;margin-top:2px">🔥 ENGINE OVERHEAT</div>
  </div>
 
  <div id="rearviewMirrorFrame"></div>
@@ -1033,6 +1063,8 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
   <button class="gear-btn" id="reverseBtn">R</button>
   <button class="gear-btn" id="neutralBtn">N</button>
   <button class="gear-btn active" id="driveBtn">D</button>
+  <button class="gear-btn hidden" id="shiftDownBtn" title="Shift Down ([)">-</button>
+  <button class="gear-btn hidden" id="shiftUpBtn" title="Shift Up (])">+</button>
  </div>
 
  <div id="extras">
@@ -1273,52 +1305,92 @@ const vehicles=[
  {
   name:"CUSTOM GLB CAR",type:"glb",tag:"CUSTOM 3D",
   desc:"High-detail custom GLB vehicle with balanced highway tuning.",
-  color:0x17191a,max:195,accel:27,brake:98,handling:1.08,mass:1.0
+  color:0x17191a,max:195,accel:27,brake:98,handling:1.08,mass:1.0,
+  wheelbase:2.72,width:2.12,length:4.75,suspStiff:42,suspDamp:7.8,drivetrain:"AWD"
  },
  {
   name:"SPORTS CAR",type:"car",tag:"PERFORMANCE",
   desc:"Twin-turbo coupe engineered for rapid overtaking and sharp cornering.",
-  color:0x17191a,max:185,accel:25,brake:95,handling:1.05,mass:0.95
+  color:0x17191a,max:185,accel:25,brake:95,handling:1.05,mass:0.95,
+  wheelbase:2.64,width:2.15,length:4.75,suspStiff:48,suspDamp:8.5,drivetrain:"RWD"
  },
  {
   name:"CITY SEDAN",type:"sedan",tag:"EXECUTIVE",
   desc:"Smooth suspension and refined stability for Chattogram city avenues.",
-  color:0x777777,max:150,accel:19,brake:88,handling:0.98,mass:1.05
+  color:0x777777,max:150,accel:19,brake:88,handling:0.98,mass:1.05,
+  wheelbase:2.75,width:2.10,length:4.75,suspStiff:36,suspDamp:7.2,drivetrain:"FWD"
  },
  {
   name:"OFFROAD SUV",type:"suv",tag:"ALL-TERRAIN",
   desc:"Heavy-duty 4x4 chassis built for Kaptai & Rangamati hill highways.",
-  color:0x59604d,max:160,accel:21,brake:85,handling:0.92,mass:1.25
+  color:0x59604d,max:160,accel:21,brake:85,handling:0.92,mass:1.25,
+  wheelbase:2.88,width:2.35,length:4.95,suspStiff:32,suspDamp:6.4,drivetrain:"AWD"
  },
  {
   name:"PICKUP",type:"truck",tag:"COMMERCIAL",
   desc:"Reinforced cargo utility truck with high durability against impacts.",
-  color:0x9b7441,max:130,accel:16,brake:80,handling:0.86,mass:1.4
+  color:0x9b7441,max:130,accel:16,brake:80,handling:0.86,mass:1.4,
+  wheelbase:3.10,width:2.28,length:5.25,suspStiff:34,suspDamp:6.8,drivetrain:"RWD"
  },
  {
   name:"CNG AUTO-RICKSHAW",type:"cng",tag:"CITY NIMBLE",
   desc:"Compact green-and-yellow 3-wheeler built to weave through Chattogram traffic.",
-  color:0x1f7a48,max:88,accel:17,brake:82,handling:1.32,mass:0.65
+  color:0x1f7a48,max:88,accel:17,brake:82,handling:1.32,mass:0.65,
+  wheelbase:1.95,width:1.48,length:2.65,suspStiff:28,suspDamp:5.5,drivetrain:"RWD"
  },
  {
   name:"CHATTOGRAM LEGUNA",type:"leguna",tag:"COMMUTER TEMPO",
   desc:"Teal & yellow Chattogram commuter tempo with canopy & steel roof rack.",
-  color:0x0f766e,max:110,accel:16,brake:78,handling:1.06,mass:1.1
+  color:0x0f766e,max:110,accel:16,brake:78,handling:1.06,mass:1.1,
+  wheelbase:2.55,width:1.76,length:4.25,suspStiff:30,suspDamp:6.0,drivetrain:"RWD"
  },
  {
   name:"BRTC / HANIF AC COACH",type:"coach",tag:"LUXURY BUS",
   desc:"Long-wheelbase luxury highway coach with wide turning radius & air-brake feel.",
-  color:0xd4ad32,max:125,accel:13,brake:74,handling:0.74,mass:2.1
+  color:0xd4ad32,max:125,accel:13,brake:74,handling:0.74,mass:2.1,
+  wheelbase:5.40,width:2.52,length:8.60,suspStiff:26,suspDamp:5.8,drivetrain:"RWD"
  },
  {
   name:"EXECUTIVE MICROBUS (NOAH/HIACE)",type:"microbus",tag:"VIP PASSENGER",
   desc:"Smooth high-roof Noah/Hiace microbus ideal for VIP & ride-share contracts.",
-  color:0xd8d8d8,max:142,accel:18,brake:86,handling:0.96,mass:1.2
+  color:0xd8d8d8,max:142,accel:18,brake:86,handling:0.96,mass:1.2,
+  wheelbase:2.85,width:2.02,length:4.75,suspStiff:35,suspDamp:7.0,drivetrain:"FWD"
  },
  {
   name:"SPORTS BIKE",type:"bike",tag:"SUPERBIKE",
   desc:"High-acceleration street bike with dynamic lean-into-turns physics.",
-  color:0xb91c1c,max:205,accel:33,brake:94,handling:1.28,mass:0.45
+  color:0xb91c1c,max:205,accel:33,brake:94,handling:1.28,mass:0.45,
+  wheelbase:1.44,width:0.80,length:2.05,suspStiff:46,suspDamp:8.2,drivetrain:"RWD"
+ },
+ {
+  name:"BATTERY RICKSHAW (EASY BIKE)",type:"ebike_rick",tag:"LOCAL ELECTRIC",
+  desc:"Quiet electric easy-bike common in Chattogram neighborhood & market lanes.",
+  color:0x15803d,max:56,accel:15,brake:76,handling:1.28,mass:0.58,
+  wheelbase:1.85,width:1.46,length:2.75,suspStiff:26,suspDamp:5.2,drivetrain:"RWD"
+ },
+ {
+  name:"COVERED VAN (CARGO TRUCK)",type:"covered_van",tag:"HEAVY FREIGHT",
+  desc:"High-capacity commercial cargo van built for port & inter-district freight.",
+  color:0x475569,max:115,accel:12,brake:72,handling:0.76,mass:2.25,
+  wheelbase:4.40,width:2.48,length:7.60,suspStiff:28,suspDamp:6.0,drivetrain:"RWD"
+ },
+ {
+  name:"CITY MINIBUS (RIDER)",type:"minibus",tag:"URBAN TRANSIT",
+  desc:"Chattogram city minibus built for busy stops from New Market to Oxygen.",
+  color:0x1d4ed8,max:118,accel:14,brake:76,handling:0.84,mass:1.75,
+  wheelbase:3.90,width:2.32,length:6.80,suspStiff:29,suspDamp:6.2,drivetrain:"RWD"
+ },
+ {
+  name:"CMP POLICE PATROL",type:"police_car",tag:"ENFORCEMENT",
+  desc:"Chattogram Metropolitan Police patrol sedan with active roof lightbar.",
+  color:0xf2f4f8,max:190,accel:26,brake:96,handling:1.08,mass:1.08,
+  wheelbase:2.76,width:2.15,length:4.80,suspStiff:44,suspDamp:8.0,drivetrain:"AWD"
+ },
+ {
+  name:"EMERGENCY AMBULANCE",type:"ambulance",tag:"RESCUE",
+  desc:"High-roof Chattogram emergency ambulance with priority beacon lights.",
+  color:0xf8fafc,max:168,accel:22,brake:90,handling:0.96,mass:1.35,
+  wheelbase:3.05,width:2.12,length:5.20,suspStiff:36,suspDamp:7.4,drivetrain:"RWD"
  }
 ];
 
@@ -1783,6 +1855,15 @@ let bestRunTimes={};
 let echallanActive=false;
 let driveMode="street";
 let steerAssist="touch";
+let absEnabled=true;
+let tcsEnabled=true;
+let escEnabled=true;
+let transmissionMode="auto";
+let manualGear=1;
+let steerSensitivitySetting=1.0;
+let controlScaleSetting=1.0;
+let componentHealth={engine:100,tires:100,suspension:100,brakes:100};
+let animationLoopStarted=false;
 
 let running=false;
 let paused=false;
@@ -2001,6 +2082,23 @@ function loadSave(){
     };
    });
   }
+  if(typeof d.absEnabled==="boolean")absEnabled=d.absEnabled;
+  if(typeof d.tcsEnabled==="boolean")tcsEnabled=d.tcsEnabled;
+  if(typeof d.escEnabled==="boolean")escEnabled=d.escEnabled;
+  if(d.transmissionMode==="manual"||d.transmissionMode==="auto")transmissionMode=d.transmissionMode;
+  if(typeof d.steerSensitivitySetting==="number")steerSensitivitySetting=THREE.MathUtils.clamp(d.steerSensitivitySetting,0.6,1.5);
+  if(typeof d.controlScaleSetting==="number"){
+   controlScaleSetting=THREE.MathUtils.clamp(d.controlScaleSetting,0.8,1.25);
+   document.documentElement.style.setProperty("--ctrl-scale",String(controlScaleSetting));
+  }
+  if(d.componentHealth&&typeof d.componentHealth==="object"){
+   componentHealth={
+    engine:THREE.MathUtils.clamp(Number(d.componentHealth.engine??100),0,100),
+    tires:THREE.MathUtils.clamp(Number(d.componentHealth.tires??100),0,100),
+    suspension:THREE.MathUtils.clamp(Number(d.componentHealth.suspension??100),0,100),
+    brakes:THREE.MathUtils.clamp(Number(d.componentHealth.brakes??100),0,100)
+   };
+  }
   if(typeof d.autoResScaling==="boolean")autoResScaling=d.autoResScaling;
   if(typeof d.carDirt==="number")carDirt=THREE.MathUtils.clamp(d.carDirt,0,100);
   if(typeof d.minimapRotate==="boolean")minimapRotate=d.minimapRotate;
@@ -2038,7 +2136,14 @@ function loadSave(){
 function saveGame(){
  try{
   const payload=JSON.stringify({
-   version:16,
+   version:17,
+   absEnabled,
+   tcsEnabled,
+   escEnabled,
+   transmissionMode,
+   steerSensitivitySetting,
+   controlScaleSetting,
+   componentHealth,
    character:selectedCharacter,
    vehicle:selectedVehicle,
    activeMission:activeMissionIndex,
@@ -2125,6 +2230,20 @@ composer.addPass(bloomPass);
 composer.addPass(outputPass);
 composer.setPixelRatio(Math.min(devicePixelRatio,1.5));
 composer.setSize(innerWidth,innerHeight);
+function syncRendererResolution(dprCap=1.5){
+ const targetDpr=Math.max(0.65,Math.min(devicePixelRatio||1,dprCap));
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setPixelRatio(targetDpr);
+ renderer.setSize(innerWidth,innerHeight);
+ composer.setPixelRatio(targetDpr);
+ composer.setSize(innerWidth,innerHeight);
+ if(typeof bloomPass.setSize==="function"){
+  bloomPass.setSize(innerWidth,innerHeight);
+ }else if(bloomPass.resolution){
+  bloomPass.resolution.set(innerWidth,innerHeight);
+ }
+}
 
 const pmremGenerator=new THREE.PMREMGenerator(renderer);
 pmremGenerator.compileEquirectangularShader();
@@ -2937,8 +3056,15 @@ function prepareCustomGLBModel(model){
   }
  });
 
+ if(!Number.isFinite(size.x)||!Number.isFinite(size.y)||!Number.isFinite(size.z)||maxDim<=0){
+  glbLoadStatus="Invalid GLB geometry; using procedural fallback";
+  if($("glbStatusNote"))$("glbStatusNote").textContent=glbLoadStatus;
+  return;
+ }
  customCarModel=model;
- if(initialized&&vehicles[selectedVehicle]?.type==="glb"){
+ glbLoadStatus="Custom .GLB active";
+ if($("glbStatusNote"))$("glbStatusNote").textContent=glbLoadStatus;
+ if(initialized&&vehicles[selectedVehicle]?.type==="glb"&&!running){
   buildPlayerVehicle();
   renderOnce();
  }
@@ -3367,6 +3493,81 @@ function buildPlayerVehicle(){
   }
   for(const x of [-1.02,1.02])for(const z of [-1.52,1.52]){
    const w=makeWheel(x,z,.40);if(z<0)frontWheels.push(w);
+  }
+  buildDriver();
+  if(typeof buildCockpitInterior==="function")buildCockpitInterior();
+  syncHeadlightVisuals();
+  return;
+ }
+
+ if(fallbackV.type==="ebike_rick"){
+  addBox(vehicleBody,1.42,.22,2.7,interiorMat,0,.40,0);
+  addBox(vehicleBody,1.40,.68,2.55,carPaint,0,.82,0);
+  addBox(vehicleBody,1.34,.74,1.95,M.trainRed,0,1.56,0.18);
+  addBox(vehicleBody,1.26,.44,.08,M.glass,0,1.32,-1.18);
+  headlightBulbs.push(addBox(vehicleBody,.26,.16,.08,M.headLampOff,0,.74,-1.35));
+  for(const x of [-.50,.50])brakeLamps.push(addBox(vehicleBody,.24,.14,.08,M.darkRed,x,.70,1.34));
+  frontWheels.push(makeWheel(0,-1.05,.30));
+  makeWheel(-.70,1.00,.30);
+  makeWheel(.70,1.00,.30);
+  buildDriver();
+  if(typeof buildCockpitInterior==="function")buildCockpitInterior();
+  syncHeadlightVisuals();
+  return;
+ }
+
+ if(fallbackV.type==="covered_van"){
+  addBox(vehicleBody,2.44,.34,7.5,interiorMat,0,.56,0);
+  addBox(vehicleBody,2.42,2.25,5.15,carPaint,0,1.88,1.05);
+  addBox(vehicleBody,2.34,1.58,2.15,M.white,0,1.48,-2.65);
+  addBox(vehicleBody,2.15,.72,.12,M.glass,0,1.86,-3.74);
+  for(const x of [-.86,.86]){
+   headlightBulbs.push(addBox(vehicleBody,.42,.18,.08,M.headLampOff,x,.88,-3.76));
+   brakeLamps.push(addBox(vehicleBody,.42,.18,.08,M.darkRed,x,.88,3.66));
+  }
+  for(const x of [-1.20,1.20])for(const z of [-2.65,1.15,2.75]){
+   const w=makeWheel(x,z,.50);if(z<0)frontWheels.push(w);
+  }
+  buildDriver();
+  if(typeof buildCockpitInterior==="function")buildCockpitInterior();
+  syncHeadlightVisuals();
+  return;
+ }
+
+ if(fallbackV.type==="minibus"){
+  addBox(vehicleBody,2.32,.32,6.8,interiorMat,0,.54,0);
+  addBox(vehicleBody,2.28,1.95,6.65,carPaint,0,1.68,0);
+  addBox(vehicleBody,2.32,.18,6.70,M.gold,0,1.32,0);
+  addBox(vehicleBody,2.14,.82,5.60,M.glass,0,2.08,-0.22);
+  for(const x of [-.82,.82]){
+   headlightBulbs.push(addBox(vehicleBody,.42,.18,.08,M.headLampOff,x,.88,-3.34));
+   brakeLamps.push(addBox(vehicleBody,.42,.18,.08,M.darkRed,x,.90,3.34));
+  }
+  for(const x of [-1.14,1.14])for(const z of [-2.25,2.15]){
+   const w=makeWheel(x,z,.46);if(z<0)frontWheels.push(w);
+  }
+  buildDriver();
+  if(typeof buildCockpitInterior==="function")buildCockpitInterior();
+  syncHeadlightVisuals();
+  return;
+ }
+
+ if(fallbackV.type==="police_car"||fallbackV.type==="ambulance"){
+  const isAmb=(fallbackV.type==="ambulance");
+  addBox(vehicleBody,2.14,.28,isAmb?5.15:4.75,interiorMat,0,.48,0);
+  addBox(vehicleBody,2.12,isAmb?1.52:.78,isAmb?5.05:4.7,carPaint,0,isAmb?1.35:.95,0);
+  addBox(vehicleBody,2.14,.26,isAmb?5.08:4.72,isAmb?M.red:M.policeBlue,0,isAmb?1.15:.92,0);
+  if(!isAmb)addBox(vehicleBody,1.82,.72,2.25,M.glass,0,1.65,-.12);
+  else addBox(vehicleBody,1.96,.68,1.45,M.glass,0,1.72,-1.52);
+  const b1=addBox(vehicleBody,.42,.18,.24,M.policeBeaconBlue,-.42,isAmb?2.22:2.10,-.15);
+  const b2=addBox(vehicleBody,.42,.18,.24,M.policeBeaconRed,.42,isAmb?2.22:2.10,-.15);
+  policeCarLights.push({blue:b1,red:b2});
+  for(const x of [-.76,.76]){
+   headlightBulbs.push(addBox(vehicleBody,.44,.18,.08,M.headLampOff,x,.96,isAmb?-2.55:-2.38));
+   brakeLamps.push(addBox(vehicleBody,.44,.16,.08,M.darkRed,x,.94,isAmb?2.55:2.38));
+  }
+  for(const x of [-1.06,1.06])for(const z of [-1.55,1.55]){
+   const w=makeWheel(x,z,.43);if(z<0)frontWheels.push(w);
   }
   buildDriver();
   if(typeof buildCockpitInterior==="function")buildCockpitInterior();
@@ -5565,6 +5766,7 @@ function playRickshawBell(){
  }catch(_){}
 }
 
+const trafficBuckets=new Map();
 function updateTraffic(dt){
  updateTrafficSignals();
  const area=getArea(distance);
@@ -5572,6 +5774,18 @@ function updateTraffic(dt){
  const perfCap=perfState.tier>=2?14:perfState.tier===1?20:CONFIG.TRAFFIC_COUNT;
  const qualityCap=Math.min(perfCap,graphicsQuality==="low"?16:graphicsQuality==="medium"?24:CONFIG.TRAFFIC_COUNT);
  const activeLimit=Math.min(qualityCap,Math.max(8,Math.round(CONFIG.TRAFFIC_COUNT*(area.density||0.85)*densityMult)));
+
+ trafficBuckets.clear();
+ for(let i=0;i<Math.min(activeLimit,traffic.length);i++){
+  const c=traffic[i];
+  const b=Math.floor(c.z/50);
+  let arr=trafficBuckets.get(b);
+  if(!arr){arr=[];trafficBuckets.set(b,arr);}
+  arr.push(c);
+ }
+ const playerVeh=vehicles[selectedVehicle]||vehicles[1];
+ const playerHalfW=(playerVeh.width||2.1)*0.5;
+ const playerHalfL=(playerVeh.length||4.75)*0.5;
 
  for(let idx=0;idx<traffic.length;idx++){
   const car=traffic[idx];
@@ -5670,8 +5884,12 @@ function updateTraffic(dt){
    }
   }
 
-  for(const other of traffic){
-   if(other===car||!other.group.visible)continue;
+  const carBucket=Math.floor(car.z/50);
+  for(let bk=carBucket-1;bk<=carBucket+1;bk++){
+   const bucketList=trafficBuckets.get(bk);
+   if(!bucketList)continue;
+   for(const other of bucketList){
+    if(other===car||!other.group.visible)continue;
    const otherOnFlyover=other.useFlyover&&getFlyoverDeckY(Math.max(0,-other.z))>0.1;
    if(otherOnFlyover!==carOnFlyover)continue;
 
@@ -5684,6 +5902,7 @@ function updateTraffic(dt){
       car.speed=Math.min(car.speed,other.speed*0.5);
      }
     }
+   }
    }
   }
 
@@ -5727,7 +5946,11 @@ function updateTraffic(dt){
   const accelLerp=(target<car.speed)?Math.min(1,dt*4.8):Math.min(1,dt*2.4);
   car.speed=THREE.MathUtils.lerp(car.speed,target,accelLerp);
   car.z+=car.speed*dt*car.direction*Math.cos(curCarAngle);
+  const prevLane=car.laneOffset;
   car.laneOffset=THREE.MathUtils.lerp(car.laneOffset,car.targetLaneOffset,Math.min(1,dt*2.2));
+  const rwClamp=getZoneRoadWidth(Math.max(0,-car.z))*0.5-car.width*0.5-0.5;
+  car.laneOffset=THREE.MathUtils.clamp(car.laneOffset,-rwClamp,rwClamp);
+  car.laneVel=(car.laneOffset-prevLane)/Math.max(0.001,dt);
 
   const carZWorld=car.worldZPos??car.z;
   if(!car.passedByPlayer&&carOnFlyover===onFlyover&&player.position.z<carZWorld-3&&player.position.z>carZWorld-25){
@@ -5752,6 +5975,7 @@ function updateTraffic(dt){
    const newLane=lanes[Math.floor(Math.random()*lanes.length)];
    if(isSpawnClear(newLane,newZ,26)){
     car.z=newZ;
+    car.onFlyover=false;
     car.laneOffset=newLane;
     car.targetLaneOffset=newLane;
     car.speed=car.baseSpeed;
@@ -5770,7 +5994,8 @@ function updateTraffic(dt){
 
   car.group.position.set(car.x,car.y,car.worldZPos);
   car.group.rotation.order="YXZ";
-  car.group.rotation.y=(car.direction===-1?0:Math.PI)+carRoadAngle;
+  const laneYaw=THREE.MathUtils.clamp(Math.atan2(-(car.laneVel||0),Math.max(4,car.speed))*car.direction,-0.28,0.28);
+  car.group.rotation.y=(car.direction===-1?0:Math.PI)+carRoadAngle+laneYaw;
   const pitch=newOnFlyover?getFlyoverSlope(newCarMeters):getBaseRoadSlope(newCarMeters);
   car.group.rotation.x=pitch*(car.direction===-1?1:-1);
 
@@ -5799,8 +6024,8 @@ function updateTraffic(dt){
    const sinA=Math.sin(carRoadAngle);
    const localX=dx*cosA-dz*sinA;
    const localZ=dx*sinA+dz*cosA;
-   const minX=car.width/2+1.05;
-   const minZ=car.length/2+2.2;
+   const minX=car.width/2+playerHalfW;
+   const minZ=car.length/2+playerHalfL;
 
    if(Math.abs(localX)<minX&&Math.abs(localZ)<minZ){
     const overlapX=minX-Math.abs(localX);
@@ -6196,7 +6421,18 @@ function handleCollision(impactSpeed,hitX,hitZ){
 
  const v=vehicles[selectedVehicle];
  const dmgGain=(isMajor?12:4.5)/(v.mass||1);
-
+ const latDiff=Math.abs(player.position.x-hitX);
+ const longDiff=Math.abs(player.position.z-hitZ);
+ if(longDiff>=latDiff){
+  if(hitZ<=player.position.z){
+   componentHealth.engine=Math.max(20,componentHealth.engine-dmgGain*0.9);
+  }else{
+   componentHealth.brakes=Math.max(25,componentHealth.brakes-dmgGain*0.7);
+  }
+ }else{
+  componentHealth.suspension=Math.max(25,componentHealth.suspension-dmgGain*0.8);
+  componentHealth.tires=Math.max(25,componentHealth.tires-dmgGain*0.6);
+ }
  damage=Math.min(100,damage+dmgGain);
  speed*=isMajor?0.35:0.65;
  carYawOffset+=((player.position.x>=hitX)?1:-1)*(isMajor?0.34:0.14);
@@ -7182,10 +7418,14 @@ function updatePlayerStep(dt,isFinalStep){
  const isWet=(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm");
  const isMountain=(area.zone==="kaptai"||area.zone==="rangamati");
 
- const damagePenalty=1-(damage/100)*0.42;
- const tireGripPenalty=1-(tireWear/100)*0.25;
- const gripFactor=(isWet?0.76:1.0)*(isMountain&&driveMode!=="offroad"?0.92:1.0)*tireGripPenalty;
- const wetBrakeFactor=isWet?0.84:1.0;
+ const enginePenalty=1-((100-componentHealth.engine)/100)*0.32;
+ const overheatPenalty=engineTemp>106?0.72:1.0;
+ const damagePenalty=(1-(damage/100)*0.35)*enginePenalty*overheatPenalty;
+ const tireGripPenalty=1-(tireWear/100)*0.25-((100-componentHealth.tires)/100)*0.18;
+ const isHeavyRain=(weather==="heavy_rain"||weather==="thunderstorm");
+ const hydroplaneRisk=(isHeavyRain&&Math.abs(speed)>88&&tireWear>20)?0.72:1.0;
+ const gripFactor=Math.max(0.38,(isWet?0.76:1.0)*(isMountain&&driveMode!=="offroad"?0.92:1.0)*tireGripPenalty*hydroplaneRisk);
+ const wetBrakeFactor=(isWet?0.84:1.0)*(1-((100-componentHealth.brakes)/100)*0.22);
  if(shiftCooldown>0)shiftCooldown=Math.max(0,shiftCooldown-dt);
 
  if(nitroActive&&nitro>0){
@@ -7207,13 +7447,17 @@ function updatePlayerStep(dt,isFinalStep){
  const brakeFade=Math.max(0.65,1-(brakeTemp-35)/220);
 
  if(gear==="D"){
-  const absSpd=Math.abs(speed);
-  const desiredGear=
-   absSpd<26?1:absSpd<52?2:absSpd<82?3:absSpd<116?4:absSpd<154?5:6;
-  if(desiredGear!==autoGear&&shiftCooldown<=0){
-   autoGear=desiredGear;
-   shiftCooldown=0.45;
-   playTickSound(desiredGear>1);
+  if(transmissionMode==="manual"){
+   autoGear=clampInt(manualGear,1,6);
+  }else{
+   const absSpd=Math.abs(speed);
+   const desiredGear=
+    absSpd<26?1:absSpd<52?2:absSpd<82?3:absSpd<116?4:absSpd<154?5:6;
+   if(desiredGear!==autoGear&&shiftCooldown<=0){
+    autoGear=desiredGear;
+    shiftCooldown=0.45;
+    playTickSound(desiredGear>1);
+   }
   }
  }else{
   autoGear=1;
@@ -7241,8 +7485,11 @@ function updatePlayerStep(dt,isFinalStep){
   if(Math.abs(speed)<=decel)speed=0;else speed-=Math.sign(speed)*decel;
   brakeTemp=Math.min(180,brakeTemp+24*dt);
  }else if(brakeInput>0.03){
-  const absPulse=(Math.abs(speed)>45)?(0.92+0.08*Math.sin(performance.now()*0.06)):1.0;
-  const decel=(50*brakeInput*gripFactor*brakeMult*wetBrakeFactor*brakeFade*absPulse)*dt;
+  const wheelLockRisk=(brakeInput>0.78&&Math.abs(speed)>40&&gripFactor<0.85);
+  const absActive=absEnabled&&wheelLockRisk;
+  const lockPenalty=(!absEnabled&&wheelLockRisk)?0.74:1.0;
+  const absPulse=absActive?(0.94+0.06*Math.sin(performance.now()*0.07)):1.0;
+  const decel=(50*brakeInput*gripFactor*brakeMult*wetBrakeFactor*brakeFade*absPulse*lockPenalty)*dt;
   if(Math.abs(speed)<=decel)speed=0;else speed-=Math.sign(speed)*decel;
   brakeTemp=Math.min(180,brakeTemp+18*brakeInput*dt);
  }else if(throttleInput>0.03){
@@ -7253,7 +7500,13 @@ function updatePlayerStep(dt,isFinalStep){
    const torqueCurve=0.72+0.42*Math.sin(rpmNorm*Math.PI);
    const aeroDrag=0.00058*speed*Math.abs(speed);
    const massFactor=1/Math.max(0.85,vehicle.mass||1.0);
-   speed+=(vehicle.accel*throttleInput*accelMultiplier*gearTorque*torqueCurve*massFactor*damagePenalty-slopeGravity-aeroDrag)*dt;
+   const wheelSpinDemand=throttleInput*accelMultiplier*(gearTorque*0.85);
+   const wheelSpinExcess=Math.max(0,wheelSpinDemand-(gripFactor*1.05));
+   const tcsCut=(tcsEnabled&&driveMode!=="drift"&&wheelSpinExcess>0.05)?Math.max(0.58,1-wheelSpinExcess*0.65):1.0;
+   if(!tcsEnabled&&wheelSpinExcess>0.12&&Math.abs(speed)<65){
+    tireWear=Math.min(100,tireWear+0.6*dt);
+   }
+   speed+=(vehicle.accel*throttleInput*tcsCut*accelMultiplier*gearTorque*torqueCurve*massFactor*damagePenalty-slopeGravity-aeroDrag)*dt;
   }else if(gear==="R"){
    speed-=(CONFIG.ACCELERATION*0.62*throttleInput*damagePenalty+slopeGravity*0.7)*dt;
   }
@@ -7278,7 +7531,7 @@ function updatePlayerStep(dt,isFinalStep){
  }
 
  const activeInputSteer=THREE.MathUtils.clamp(
-  steering+(steerAssist==="tilt"?gyroSteer:0),-1,1
+  (steering+(steerAssist==="tilt"?gyroSteer:0))*steerSensitivitySetting,-1,1
  );
 
  const absSpdNow=Math.abs(speed);
@@ -7286,9 +7539,11 @@ function updatePlayerStep(dt,isFinalStep){
  smoothSteer=THREE.MathUtils.lerp(smoothSteer,activeInputSteer,1-Math.pow(steerResponse,dt));
 
  const ms=speed/3.6;
- const steerSensitivity=(vehicle.handling||1.0)*gripFactor;
- const wheelbase=2.75;
- const maxWheelAngle=0.44*(1-Math.min(0.62,absSpdNow/230))*steerSensitivity;
+ const wheelLockedNoAbs=(!absEnabled&&brakeInput>0.78&&absSpdNow>40&&gripFactor<0.85);
+ const steerLockMult=wheelLockedNoAbs?0.45:1.0;
+ const steerSensitivity=(vehicle.handling||1.0)*gripFactor*steerLockMult;
+ const wheelbase=vehicle.wheelbase||2.75;
+ const maxWheelAngle=0.46*(1-Math.min(0.62,absSpdNow/230))*steerSensitivity*(2.75/wheelbase);
  const dirSign=speed<-0.2?-1:1;
  const steerAngle=smoothSteer*maxWheelAngle;
  const targetYawOffset=THREE.MathUtils.clamp(
@@ -7296,11 +7551,15 @@ function updatePlayerStep(dt,isFinalStep){
   -0.46,0.46
  );
  const yawRate=(absSpdNow<0.5)?0:THREE.MathUtils.clamp((ms/wheelbase)*Math.sin(steerAngle), -1.65, 1.65);
+ const escStability=(escEnabled&&driveMode!=="drift")?0.008:0.032;
  carYawOffset=THREE.MathUtils.lerp(
   carYawOffset,
   absSpdNow<0.5?carYawOffset:targetYawOffset,
-  1-Math.pow(driveMode==="drift"?0.12:0.018,dt)
+  1-Math.pow(driveMode==="drift"?0.12:escStability,dt)
  );
+ if(escEnabled&&driveMode!=="drift"&&Math.abs(carYawOffset-targetYawOffset)>0.16&&absSpdNow>50){
+  speed=Math.max(0,speed-12*dt);
+ }
  const lateralG=(ms*yawRate)/9.81;
  bodyRoll=THREE.MathUtils.lerp(bodyRoll,THREE.MathUtils.clamp(lateralG*0.048,-0.075,0.075),Math.min(1,dt*8));
 
@@ -7373,7 +7632,8 @@ function updatePlayerStep(dt,isFinalStep){
   tireWear=Math.min(100,tireWear+0.0018*absSpdNow*driftMult*brakeWear*dt);
  }
 
- const targetVx=(ms*lateralSin)*1.05+smoothSteer*CONFIG.MAX_STEER*0.26*(absSpdNow<0.8?0:1)*steerSensitivity*dirSign;
+ const lowSpdTurn=Math.min(1,absSpdNow/22)*smoothSteer*2.4*steerSensitivity*dirSign;
+ const targetVx=(ms*lateralSin)+lowSpdTurn;
  velocityX=THREE.MathUtils.lerp(velocityX,targetVx,1-Math.pow(vehicle.driftSlide,dt));
  roadOffset+=velocityX*dt;
 
@@ -7580,7 +7840,8 @@ function updatePlayerStep(dt,isFinalStep){
    showToast("SPEED BREAKER • SLOW DOWN");
   }
  }
- suspVelocity+=(-suspCompression*38-suspVelocity*7.5)*dt;
+ const suspHealthMult=0.6+0.4*(componentHealth.suspension/100);
+ suspVelocity+=(-suspCompression*(vehicle.suspStiff||38)*suspHealthMult-suspVelocity*(vehicle.suspDamp||7.5))*dt;
  suspCompression=THREE.MathUtils.clamp(suspCompression+suspVelocity*dt,-0.12,0.14);
  const roadRipple=(onFlyover?0:Math.sin(suspensionPhase)*0.006*Math.min(Math.abs(speed)/90,1))+suspCompression;
  vehicleBody.rotation.x=THREE.MathUtils.lerp(vehicleBody.rotation.x,targetPitch,1-Math.pow(0.012,dt));
@@ -7612,13 +7873,17 @@ function updatePlayerStep(dt,isFinalStep){
  engineTemp=THREE.MathUtils.clamp(engineTemp+(accelerator?(nitroActive?2.5:0.4):-0.6)*dt,72,112);
  if(!isFinalStep)return;
  $("rpm").textContent=Math.round(engineRPM);
+ if($("engineTemp"))$("engineTemp").textContent=Math.round(engineTemp)+"°C";
+ if($("engineOverheatWarn"))$("engineOverheatWarn").style.display=engineTemp>106?"block":"none";
  $("speed").textContent=Math.round(Math.abs(speed));
- $("gear").textContent=parked?"P":(gear==="D"?"D"+autoGear:gear);
+ $("gear").textContent=parked?"P":(gear==="D"?((transmissionMode==="manual"?"M":"D")+autoGear):gear);
  const assistEl=$("assistTags");
  if(assistEl){
-  const absOn=(braking&&Math.abs(speed)>45);
-  const tcsOn=(accelerator&&driveMode!=="drift"&&(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm")&&Math.abs(speed)>30);
-  assistEl.innerHTML=`<span style="color:${absOn?"#f59e0b":"#7ee0a3"}">ABS</span> • <span style="color:${tcsOn?"#38bdf8":"#7ee0a3"}">TCS</span> • ESC`;
+  const absOn=(absEnabled&&braking&&Math.abs(speed)>40);
+  const tcsOn=(tcsEnabled&&accelerator&&driveMode!=="drift"&&(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm")&&Math.abs(speed)>25);
+  const escOn=(escEnabled&&driveMode!=="drift"&&Math.abs(carYawOffset)>0.18&&Math.abs(speed)>50);
+  const cOff="#555",cIdle="#7ee0a3";
+  assistEl.innerHTML=`<span style="color:${!absEnabled?cOff:(absOn?"#f59e0b":cIdle)}">ABS</span> • <span style="color:${!tcsEnabled?cOff:(tcsOn?"#38bdf8":cIdle)}">TCS</span> • <span style="color:${!escEnabled?cOff:(escOn?"#f43f5e":cIdle)}">ESC</span>`;
  }
 
  const arcEl=$("speedGaugeArc");
@@ -8103,7 +8368,6 @@ function applyGraphics(){
   ultra:1.5
  };
 
- renderer.setPixelRatio(Math.min(devicePixelRatio,scales[graphicsQuality]));
  renderer.shadowMap.enabled=graphicsQuality!=="low";
  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 
@@ -8119,9 +8383,7 @@ function applyGraphics(){
   }
  }
 
- renderer.setSize(innerWidth,innerHeight);
- composer.setPixelRatio(Math.min(devicePixelRatio,scales[graphicsQuality]));
- composer.setSize(innerWidth,innerHeight);
+ syncRendererResolution(scales[graphicsQuality]);
  if(graphicsQuality==="ultra"||graphicsQuality==="high"){
   sun.shadow.camera.left=-45;sun.shadow.camera.right=45;
   sun.shadow.camera.top=45;sun.shadow.camera.bottom=-45;
@@ -8664,6 +8926,14 @@ function openSettings(fromPause=false){
  if($("autoResSelect"))$("autoResSelect").value=autoResScaling?"on":"off";
  if($("trafficDensitySelect"))$("trafficDensitySelect").value=trafficDensity;
  $("steerAssistSelect").value=steerAssist;
+ if($("transmissionSelect"))$("transmissionSelect").value=transmissionMode;
+ if($("absSelect"))$("absSelect").value=absEnabled?"on":"off";
+ if($("tcsSelect"))$("tcsSelect").value=tcsEnabled?"on":"off";
+ if($("escSelect"))$("escSelect").value=escEnabled?"on":"off";
+ if($("steerSensRange"))$("steerSensRange").value=Math.round(steerSensitivitySetting*100);
+ if($("steerSensLabel"))$("steerSensLabel").textContent=Math.round(steerSensitivitySetting*100)+"%";
+ if($("ctrlSizeRange"))$("ctrlSizeRange").value=Math.round(controlScaleSetting*100);
+ if($("ctrlSizeLabel"))$("ctrlSizeLabel").textContent=Math.round(controlScaleSetting*100)+"%";
  $("sfxVolume").value=Math.round(sfxVolume*100);
  $("bgmVolume").value=Math.round(bgmVolume*100);
  $("sfxVolLabel").textContent=Math.round(sfxVolume*100)+"%";
@@ -8680,6 +8950,16 @@ function saveSettings(){
  if(timeMode==="manual")timeOfDay=selectedTime;
  graphicsQuality=$("qualitySelect").value;
  steerAssist=$("steerAssistSelect").value;
+ if($("transmissionSelect"))transmissionMode=$("transmissionSelect").value;
+ if($("absSelect"))absEnabled=($("absSelect").value==="on");
+ if($("tcsSelect"))tcsEnabled=($("tcsSelect").value==="on");
+ if($("escSelect"))escEnabled=($("escSelect").value==="on");
+ if($("steerSensRange"))steerSensitivitySetting=Number($("steerSensRange").value)/100;
+ if($("ctrlSizeRange")){
+  controlScaleSetting=Number($("ctrlSizeRange").value)/100;
+  document.documentElement.style.setProperty("--ctrl-scale",String(controlScaleSetting));
+ }
+ updateGearButtons();
  sfxVolume=Number($("sfxVolume").value)/100;
  bgmVolume=Number($("bgmVolume").value)/100;
 
@@ -8863,6 +9143,9 @@ window.addEventListener("keydown",e=>{
   $("nitroBtn").classList.add("active");
   showToast("NITRO BOOST ENGAGED!");
  }
+ if(key==="v"&&$("wiperBtn"))$("wiperBtn").click();
+ if(key==="["&&transmissionMode==="manual")shiftManualGear(-1);
+ if(key==="]"&&transmissionMode==="manual")shiftManualGear(1);
  if(key==="escape"&&running)paused?resumeGame():pauseGame();
 });
 
@@ -8977,6 +9260,16 @@ $("sfxVolume").addEventListener("input",e=>{
 $("bgmVolume").addEventListener("input",e=>{
  $("bgmVolLabel").textContent=e.target.value+"%";
 });
+if($("steerSensRange")){
+ $("steerSensRange").addEventListener("input",e=>{
+  $("steerSensLabel").textContent=e.target.value+"%";
+ });
+}
+if($("ctrlSizeRange")){
+ $("ctrlSizeRange").addEventListener("input",e=>{
+  $("ctrlSizeLabel").textContent=e.target.value+"%";
+ });
+}
 
 $("statsBtn").addEventListener("click",showProfile);
 $("profileBack").addEventListener("click",()=>{
@@ -9124,6 +9417,8 @@ $("parkBtn").addEventListener("click",()=>{
     coins-=repairCost;
     damage=0;
     tireWear=0;
+    engineTemp=82;
+    componentHealth={engine:100,tires:100,suspension:100,brakes:100};
     updateStats();
     saveGame();
     showToast(`GARAGE SERVICE (-${repairCost} BDT) • REPAIRED 100%`);
@@ -9189,6 +9484,17 @@ function updateGearButtons(){
  $("reverseBtn").classList.toggle("active",gear==="R");
  $("neutralBtn").classList.toggle("active",gear==="N");
  $("driveBtn").classList.toggle("active",gear==="D");
+ const showMan=(transmissionMode==="manual"&&gear==="D");
+ if($("shiftDownBtn"))$("shiftDownBtn").classList.toggle("hidden",!showMan);
+ if($("shiftUpBtn"))$("shiftUpBtn").classList.toggle("hidden",!showMan);
+}
+function shiftManualGear(delta){
+ if(gear!=="D"||transmissionMode!=="manual")return;
+ manualGear=clampInt(manualGear+delta,1,6);
+ autoGear=manualGear;
+ shiftCooldown=0.25;
+ playTickSound(delta>0);
+ showToast("GEAR M"+manualGear);
 }
 
 function setGear(newGear){
@@ -9207,12 +9513,13 @@ $("parkGearBtn").addEventListener("click",()=>setGear("P"));
 $("reverseBtn").addEventListener("click",()=>setGear("R"));
 $("neutralBtn").addEventListener("click",()=>setGear("N"));
 $("driveBtn").addEventListener("click",()=>setGear("D"));
+if($("shiftDownBtn"))$("shiftDownBtn").addEventListener("click",()=>shiftManualGear(-1));
+if($("shiftUpBtn"))$("shiftUpBtn").addEventListener("click",()=>shiftManualGear(1));
 
 window.addEventListener("resize",()=>{
- camera.aspect=innerWidth/innerHeight;
- camera.updateProjectionMatrix();
- renderer.setSize(innerWidth,innerHeight);
- composer.setSize(innerWidth,innerHeight);
+ const scales={low:.65,medium:.85,high:1.1,ultra:1.5};
+ const cap=autoResScaling&&perfState.tier>0?(perfState.tier===2?0.75:0.95):scales[graphicsQuality];
+ syncRendererResolution(cap);
  const rainCanvas=$("rainOverlay");
  rainCanvas.width=innerWidth;
  rainCanvas.height=innerHeight;
@@ -9359,14 +9666,15 @@ function animate(now){
     perfState.frames=0;
     perfState.accumMs=0;
     if(autoResScaling&&perfState.cooldown<=0){
-     if(avgFps<26&&perfState.tier<2){
+     if(avgFps<27&&perfState.tier<2){
       perfState.tier++;
       perfState.cooldown=4.0;
-      renderer.setPixelRatio(Math.max(1.0,Math.min(devicePixelRatio,perfState.tier===2?1.0:1.15)));
+      syncRendererResolution(perfState.tier===2?0.78:0.95);
      }else if(avgFps>48&&perfState.tier>0){
       perfState.tier--;
       perfState.cooldown=5.0;
-      applyGraphics();
+      if(perfState.tier===0)applyGraphics();
+      else syncRendererResolution(0.95);
      }
     }
    }
@@ -9395,14 +9703,25 @@ async function boot(){
   new Promise(resolve=>setTimeout(()=>resolve(false),8000))
  ]);
 
- $("loadingStatus").textContent="GENERATING CHATTOGRAM TO RANGAMATI WORLD...";
- initializeWorld();
- renderOnce();
-
- setTimeout(()=>{
-  $("loading").style.display="none";
-  requestAnimationFrame(animate);
- },450);
+ try{
+  $("loadingStatus").textContent="GENERATING CHATTOGRAM TO RANGAMATI WORLD...";
+  initializeWorld();
+  updateGearButtons();
+  renderOnce();
+ }catch(err){
+  console.error("World initialization error:",err);
+ }finally{
+  if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"||location.hostname==="127.0.0.1")){
+   navigator.serviceWorker.register("./sw.js").catch(()=>{});
+  }
+  setTimeout(()=>{
+   $("loading").style.display="none";
+   if(!animationLoopStarted){
+    animationLoopStarted=true;
+    requestAnimationFrame(animate);
+   }
+  },450);
+ }
 }
 
 /* =========================================================
@@ -10661,7 +10980,7 @@ if($("radioPlayBtn")){
   stopRadioFallback();
   radioAudio.pause();
   currentRadioIndex=idx;
-  if(!st.verified||!st.url||failedRadioStations.has(idx)){
+  if(!navigator.onLine||!st.verified||!st.url||failedRadioStations.has(idx)){
    startRadioFallback(st.name,idx);
    return;
   }
@@ -10936,8 +11255,12 @@ function updateGpsHud(){
  const destKm=gpsDestinationIndex>=locations.length?(dest.exitM/1000):dest.km;
  const remKm=(destKm*1000-distance)/1000;
  if(remKm<-0.25){
+  const curIdx=Math.max(0,locations.indexOf(getArea(distance)));
+  if(gpsDestinationIndex<locations.length){
+   activeGpsRoute=computeDijkstraRoute(curIdx,gpsDestinationIndex,false);
+  }
   strip.style.display="block";
-  strip.textContent=`🧭 OFF-ROUTE: ${dest.name} BEHIND • RECALCULATING`;
+  strip.textContent=`🧭 REROUTING: ${dest.name} (${Math.abs(remKm).toFixed(1)} KM BEHIND)`;
   return;
  }
  if(remKm<=0.15){
@@ -11070,11 +11393,10 @@ if($("rangamatiFreeRoamBtn")){
   showToast("🏔️ ENDLESS RANGAMATI FREE ROAM");
  });
 }
-window.addEventListener("keydown",e=>{
- if(e.key.toLowerCase()==="v"&&$("wiperBtn"))$("wiperBtn").click();
-});
+
 
 boot();
 </script>
 </body>
 </html>
+```
