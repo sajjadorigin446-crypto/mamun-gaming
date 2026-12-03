@@ -1061,6 +1061,9 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
   DAMAGE: <strong id="damage">0%</strong>
   <div class="hud-mini-bar"><div class="hud-mini-fill dmg" id="damageBar" style="width:0%"></div></div>
   RPM: <strong id="rpm">750</strong> • TIRE: <strong id="tireWear">0%</strong><br>
+  ENG: <strong id="engTemp">82°C</strong> • BRK: <strong id="brkTemp">35°C</strong><br>
+  <div id="heatRow" style="display:none">HEAT: <strong id="heatVal" style="color:#ff6b6b">0%</strong>
+  <div class="hud-mini-bar"><div class="hud-mini-fill heat" id="heatBar" style="width:0%"></div></div></div>
   WALLET: <strong id="hudScore">2,500</strong><br>
   <span id="assistTags" style="font-size:7.5px;color:#7ee0a3;font-weight:900;letter-spacing:.5px">ABS • TCS • ESC</span>
   <div id="cargoStabilityRow" style="display:none;color:#7ee0a3;font-weight:900;font-size:8px;margin-top:2px">CARGO: <span id="cargoStability">100%</span></div>
@@ -1122,6 +1125,9 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
   </button>
   <button class="extra" id="cruiseBtn" title="Cruise Control (C)">
    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+  </button>
+  <button class="extra" id="carWashBtn" title="Car Wash (80 BDT)">
+   <svg viewBox="0 0 24 24"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
   </button>
   <button class="extra" id="resetCarBtn" title="Unstuck / Reset on Lane">
    <svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
@@ -2404,9 +2410,20 @@ const rearCamera=new THREE.PerspectiveCamera(65,2.8,0.2,240);
 const carCubeRT=new THREE.WebGLCubeRenderTarget(128,{generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
 const carCubeCamera=new THREE.CubeCamera(0.6,420,carCubeRT);
 let cubeCamTick=0;
+let mirrorRenderTick=0;
 function renderOnce(){
  if(renderer&&scene&&camera){
-  if(carPaint.envMap){
+  if((graphicsQuality==="ultra"||graphicsQuality==="high")&&running&&!paused&&cameraMode!==0){
+   cubeCamTick=(cubeCamTick+1)%12;
+   if(cubeCamTick===1){
+    player.visible=false;
+    carCubeCamera.position.set(player.position.x,playerY+1.1,player.position.z);
+    carCubeCamera.update(renderer,scene);
+    player.visible=true;
+    carPaint.envMap=carCubeRT.texture;
+    M.glass.envMap=carCubeRT.texture;
+   }
+  }else if(carPaint.envMap){
    carPaint.envMap=null;
    M.glass.envMap=null;
   }
@@ -2421,7 +2438,8 @@ function renderOnce(){
   const showMirror=running&&!paused&&!photoMode&&(cameraMode===0||gear==="R");
   const mFrame=$("rearviewMirrorFrame");
   if(mFrame)mFrame.style.display=showMirror?"block":"none";
-  if(showMirror&&mFrame){
+  mirrorRenderTick=(mirrorRenderTick+1)%2;
+  if(showMirror&&mFrame&&mirrorRenderTick===0){
    const r=mFrame.getBoundingClientRect();
    if(r.width>20&&r.height>10){
     const ang=player.rotation.y;
@@ -6273,6 +6291,7 @@ function updateHighwayEvents(dt){
     const fine=350;
     coins=Math.max(0,coins-fine);
     totalFines++;
+    policeHeat=Math.min(100,policeHeat+30);
     missionState.fines++;
     playPoliceChirp();
     flashPoliceOverlay();
@@ -6300,6 +6319,7 @@ function updateHighwayEvents(dt){
     const penalty=tp.fee+300;
     coins=Math.max(0,coins-penalty);
     totalFines++;
+    policeHeat=Math.min(100,policeHeat+35);
     missionState.fines++;
     playPoliceChirp();
     flashPoliceOverlay();
@@ -6334,6 +6354,7 @@ function updateHighwayEvents(dt){
    if(spd>st.limitKmh+5){
     coins=Math.max(0,coins-st.fine);
     totalFines++;
+    policeHeat=Math.min(100,policeHeat+25);
     missionState.fines++;
     playPoliceChirp();
     flashPoliceOverlay();
@@ -6370,6 +6391,7 @@ function updateHighwayEvents(dt){
     const fine=250;
     coins=Math.max(0,coins-fine);
     totalFines++;
+    policeHeat=Math.min(100,policeHeat+20);
     missionState.fines++;
     playPoliceChirp();
     flashPoliceOverlay();
@@ -6973,10 +6995,10 @@ function updateCamera(dt){
 
  if(cameraMode===0){
   const vTypeCam=vehicles[selectedVehicle]?.type||"car";
-  const eyeSideOff=(vTypeCam==="bike"||vTypeCam==="cng")?0:0.35;
+  const eyeSideOff=(vTypeCam==="bike"||vTypeCam==="cng"||vTypeCam==="ebike_rick")?0:((vTypeCam==="coach"||vTypeCam==="covered_van"||vTypeCam==="minibus")?0.62:0.35);
   const eyeX=player.position.x+cosA*eyeSideOff-sinA*0.08;
   const eyeZ=player.position.z-sinA*eyeSideOff-cosA*0.08;
-  const eyeY=playerY+(vTypeCam==="bike"?1.85:1.96);
+  const eyeY=playerY+(vTypeCam==="bike"?1.74:(vTypeCam==="cng"||vTypeCam==="ebike_rick"?1.56:(vTypeCam==="coach"?2.32:1.88)));
   cameraPosition.set(eyeX,eyeY,eyeZ);
   cameraTarget.set(
    eyeX-sinA*26,
@@ -7572,7 +7594,8 @@ function updatePlayerStep(dt,isFinalStep){
  const isHeavyRain=(weather==="heavy_rain"||weather==="thunderstorm");
  const hydroplaneRisk=(isHeavyRain&&Math.abs(speed)>88&&tireWear>20)?0.72:1.0;
  const gripFactor=Math.max(0.38,(isWet?0.76:1.0)*(isMountain&&driveMode!=="offroad"?0.92:1.0)*tireGripPenalty*hydroplaneRisk);
- const wetBrakeFactor=(isWet?0.84:1.0)*(1-((100-componentHealth.brakes)/100)*0.22);
+ const brakeFadeFactor=brakeTemp>155?Math.max(0.55,1-(brakeTemp-155)/220):1.0;
+ const wetBrakeFactor=(isWet?0.84:1.0)*(1-((100-componentHealth.brakes)/100)*0.22)*brakeFadeFactor;
  if(shiftCooldown>0)shiftCooldown=Math.max(0,shiftCooldown-dt);
 
  if(nitroActive&&nitro>0){
@@ -7923,16 +7946,17 @@ function updatePlayerStep(dt,isFinalStep){
   activeRoadW=11.2+4.8*(1-mouthBlend);
  }
  const alignAngle=activeBranch?getBranchTangentAngle(activeBranch,distance):mainFrame.angle;
- const nearFuelBay=!activeBranch&&!onFlyover&&petrolStations.some(ps=>Math.abs(distance-ps.meters)<18);
- const rightExtra=nearFuelBay?6.5:0;
+ const nearFuelBay=!activeBranch&&!onFlyover&&petrolStations.some(ps=>Math.abs(distance-ps.meters)<20);
+ const leftExtra=nearFuelBay?6.8:0;
  const asphaltHalf=activeRoadW/2-0.6;
  const onShoulder=!onFlyover&&!nearFuelBay&&(Math.abs(roadOffset)>asphaltHalf);
  if(onShoulder&&absSpdNow>8){
   speed*=Math.max(0.95,1-0.25*dt);
+  carDirt=Math.min(100,carDirt+1.8*dt);
   if(Math.random()<0.15)spawnImpactParticles(player.position.x,player.position.z,1,false);
  }
- const leftLimit=activeRoadW/2+0.65;
- const roadLimit=leftLimit+rightExtra;
+ const leftLimit=activeRoadW/2+0.65+leftExtra;
+ const roadLimit=activeRoadW/2+0.65;
  if(roadOffset>roadLimit){
   roadOffset=roadLimit;
   velocityX=0;
@@ -7992,9 +8016,11 @@ function updatePlayerStep(dt,isFinalStep){
  const targetRotation=carHeading+carYawOffset*0.35-smoothSteer*driftYawBonus;
  player.rotation.y=targetRotation;
 
- const bikeLean=isBike?(smoothSteer*0.36*Math.min(1,absSpdNow/45)):0;
+ // Fixed: motorcycles lean INTO the turn (-smoothSteer), cars roll OUTWARD (+bodyRoll)
+ const bikeLean=isBike?(-smoothSteer*0.38*Math.min(1,absSpdNow/45)):0;
+ const carRoll=isBike?0:(bodyRoll+smoothSteer*0.02);
  vehicleBody.rotation.z=THREE.MathUtils.lerp(
-  vehicleBody.rotation.z,-bodyRoll-smoothSteer*.025+bikeLean,1-Math.pow(.02,dt)
+  vehicleBody.rotation.z,carRoll+bikeLean,1-Math.pow(.02,dt)
  );
 
  // 4-wheel weight transfer: braking nose-dive, throttle squat & gear-shift kick
@@ -8006,17 +8032,25 @@ function updatePlayerStep(dt,isFinalStep){
  const targetPitch=wheelSlope+accelPitch;
  suspensionPhase+=Math.abs(ms)*dt*2.0;
 
- // Speed breakers: only trigger where an actual speed breaker exists
+ // Speed breakers + realistic Dhaka/Chattogram road potholes
  const nearSpeedBump=!onFlyover&&!isMountain&&!isIntersectionAt(distance)&&!isSpecialZoneAt(distance)&&(area.style==="market"||area.style==="junction")&&Math.abs((distance%CONFIG.CHUNK_LENGTH)-36)<1.6;
+ const nearPothole=!onFlyover&&!isIntersectionAt(distance)&&!isSpecialZoneAt(distance)&&(area.lowLying||isWet)&&Math.abs((distance%190)-95)<1.3&&Math.abs(roadOffset)>3.5;
  if(nearSpeedBump&&Math.abs(speed)>12&&performance.now()-lastSpeedBumpTime>800){
   lastSpeedBumpTime=performance.now();
-  suspVelocity=1.15;
-  cameraShake=Math.max(cameraShake,0.22);
+  suspVelocity=1.25;
+  cameraShake=Math.max(cameraShake,0.24);
   playBumpThump();
   if(Math.abs(speed)>40){
    speed*=0.86;
    showToast("SPEED BREAKER • SLOW DOWN");
   }
+ }else if(nearPothole&&absSpdNow>22&&performance.now()-lastSpeedBumpTime>1100){
+  lastSpeedBumpTime=performance.now();
+  suspVelocity=-0.95;
+  cameraShake=Math.max(cameraShake,0.18);
+  playBumpThump();
+  carHeading+=(Math.random()-0.5)*0.035;
+  if(isWet)carDirt=Math.min(100,carDirt+2.5);
  }
  const suspHealthMult=0.6+0.4*(componentHealth.suspension/100);
  suspVelocity+=(-suspCompression*(vehicle.suspStiff||38)*suspHealthMult-suspVelocity*(vehicle.suspDamp||7.5))*dt;
@@ -8045,8 +8079,29 @@ function updatePlayerStep(dt,isFinalStep){
  const ratio=gear==="D"?(GEAR_RATIOS[autoGear]||1.0):gear==="R"?3.2:0;
  const targetRPM=gear==="N"||parked?(750+(accelerator?2800:0)):(780+Math.abs(speed)*24*ratio+(accelerator?420:0)+(nitroActive?650:0));
  engineRPM=THREE.MathUtils.lerp(engineRPM,Math.min(7800,targetRPM),Math.min(1,dt*8));
+ // Thermal simulation: Engine Temp & Brake Fade Temp
+ const engTarget=82+(engineRPM/7800)*22+(nitroActive?14:0)+(isMountain?6:0)-(absSpdNow*0.04);
+ engineTemp=THREE.MathUtils.lerp(engineTemp,THREE.MathUtils.clamp(engTarget,78,122),dt*0.35);
+ const brkHeatGain=(braking||handbrake)&&absSpdNow>15?(absSpdNow*0.42):0;
+ const brkCool=(35+absSpdNow*0.05);
+ brakeTemp=THREE.MathUtils.clamp(brakeTemp+(brkHeatGain-(brakeTemp-brkCool)*0.18)*dt,32,240);
+ if(isWet&&absSpdNow>20)carDirt=Math.min(100,carDirt+0.65*dt);
+ if(policeHeat>0&&pursuitUnits.length===0){
+  policeHeat=Math.max(0,policeHeat-1.8*dt);
+ }
   if(!isFinalStep)return;
  $("rpm").textContent=Math.round(engineRPM);
+ if($("engTemp")){
+  $("engTemp").textContent=Math.round(engineTemp)+"°C";
+  $("engTemp").style.color=engineTemp>108?"#ef4444":"var(--gold2)";
+ }
+ if($("brkTemp")){
+  $("brkTemp").textContent=Math.round(brakeTemp)+"°C";
+  $("brkTemp").style.color=brakeTemp>155?"#f59e0b":"var(--gold2)";
+ }
+ if(carPaint){
+  carPaint.roughness=THREE.MathUtils.clamp(0.20+(carDirt/100)*0.55,0.20,0.75);
+ }
    $("speed").textContent=Math.round(Math.abs(speed));
  $("gear").textContent=parked?"P":(gear==="D"?((transmissionMode==="manual"?"M":"D")+autoGear):gear);
  const assistEl=$("assistTags");
@@ -8166,6 +8221,11 @@ function updateStats(){
  $("nitroBar").style.width=nitroPct+"%";
  $("damageBar").style.width=Math.round(damage)+"%";
  if($("tireWear"))$("tireWear").textContent=Math.round(tireWear)+"%";
+ if($("heatRow")){
+  $("heatRow").style.display=policeHeat>=1?"block":"none";
+  if($("heatVal"))$("heatVal").textContent=Math.round(policeHeat)+"%";
+  if($("heatBar"))$("heatBar").style.width=Math.round(policeHeat)+"%";
+ }
  $("hudScore").textContent=coins.toLocaleString()+" BDT";
 }
 
@@ -8285,6 +8345,10 @@ function updateMissionProgress(dt){
   if(firstCompletion){
    coins+=m.reward;
    completedMissions.push(m.id);
+  }
+  const prevBest=bestRunTimes[m.id];
+  if(!prevBest||missionState.elapsed<prevBest){
+   bestRunTimes[m.id]=Math.round(missionState.elapsed);
   }
   updateStats();
   saveGame();
@@ -9234,13 +9298,14 @@ let steerLastAngle=null;
 
 function changeSteering(e){
  const rect=steeringElement.getBoundingClientRect();
+ const baseSize=steeringElement.offsetWidth||rect.width;
  const cx=rect.left+rect.width/2;
  const cy=rect.top+rect.height/2;
  const dx=e.clientX-cx;
  const dy=e.clientY-cy;
  const distFromCenter=Math.hypot(dx,dy);
 
- const swipeVal=THREE.MathUtils.clamp(dx/(rect.width*.44),-1,1);
+ const swipeVal=THREE.MathUtils.clamp(dx/(baseSize*.44),-1,1);
  let angularVal=0;
  if(distFromCenter>18){
   const curAngle=Math.atan2(dy,dx);
@@ -9782,6 +9847,7 @@ function animate(now){
    updateTraffic(dt);
    updatePedestrians(dt);
    updateHighwayEvents(dt);
+   updatePolicePursuit(dt);
    updateRailwaySystem(dt);
    updateParticles(dt);
    updateRain(dt);
@@ -9973,8 +10039,8 @@ let wiperRightPivot=null;
 function buildCockpitInterior(){
  while(cockpitGroup.children.length)cockpitGroup.remove(cockpitGroup.children[0]);
  const vType=vehicles[selectedVehicle]?.type||"car";
- const isCenter=(vType==="cng"||vType==="bike");
- const isBus=(vType==="coach");
+ const isCenter=(vType==="cng"||vType==="bike"||vType==="ebike_rick");
+ const isBus=(vType==="coach"||vType==="covered_van"||vType==="minibus");
  const seatX=isCenter?0:(isBus?0.62:0.35);
  const dashY=isBus?1.52:(vType==="cng"?1.02:1.18);
  const dashZ=isBus?-1.65:(vType==="cng"?-0.68:-0.78);
@@ -9997,33 +10063,35 @@ function buildCockpitInterior(){
  addBox(cockpitGroup,0.15,0.09,0.02,M.glass,1.04,1.52,-0.69);
 
  // Glowing Instrument Cluster (Speedo + Tachometer + Turn LEDs)
- addBox(cockpitGroup,0.58,0.19,0.08,M.black,0.35,1.35,-0.74);
- addBox(cockpitGroup,0.52,0.14,0.02,M.policeBlue,0.35,1.35,-0.69);
+ const clusterY=dashY+0.17;
+ const clusterZ=dashZ+0.04;
+ addBox(cockpitGroup,0.58,0.19,0.08,M.black,seatX,clusterY,clusterZ);
+ addBox(cockpitGroup,0.52,0.14,0.02,M.policeBlue,seatX,clusterY,clusterZ+0.05);
  const sDial=new THREE.Mesh(cylGeo,M.black);
- sDial.scale.set(0.065,0.015,0.065);sDial.rotation.x=Math.PI/2;sDial.position.set(0.25,1.35,-0.675);
+ sDial.scale.set(0.065,0.015,0.065);sDial.rotation.x=Math.PI/2;sDial.position.set(seatX-0.10,clusterY,clusterZ+0.065);
  cockpitGroup.add(sDial);
  const rDial=new THREE.Mesh(cylGeo,M.black);
- rDial.scale.set(0.065,0.015,0.065);rDial.rotation.x=Math.PI/2;rDial.position.set(0.45,1.35,-0.675);
+ rDial.scale.set(0.065,0.015,0.065);rDial.rotation.x=Math.PI/2;rDial.position.set(seatX+0.10,clusterY,clusterZ+0.065);
  cockpitGroup.add(rDial);
 
  cockpitSpeedNeedle=new THREE.Group();
- cockpitSpeedNeedle.position.set(0.25,1.35,-0.665);
+ cockpitSpeedNeedle.position.set(seatX-0.10,clusterY,clusterZ+0.075);
  addBox(cockpitSpeedNeedle,0.008,0.052,0.008,M.red,0,0.024,0);
  cockpitGroup.add(cockpitSpeedNeedle);
 
  cockpitRpmNeedle=new THREE.Group();
- cockpitRpmNeedle.position.set(0.45,1.35,-0.665);
+ cockpitRpmNeedle.position.set(seatX+0.10,clusterY,clusterZ+0.075);
  addBox(cockpitRpmNeedle,0.008,0.052,0.008,M.amber,0,0.024,0);
  cockpitGroup.add(cockpitRpmNeedle);
 
- cockpitLeftInd=addBox(cockpitGroup,0.024,0.018,0.01,M.signalGreen,0.14,1.39,-0.67);
- cockpitRightInd=addBox(cockpitGroup,0.024,0.018,0.01,M.signalGreen,0.56,1.39,-0.67);
+ cockpitLeftInd=addBox(cockpitGroup,0.024,0.018,0.01,M.signalGreen,seatX-0.21,clusterY+0.04,clusterZ+0.07);
+ cockpitRightInd=addBox(cockpitGroup,0.024,0.018,0.01,M.signalGreen,seatX+0.21,clusterY+0.04,clusterZ+0.07);
  cockpitLeftInd.visible=false;
  cockpitRightInd.visible=false;
 
  // 3-Spoke Cockpit Steering Wheel
  const wheelPivot=new THREE.Group();
- wheelPivot.position.set(0.35,1.28,-0.52);
+ wheelPivot.position.set(seatX,dashY+0.10,dashZ+0.26);
  wheelPivot.rotation.x=-0.35;
  const rim=new THREE.Mesh(new THREE.TorusGeometry(0.165,0.024,8,22),M.black);
  wheelPivot.add(rim);
@@ -10255,9 +10323,9 @@ function createPetrolStation3D(ps,parent,chunkCenter){
   addBox(g,0.8,1.6,0.6,ps.isCNG?M.signalGreen:M.red,0,1.0,dz);
  }
  const pf=getRoadFrame(ps.meters);
- const pLat=rw/2+6.5;
+ const pLat=-(rw/2+6.5);
  g.position.set(pf.cx+pf.rightX*pLat,pf.y,(pf.z-chunkCenter)+pf.rightZ*pLat);
- g.rotation.y=pf.angle;
+ g.rotation.y=pf.angle+Math.PI;
  parent.add(g);
 }
 
@@ -10839,7 +10907,7 @@ function updateRailwaySystem(dt){
   trainHit=railwayTrainGroup.children.some(car=>Math.abs(roadOffset-(a.trainLocalX+car.position.z))<7.4);
   if(trainHit&&now-lastCollision>900)handleCollision(48,player.position.x,player.position.z);
  }
- if(barrierTarget&&gap>0&&gap<11&&Math.abs(roadOffset)<getZoneRoadWidth(c.meters)/2){
+ if(barrierTarget&&gap>-3.5&&gap<11&&Math.abs(roadOffset)<getZoneRoadWidth(c.meters)/2){
   if(gap<=7.2&&Math.abs(speed)>18&&now-lastCollision>800){
    const impactSpd=Math.abs(speed);
    speed=-Math.min(14,impactSpd*0.25);
@@ -11461,17 +11529,10 @@ function updateGpsHud(){
   return;
  }
  const destKm=gpsDestinationIndex>=locations.length?(dest.exitM/1000):dest.km;
- const remKm=(destKm*1000-distance)/1000;
- if(remKm<-0.25){
-  const curIdx=Math.max(0,locations.indexOf(getArea(distance)));
-  if(gpsDestinationIndex<locations.length){
-   activeGpsRoute=computeDijkstraRoute(curIdx,gpsDestinationIndex,false);
-  }
-  strip.style.display="block";
-  strip.textContent=`🧭 REROUTING: ${dest.name} (${Math.abs(remKm).toFixed(1)} KM BEHIND)`;
-  return;
- }
- if(remKm<=0.15){
+ const rawRemKm=(destKm*1000-distance)/1000;
+ const headingTowardBack=Math.abs(Math.cos(carHeading-getRoadTangentAngle(worldZ)))>0.2&&Math.cos(carHeading-getRoadTangentAngle(worldZ))<0;
+ const remKm=Math.abs(rawRemKm);
+ if(remKm<=0.18){
   strip.style.display="none";
   gpsDestinationIndex=-1;
   activeGpsRoute=null;
@@ -11575,7 +11636,7 @@ if($("cruiseBtn")){
  });
 }
 
-if(false && $("carWashBtn")){
+if($("carWashBtn")){
  $("carWashBtn").addEventListener("click",()=>{
   if(Math.abs(speed)>5){showToast("STOP VEHICLE FOR CAR WASH");return;}
   if(coins<80){showToast("NEED 80 BDT FOR CAR WASH");return;}
@@ -11607,16 +11668,18 @@ if($("minimap")){
 if($("rangamatiUTurnBtn")){
  $("rangamatiUTurnBtn").addEventListener("click",()=>{
   $("rangamatiLoopOverlay").classList.add("hidden");
-  distance=0;worldZ=0;roadOffset=-6.8;playerY=0;onFlyover=false;activeBranch=null;
-  triggeredRangamatiEnd=false;
-  worldX=getRoadCenterX(0)+roadOffset;
-  carHeading=0;
-  lateralVel=0;
-  player.position.set(worldX,0,0);
-  for(const group of chunks.values())disposeGroup(group);
-  chunks.clear();waterlogZones=[];
-  updateWorld();createTraffic();resumeGame();
-  showToast("🔄 RETURN JOURNEY TO CHATTOGRAM STARTED!");
+  speed=0;lateralVel=0;onFlyover=false;activeBranch=null;
+  roadOffset=5.5;
+  const f=getRoadFrame(distance);
+  worldX=f.cx+f.rightX*roadOffset;
+  worldZ=f.z+f.rightZ*roadOffset;
+  carHeading=f.angle+Math.PI;
+  player.position.set(worldX,f.y,worldZ);
+  player.rotation.y=carHeading;
+  gpsDestinationIndex=0;
+  updateGpsHud();
+  resumeGame();
+  showToast("🔄 U-TURN COMPLETE • DRIVING BACK TO CHATTOGRAM!");
  });
 }
 if($("rangamatiFreeRoamBtn")){
