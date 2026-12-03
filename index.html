@@ -1248,9 +1248,11 @@ const bengaliShopSigns=[
 const rangamatiWarningSigns=[
  {bn:"সামনে বিপজ্জনক বাঁক",en:"DANGEROUS CURVE AHEAD"},
  {bn:"ধীরে চলুন • পাহাড়ি রাস্তা",en:"DRIVE SLOWLY • HILL ROAD"},
- {bn:"দুর্ঘটনাপ্রবণ এলাকা",en:"ACCIDENT PRONE ZONE"},
+ {bn:"খাড়া ঢাল • লো গিয়ারে চালান",en:"STEEP SLOPE • USE LOW GEAR"},
  {bn:"গতি সীমা ৩০ কি.মি.",en:"SPEED LIMIT 30 KM/H"},
- {bn:"সামনে উঁচু-নিচু রাস্তা",en:"STEEP GRADIENT AHEAD"}
+ {bn:"সামনে উঁচু-নিচু রাস্তা",en:"STEEP GRADIENT AHEAD"},
+ {bn:"কাপ্তাই লেক ভিউপয়েন্ট",en:"KAPTAI LAKE VIEWPOINT"},
+ {bn:"পাহাড় ধস সতর্কতা • সাবধান",en:"LANDSLIDE PRONE ZONE"}
 ];
 
 const missions=[
@@ -1336,13 +1338,19 @@ function getRoadCenterX(z){
   Math.sin(s*0.0041+0.7)*14+
   Math.cos(s*0.00085)*22;
 
- const hillBlend=THREE.MathUtils.smoothstep(s,67000,77000);
- const mountainCurve=
-  Math.sin(s*0.0034)*68+
-  Math.sin(s*0.0078+1.1)*34+
-  Math.cos(s*0.0019)*45;
+ // Tigerpass sweeping S-bend around CRB / Batali Hill (6.8km - 9.8km)
+ const tigerBlend=THREE.MathUtils.smoothstep(s,6600,7400)*(1-THREE.MathUtils.smoothstep(s,9200,10200));
+ const tigerCurve=Math.sin((s-6600)*0.0032)*26;
 
- return urbanCurve*urbanBlend*(1-hillBlend*0.45)+mountainCurve*hillBlend;
+ // Kaptai & Rangamati winding mountain S-bends & hairpin curves (64km+)
+ const hillBlend=THREE.MathUtils.smoothstep(s,64000,73000);
+ const mountainCurve=
+  Math.sin(s*0.0036)*74+
+  Math.sin(s*0.0086+1.1)*38+
+  Math.cos(s*0.0018)*48+
+  Math.sin(s*0.0135)*14;
+
+ return (urbanCurve*urbanBlend*(1-hillBlend*0.60))+tigerCurve*tigerBlend+mountainCurve*hillBlend;
 }
 
 function getRoadTangentAngle(z){
@@ -1352,17 +1360,49 @@ function getRoadTangentAngle(z){
  return Math.atan2(x1-x2,2*eps);
 }
 
+function getRoadFrame(meters){
+ const worldZ=-meters;
+ const cx=getRoadCenterX(worldZ);
+ const angle=getRoadTangentAngle(worldZ);
+ const y=getBaseRoadY(meters);
+ return{
+  cx,y,z:worldZ,angle,
+  rightX:Math.cos(angle),
+  rightZ:Math.sin(angle)
+ };
+}
+
+function isClearOfRoadCorridor(worldX,worldZ,minClearance){
+ for(let dz=-64;dz<=64;dz+=16){
+  const checkZ=worldZ+dz;
+  const checkM=Math.max(0,-checkZ);
+  const rcx=getRoadCenterX(checkZ);
+  const rw=getZoneRoadWidth(checkM)*0.5;
+  const d=Math.hypot(worldX-rcx,dz);
+  if(d<rw+minClearance)return false;
+ }
+ return true;
+}
+
 /* Natural Hill & Mountain Road Base Elevation (Tigerpass -> Kaptai -> Rangamati) */
 function getBaseRoadY(meters){
  const s=Math.max(0,meters);
- const tigerpassHill=Math.exp(-Math.pow((s-7500)/1400,2))*8.0;
+ // Tigerpass real hill climb & dip
+ const tigerpassHill=Math.exp(-Math.pow((s-7600)/1350,2))*14.5+Math.exp(-Math.pow((s-8900)/700,2))*5.5;
+ // Hathazari / Raozan gentle foothills
+ const foothillBump=THREE.MathUtils.smoothstep(s,55000,64000)*(Math.sin(s*0.0018)*3.8+2.5);
 
- if(s<=67000)return tigerpassHill;
- const mDist=s-67000;
- const climbBlend=THREE.MathUtils.smoothstep(s,67000,75000);
- const baseClimb=Math.min(85,mDist*0.0042)*climbBlend;
- const ridgeWaves=(Math.sin(mDist*0.0022)*14+Math.cos(mDist*0.0051)*6.5)*climbBlend;
- return Math.max(0,tigerpassHill+baseClimb+ridgeWaves);
+ if(s<=64000)return Math.max(0,tigerpassHill+foothillBump);
+
+ const mDist=s-64000;
+ const climbBlend=THREE.MathUtils.smoothstep(s,64000,72000);
+ const baseClimb=Math.min(110,mDist*0.0046)*climbBlend;
+ const ridgeWaves=(
+  Math.sin(mDist*0.0024)*19.0+
+  Math.cos(mDist*0.0056)*9.5+
+  Math.sin(mDist*0.0098)*4.0
+ )*climbBlend;
+ return Math.max(0,tigerpassHill+foothillBump+baseClimb+ridgeWaves);
 }
 
 function getBaseRoadSlope(meters){
@@ -1971,6 +2011,27 @@ function buildBengaliBillboardTextures(){
  });
 }
 
+function createWaterTexture(){
+ const canvas=document.createElement("canvas");
+ canvas.width=256;canvas.height=256;
+ const ctx=canvas.getContext("2d");
+ ctx.fillStyle="#114b63";
+ ctx.fillRect(0,0,256,256);
+ for(let i=0;i<180;i++){
+  const x=Math.random()*256,y=Math.random()*256,w=14+Math.random()*36;
+  ctx.fillStyle=i%2===0?"rgba(120,210,235,0.16)":"rgba(6,40,56,0.22)";
+  ctx.fillRect(x,y,w,2.2);
+ }
+ const tex=new THREE.CanvasTexture(canvas);
+ tex.colorSpace=THREE.SRGBColorSpace;
+ tex.wrapS=THREE.RepeatWrapping;
+ tex.wrapT=THREE.RepeatWrapping;
+ tex.repeat.set(8,8);
+ tex.needsUpdate=true;
+ return tex;
+}
+
+const waterTexture=createWaterTexture();
 const roadTexture=createRoadTexture();
 const bTex1=createBuildingTexture("#94897a","#6e6355");
 const bTex2=createBuildingTexture("#a89b85","#7a6f5d");
@@ -2050,7 +2111,9 @@ const M={
  puddleWater:new THREE.MeshStandardMaterial({
   color:0x243b4a,roughness:0.06,metalness:0.65,transparent:true,opacity:0.78
  }),
- lake:material(0x165b75,.18,.35),
+ lake:material(0x1b6d8a,.14,.42,waterTexture),
+ hillSlopeDark:material(0x234420,.96),
+ hillRockCut:material(0x6b5c49,.94),
  sand:material(0xb8a17a,.95),
  railSteel:material(0x70777b,.32,.8),
  railSleeper:material(0x493a2c,.95),
@@ -2064,7 +2127,7 @@ const M={
 };
 
 const sharedTextures=new Set([
- roadTexture,bTex1,bTex2,bTex3,bTexCommercial,bTexTerracotta,beamTexture,lightPoolTexture
+ waterTexture,roadTexture,bTex1,bTex2,bTex3,bTexCommercial,bTexTerracotta,beamTexture,lightPoolTexture
 ]);
 
 const boxGeo=new THREE.BoxGeometry(1,1,1);
@@ -2702,27 +2765,87 @@ function createBambooClump(parent,x,y,z,seed){
  parent.add(group);
 }
 
-function createMountainHill(parent,x,y,z,seed){
- const group=new THREE.Group();
+function createMountainHill(parent,x,y,z,seed,options={}){
  const r=seeded(seed);
- const radX=26+r*22;
- const radY=22+seeded(seed+2)*26;
- const radZ=28+seeded(seed+4)*22;
+ const radX=options.radX||(18+r*14);
+ const radY=options.radY||(20+seeded(seed+2)*24);
+ const radZ=options.radZ||(24+seeded(seed+4)*16);
+ const chunkCenter=options.chunkCenter??0;
+ const worldZ=chunkCenter+z;
 
- const hill=new THREE.Mesh(sphereGeo,r>.45?M.hillGrass:M.tree);
- hill.scale.set(radX,radY,radZ);
- hill.position.set(0,radY*0.35,0);
- group.add(hill);
-
- if(r>.55){
-  const cliff=new THREE.Mesh(coneGeo,M.rockFace);
-  cliff.scale.set(radX*0.42,radY*0.65,radZ*0.42);
-  cliff.position.set(x>0?-radX*0.35:radX*0.35,radY*0.32,0);
-  group.add(cliff);
+ // Guarantee the hill base never touches or blocks the road corridor
+ const clearance=radX+3.5;
+ if(!isClearOfRoadCorridor(x,worldZ,clearance)){
+  return false;
  }
 
- group.position.set(x,y-2,z);
+ const group=new THREE.Group();
+ const segR=12;
+ const segH=6;
+ const positions=[];
+ const uvs=[];
+ const indices=[];
+
+ for(let iy=0;iy<=segH;iy++){
+  const v=iy/segH; // 0 = base, 1 = peak
+  const ringProfile=Math.pow(1-v,0.62);
+  for(let ir=0;ir<=segR;ir++){
+   const u=ir/segR;
+   const theta=u*Math.PI*2;
+   const ridgeNoise=1.0+0.22*Math.sin(theta*3+seed)+0.12*Math.cos(theta*5+seed*1.7);
+   const heightNoise=0.88+0.24*seeded(seed+iy*17+ir*3);
+   const rx=Math.cos(theta)*radX*ringProfile*ridgeNoise;
+   const rz=Math.sin(theta)*radZ*ringProfile*ridgeNoise;
+   const py=(v*radY)*heightNoise*(v===0?0:1);
+   positions.push(rx,py,rz);
+   uvs.push(u*2,v*2);
+  }
+ }
+
+ const stride=segR+1;
+ for(let iy=0;iy<segH;iy++){
+  for(let ir=0;ir<segR;ir++){
+   const a=iy*stride+ir;
+   const b=a+1;
+   const c=a+stride;
+   const d=c+1;
+   indices.push(a,c,b, b,c,d);
+  }
+ }
+
+ const geo=new THREE.BufferGeometry();
+ geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+ geo.setAttribute("uv",new THREE.Float32BufferAttribute(uvs,2));
+ geo.setIndex(indices);
+ geo.computeVertexNormals();
+
+ const hillMat=r>0.5?M.hillGrass:(r>0.25?M.hillSlopeDark:M.tree);
+ const hillMesh=new THREE.Mesh(geo,hillMat);
+ hillMesh.castShadow=false;
+ hillMesh.receiveShadow=true;
+ group.add(hillMesh);
+
+ // Lower rock-cut cliff strata facing the road
+ const rockRad=radX*0.58;
+ const rockGeo=new THREE.ConeGeometry(rockRad,radY*0.48,7);
+ const rockMesh=new THREE.Mesh(rockGeo,r>0.4?M.hillRockCut:M.rockFace);
+ const roadDirX=getRoadCenterX(worldZ)-x;
+ const dirSign=roadDirX>=0?1:-1;
+ rockMesh.position.set(dirSign*radX*0.28,radY*0.22,0);
+ rockMesh.rotation.y=r*Math.PI;
+ group.add(rockMesh);
+
+ // Lush hilltop trees
+ for(let t=0;t<3;t++){
+  const tx=(seeded(seed+t*11)-0.5)*radX*0.55;
+  const tz=(seeded(seed+t*13)-0.5)*radZ*0.55;
+  const ty=radY*0.68;
+  addSphere(group,3.2+t*0.6,2.8,3.2+t*0.6,t%2===0?M.tree:M.sirishTree,tx,ty,tz);
+ }
+
+ group.position.set(x,y-3.5,z);
  parent.add(group);
+ return true;
 }
 
 function createConvexRoadMirror(parent,x,y,z,angle){
@@ -3488,6 +3611,183 @@ function buildContinuousFlyoverStrip(startM,endM,chunkCenter,steps,deckMat){
  return group;
 }
 
+
+/* =========================================================
+   CONTINUOUS BUFFERGEOMETRY ROAD & HILL-SHOULDER BUILDER
+   ========================================================= */
+
+function buildContinuousRoadGeometry(startM,endM,chunkCenter,steps,roadMat,isMountain,hasDividerAt){
+ const group=new THREE.Group();
+ const roadPos=[],roadUvs=[],roadIdx=[];
+ const leftLinePos=[],leftLineIdx=[],rightLinePos=[],rightLineIdx=[];
+ const leftApronPos=[],leftApronIdx=[],rightApronPos=[],rightApronIdx=[];
+ const leftCurbPos=[],leftCurbIdx=[],rightCurbPos=[],rightCurbIdx=[];
+ const skirtPos=[],skirtIdx=[];
+ const centerYellowPos=[],centerYellowIdx=[];
+ const dividerPos=[],dividerIdx=[];
+ const laneDashPos=[],laneDashIdx=[];
+
+ const apronWidth=isMountain?46:40;
+
+ for(let i=0;i<=steps;i++){
+  const t=i/steps;
+  const m=THREE.MathUtils.lerp(startM,endM,t);
+  const f=getRoadFrame(m);
+  const localZ=f.z-chunkCenter;
+  const rw=getZoneRoadWidth(m);
+  const halfW=rw*0.5;
+  const y=f.y;
+
+  // Main Asphalt Ribbon
+  roadPos.push(
+   f.cx-f.rightX*halfW,y,localZ-f.rightZ*halfW,
+   f.cx+f.rightX*halfW,y,localZ+f.rightZ*halfW
+  );
+  const vCoord=m*0.25;
+  roadUvs.push(0,vCoord, 2,vCoord);
+
+  // White Edge Lines
+  const lineY=y+0.025;
+  leftLinePos.push(
+   f.cx-f.rightX*(halfW-0.35),lineY,localZ-f.rightZ*(halfW-0.35),
+   f.cx-f.rightX*(halfW-0.55),lineY,localZ-f.rightZ*(halfW-0.55)
+  );
+  rightLinePos.push(
+   f.cx+f.rightX*(halfW-0.55),lineY,localZ+f.rightZ*(halfW-0.55),
+   f.cx+f.rightX*(halfW-0.35),lineY,localZ+f.rightZ*(halfW-0.35)
+  );
+
+  // Sidewalk / Mountain Retaining Curb
+  const curbW=isMountain?0.65:2.4;
+  const curbH=isMountain?0.58:0.22;
+  const cIn=halfW+0.05;
+  const cOut=halfW+curbW;
+  leftCurbPos.push(
+   f.cx-f.rightX*cOut,y-0.12,localZ-f.rightZ*cOut,
+   f.cx-f.rightX*cIn,y-0.12,localZ-f.rightZ*cIn,
+   f.cx-f.rightX*cIn,y+curbH,localZ-f.rightZ*cIn,
+   f.cx-f.rightX*cOut,y+curbH,localZ-f.rightZ*cOut
+  );
+  rightCurbPos.push(
+   f.cx+f.rightX*cIn,y-0.12,localZ+f.rightZ*cIn,
+   f.cx+f.rightX*cOut,y-0.12,localZ+f.rightZ*cOut,
+   f.cx+f.rightX*cOut,y+curbH,localZ+f.rightZ*cOut,
+   f.cx+f.rightX*cIn,y+curbH,localZ+f.rightZ*cIn
+  );
+
+  // Grass / Hill-Slope Side Aprons (angled down slightly on valley side in mountains)
+  const apIn=cOut;
+  const apOut=cOut+apronWidth;
+  const leftOuterY=isMountain?(y-14.0):(y-0.24);
+  const rightOuterY=isMountain?(y+4.5):(y-0.24);
+  leftApronPos.push(
+   f.cx-f.rightX*apOut,leftOuterY,localZ-f.rightZ*apOut,
+   f.cx-f.rightX*apIn,y-0.14,localZ-f.rightZ*apIn
+  );
+  rightApronPos.push(
+   f.cx+f.rightX*apIn,y-0.14,localZ+f.rightZ*apIn,
+   f.cx+f.rightX*apOut,rightOuterY,localZ+f.rightZ*apOut
+  );
+
+  // Road Embankment Skirt so elevated hill roads never float
+  const skirtBottom=Math.min(-1.2,y-18.0);
+  skirtPos.push(
+   f.cx-f.rightX*(halfW+0.8),skirtBottom,localZ-f.rightZ*(halfW+0.8),
+   f.cx-f.rightX*(halfW+0.8),y-0.05,localZ-f.rightZ*(halfW+0.8),
+   f.cx+f.rightX*(halfW+0.8),y-0.05,localZ+f.rightZ*(halfW+0.8),
+   f.cx+f.rightX*(halfW+0.8),skirtBottom,localZ+f.rightZ*(halfW+0.8)
+  );
+
+  // Center Divider or Yellow Double Line
+  const showDiv=hasDividerAt(m);
+  const divH=showDiv===1?0.36:0.0;
+  dividerPos.push(
+   f.cx-f.rightX*0.34,y-0.02,localZ-f.rightZ*0.34,
+   f.cx+f.rightX*0.34,y-0.02,localZ+f.rightZ*0.34,
+   f.cx+f.rightX*0.34,y+divH,localZ+f.rightZ*0.34,
+   f.cx-f.rightX*0.34,y+divH,localZ-f.rightZ*0.34
+  );
+
+  const yelH=showDiv===2?(y+0.025):(y-0.5);
+  centerYellowPos.push(
+   f.cx-f.rightX*0.26,yelH,localZ-f.rightZ*0.26,
+   f.cx+f.rightX*0.26,yelH,localZ+f.rightZ*0.26
+  );
+
+  // Lane dashed guide strips
+  const dashOn=(Math.floor(m/8)%2===0)&&(rw>=24);
+  const dY=dashOn?(y+0.022):(y-0.5);
+  laneDashPos.push(
+   f.cx-f.rightX*(rw*0.33+0.08),dY,localZ-f.rightZ*(rw*0.33+0.08),
+   f.cx-f.rightX*(rw*0.33-0.08),dY,localZ-f.rightZ*(rw*0.33-0.08),
+   f.cx+f.rightX*(rw*0.33-0.08),dY,localZ+f.rightZ*(rw*0.33-0.08),
+   f.cx+f.rightX*(rw*0.33+0.08),dY,localZ+f.rightZ*(rw*0.33+0.08)
+  );
+
+  if(i<steps){
+   const b=i*2;
+   roadIdx.push(b,b+1,b+2, b+1,b+3,b+2);
+   leftLineIdx.push(b,b+1,b+2, b+1,b+3,b+2);
+   rightLineIdx.push(b,b+1,b+2, b+1,b+3,b+2);
+   leftApronIdx.push(b,b+1,b+2, b+1,b+3,b+2);
+   rightApronIdx.push(b,b+1,b+2, b+1,b+3,b+2);
+   centerYellowIdx.push(b,b+1,b+2, b+1,b+3,b+2);
+
+   const b4=i*4;
+   leftCurbIdx.push(
+    b4+2,b4+6,b4+3, b4+3,b4+6,b4+7,
+    b4+1,b4+5,b4+2, b4+2,b4+5,b4+6,
+    b4+3,b4+7,b4+0, b4+0,b4+7,b4+4
+   );
+   rightCurbIdx.push(
+    b4+2,b4+6,b4+3, b4+3,b4+6,b4+7,
+    b4+1,b4+5,b4+2, b4+2,b4+5,b4+6,
+    b4+3,b4+7,b4+0, b4+0,b4+7,b4+4
+   );
+   skirtIdx.push(
+    b4+0,b4+4,b4+1, b4+1,b4+4,b4+5,
+    b4+2,b4+6,b4+3, b4+3,b4+6,b4+7
+   );
+   dividerIdx.push(
+    b4+2,b4+6,b4+3, b4+3,b4+6,b4+7,
+    b4+1,b4+5,b4+2, b4+2,b4+5,b4+6,
+    b4+3,b4+7,b4+0, b4+0,b4+7,b4+4
+   );
+   laneDashIdx.push(
+    b4+0,b4+1,b4+4, b4+1,b4+5,b4+4,
+    b4+2,b4+3,b4+6, b4+3,b4+7,b4+6
+   );
+  }
+ }
+
+ const makeMesh=(pos,idx,mat,uv=null,cast=false,recv=true)=>{
+  const g=new THREE.BufferGeometry();
+  g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+  if(uv)g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const m=new THREE.Mesh(g,mat);
+  m.castShadow=cast;
+  m.receiveShadow=recv;
+  group.add(m);
+  return m;
+ };
+
+ makeMesh(roadPos,roadIdx,roadMat,roadUvs,false,true);
+ makeMesh(leftLinePos,leftLineIdx,M.line,null,false,false);
+ makeMesh(rightLinePos,rightLineIdx,M.line,null,false,false);
+ makeMesh(leftCurbPos,leftCurbIdx,isMountain?M.flyoverConcrete:M.sidewalk,null,false,true);
+ makeMesh(rightCurbPos,rightCurbIdx,isMountain?M.flyoverConcrete:M.sidewalk,null,false,true);
+ makeMesh(leftApronPos,leftApronIdx,isMountain?M.hillGrass:M.grass,null,false,true);
+ makeMesh(rightApronPos,rightApronIdx,isMountain?M.hillGrass:M.grass,null,false,true);
+ makeMesh(skirtPos,skirtIdx,isMountain?M.rockFace:M.flyoverConcrete,null,false,false);
+ makeMesh(dividerPos,dividerIdx,M.divider,null,false,true);
+ makeMesh(centerYellowPos,centerYellowIdx,M.yellow,null,false,false);
+ makeMesh(laneDashPos,laneDashIdx,M.line,null,false,false);
+
+ return group;
+}
+
 /* =========================================================
    SMOOTH CURVED ROAD CHUNKS WITH CHATTOGRAM & RANGAMATI TERRAIN
    ========================================================= */
@@ -3496,110 +3796,56 @@ function createRoadChunk(index){
  const group=new THREE.Group();
 
  const center=-index*CONFIG.CHUNK_LENGTH;
- const area=getArea(index*CONFIG.CHUNK_LENGTH);
+ const startM=index*CONFIG.CHUNK_LENGTH;
+ const endM=(index+1)*CONFIG.CHUNK_LENGTH;
+ const area=getArea(startM);
  const isMountain=(area.zone==="rangamati"||area.zone==="kaptai");
  const isWet=weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm";
  const roadMat=isWet?M.wetRoad:M.road;
  const flyoverMat=isWet?M.wetRoad:M.flyoverAsphalt;
  const isStreetLit=timeOfDay==="night"||timeOfDay==="evening";
 
+ // 1. Continuous Smooth Road Ribbon (56 steps = 4m resolution, ZERO broken gaps on curves!)
+ const hasDividerAt=(m)=>{
+  const fz=getFlyoverZone(m);
+  const nearRamp=fz&&((m>=fz.startM-16&&m<=fz.startM+16)||(m>=fz.endM-16&&m<=fz.endM+16));
+  if(getFlyoverDeckY(m)>0.01||isIntersectionAt(m)||nearRamp||isSpecialZoneAt(m))return 0;
+  return area.divider?1:2;
+ };
+ group.add(buildContinuousRoadGeometry(startM,endM,center,56,roadMat,isMountain,hasDividerAt));
+
+ // 2. Flyovers, Speed Breakers, Waterlogging & Intersections
  const sliceCount=Math.round(CONFIG.CHUNK_LENGTH/CONFIG.SLICE_LENGTH);
  let flyoverRunStart=null;
  let flyoverRunEnd=null;
 
  for(let s=0;s<sliceCount;s++){
-  const sliceStartM=index*CONFIG.CHUNK_LENGTH+s*CONFIG.SLICE_LENGTH;
+  const sliceStartM=startM+s*CONFIG.SLICE_LENGTH;
   const sliceEndM=sliceStartM+CONFIG.SLICE_LENGTH;
   const sliceMidM=(sliceStartM+sliceEndM)*0.5;
-
-  const worldZ1=-sliceStartM;
-  const worldZ2=-sliceEndM;
-  const worldZMid=-sliceMidM;
-
-  const x1=getRoadCenterX(worldZ1);
-  const x2=getRoadCenterX(worldZ2);
-  const xMid=(x1+x2)*0.5;
-  const localZ=worldZMid-center;
-
-  const y1=getBaseRoadY(sliceStartM);
-  const y2=getBaseRoadY(sliceEndM);
-  const yMid=(y1+y2)*0.5;
-
-  const dx=x2-x1;
-  const dy=y2-y1;
-  const dz=-CONFIG.SLICE_LENGTH;
-  const horizLen=Math.hypot(dx,dz);
-  const segLen=Math.hypot(horizLen,dy)+0.06;
-  const yawAngle=Math.atan2(dx,dz);
-  const pitchAngle=Math.atan2(dy,horizLen);
-
-  const sliceGroup=new THREE.Group();
-  sliceGroup.position.set(xMid,yMid,localZ);
-  sliceGroup.rotation.order="YXZ";
-  sliceGroup.rotation.y=yawAngle;
-  sliceGroup.rotation.x=pitchAngle;
-
+  const frame=getRoadFrame(sliceMidM);
+  const localZ=frame.z-center;
   const rWidth=getZoneRoadWidth(sliceMidM);
-
-  addBox(sliceGroup,rWidth,.28,segLen,roadMat,0,-.14,0,false);
-  if(yMid>0.2){
-   addBox(sliceGroup,rWidth+6.5,yMid+1.5,segLen,isMountain?M.rockFace:M.flyoverConcrete,0,-(yMid*0.5+0.85),0,false);
-  }
-
-  for(const side of [-1,1]){
-   addBox(sliceGroup,.55,.22,segLen,M.drain,side*(rWidth/2+.28),-.11,0,false);
-   if(isMountain){
-    addBox(sliceGroup,.42,.72,segLen,M.flyoverConcrete,side*(rWidth/2+.45),.32,0);
-    if(s%2===0){
-     addBox(sliceGroup,.44,.16,segLen*.5,M.yellow,side*(rWidth/2+.45),.58,0);
-    }
-    addBox(sliceGroup,48,.2,segLen,M.hillGrass,side*(rWidth/2+24.5),-.22,0,false);
-   }else{
-    addBox(sliceGroup,2.4,.34,segLen,M.sidewalk,side*(rWidth/2+1.75),-.05,0,false);
-    addBox(sliceGroup,42,.15,segLen,M.grass,side*(rWidth/2+23.5),-.22,0,false);
-   }
-   addBox(sliceGroup,.16,.03,segLen,M.line,side*(rWidth/2-.45),.02,0,false);
-  }
-
-  if(s%2===0&&rWidth>=24){
-   addBox(sliceGroup,.14,.025,segLen*.65,M.line,-rWidth*0.33,.018,0,false);
-   addBox(sliceGroup,.14,.025,segLen*.65,M.line,rWidth*0.33,.018,0,false);
-  }
 
   const fy1=getFlyoverDeckY(sliceStartM);
   const fy2=getFlyoverDeckY(sliceEndM);
-  const fZone=getFlyoverZone(sliceMidM);
-  const nearRampBoundary=fZone&&((sliceMidM>=fZone.startM-16&&sliceMidM<=fZone.startM+16)||(sliceMidM>=fZone.endM-16&&sliceMidM<=fZone.endM+16));
   const hasFlyover=fy1>0.001||fy2>0.001;
 
   if(hasFlyover){
    if(flyoverRunStart===null)flyoverRunStart=sliceStartM;
    flyoverRunEnd=sliceEndM;
-  }else{
-   if(flyoverRunStart!==null){
-    group.add(buildContinuousFlyoverStrip(flyoverRunStart,flyoverRunEnd,center,36,flyoverMat));
-    flyoverRunStart=null;
-    flyoverRunEnd=null;
-   }
-
-   if(!isIntersectionAt(sliceMidM)&&!nearRampBoundary&&!isSpecialZoneAt(sliceMidM)){
-    if(area.divider){
-     addBox(
-      sliceGroup,.68,.38,segLen-.04,
-      s%2===0?M.divider:M.dividerStripe,
-      0,.18,0
-     );
-     if(s%6===2){
-      createPalm(sliceGroup,0,0,0,index*17+s);
-     }
-    }else{
-     addBox(sliceGroup,.12,.025,segLen,M.yellow,-.22,.02,0,false);
-     addBox(sliceGroup,.12,.025,segLen,M.yellow,.22,.02,0,false);
-    }
-   }
+  }else if(flyoverRunStart!==null){
+   group.add(buildContinuousFlyoverStrip(flyoverRunStart,flyoverRunEnd,center,36,flyoverMat));
+   flyoverRunStart=null;
+   flyoverRunEnd=null;
   }
 
-  // Monsoon Waterlogging Patches in low-lying areas during rain/heavy_rain/thunderstorm
+  // Median Palms
+  if(!hasFlyover&&area.divider&&!isIntersectionAt(sliceMidM)&&!isSpecialZoneAt(sliceMidM)&&s%6===2){
+   createPalm(group,frame.cx,frame.y+0.35,localZ,index*17+s);
+  }
+
+  // Monsoon Waterlogging Patches
   if(isWet&&area.lowLying&&!hasFlyover&&(s===9||s===21)&&seeded(index*11+s)>0.35){
    const sideSign=(s===9)?-1:1;
    const puddleW=rWidth*0.38;
@@ -3607,8 +3853,11 @@ function createRoadChunk(index){
    const puddle=new THREE.Mesh(puddleGeo,M.puddleWater);
    puddle.scale.set(puddleW,puddleL,1);
    puddle.rotation.x=-Math.PI/2;
-   puddle.position.set(sideSign*(rWidth*0.24),0.028,0);
-   sliceGroup.add(puddle);
+   puddle.rotation.z=frame.angle;
+   const px=frame.cx+frame.rightX*(sideSign*(rWidth*0.24));
+   const pz=localZ+frame.rightZ*(sideSign*(rWidth*0.24));
+   puddle.position.set(px,frame.y+0.032,pz);
+   group.add(puddle);
    waterlogZones.push({
     startM:sliceMidM-puddleL*0.5,
     endM:sliceMidM+puddleL*0.5,
@@ -3617,17 +3866,33 @@ function createRoadChunk(index){
    });
   }
 
-  group.add(sliceGroup);
-
+  // Speed Breakers
   if(s===4&&!isMountain&&!hasFlyover&&(area.style==="market"||area.style==="junction")){
-   addBox(sliceGroup,rWidth*.88,.11,.95,M.yellow,0,.04,0,false);
+   const sb=addBox(group,rWidth*.88,.11,.95,M.yellow,frame.cx,frame.y+.04,localZ,false);
+   sb.rotation.y=frame.angle;
   }
 
-  if(isMountain&&s===12&&seeded(index*29+1)>.45){
-   createTongTeaStall(sliceGroup,rWidth/2+3.8,0.1,0,0,index*29+s);
+  // Mountain Guardposts (Kaptai & Rangamati) every 16m on both shoulders
+  if(isMountain&&s%2===0){
+   for(const gSide of [-1,1]){
+    const gx=frame.cx+frame.rightX*(gSide*(rWidth/2+0.55));
+    const gz=localZ+frame.rightZ*(gSide*(rWidth/2+0.55));
+    addBox(group,0.26,0.95,0.26,M.white,gx,frame.y+0.48,gz);
+    addBox(group,0.28,0.25,0.28,M.black,gx,frame.y+0.82,gz);
+    addBox(group,0.28,0.12,0.28,M.amber,gx,frame.y+0.62,gz);
+   }
   }
-  if(isMountain&&s===18&&seeded(index*31+3)>.48){
-   createConvexRoadMirror(sliceGroup,rWidth/2+1.2,0,0,-0.45);
+
+  // Roadside Mountain Tea Stalls & Convex Blind-Curve Mirrors
+  if(isMountain&&s===12&&seeded(index*29+1)>.45){
+   const tx=frame.cx+frame.rightX*(rWidth/2+4.2);
+   const tz=localZ+frame.rightZ*(rWidth/2+4.2);
+   createTongTeaStall(group,tx,frame.y+0.1,tz,frame.angle-Math.PI/2,index*29+s);
+  }
+  if(isMountain&&s===18&&seeded(index*31+3)>.40){
+   const mx=frame.cx+frame.rightX*(rWidth/2+1.25);
+   const mz=localZ+frame.rightZ*(rWidth/2+1.25);
+   createConvexRoadMirror(group,mx,frame.y,mz,frame.angle-0.45);
   }
 
   if(sliceMidM>350&&!isSpecialZoneAt(sliceMidM)&&Math.abs((sliceMidM%1100)-5)<5){
@@ -3639,6 +3904,7 @@ function createRoadChunk(index){
   group.add(buildContinuousFlyoverStrip(flyoverRunStart,flyoverRunEnd,center,36,flyoverMat));
  }
 
+ // 3. Normal-Vector Aligned Roadside Buildings, Trees, Hills & Landmarks (ZERO road/building overlap!)
  for(const side of [-1,1]){
   for(let i=0;i<6;i++){
    const localZ=-CONFIG.CHUNK_LENGTH/2+18+i*35;
@@ -3646,46 +3912,77 @@ function createRoadChunk(index){
    const worldM=Math.max(0,-worldZ);
    if(isIntersectionAt(worldM)||isSpecialZoneAt(worldM))continue;
 
-   const roadX=getRoadCenterX(worldZ);
-   const roadAngle=getRoadTangentAngle(worldZ);
-   const baseY=getBaseRoadY(worldM);
+   const f=getRoadFrame(worldM);
+   const fLocalZ=f.z-center;
    const rWidth=getZoneRoadWidth(worldM);
-   const buildingX=roadX+side*(rWidth/2+10.5+seeded(index*5+i)*4.5);
+
+   const placeAt=(offset,dy=0)=>({
+    x:f.cx+f.rightX*(side*offset),
+    y:f.y+dy,
+    z:fLocalZ+f.rightZ*(side*offset)
+   });
 
    if(isMountain){
-    if(i%2===0){
-     createMountainHill(group,roadX+side*(rWidth/2+34+seeded(index+i)*14),baseY,localZ,index*31+i+side);
+    // Valley / Lake on left (side === -1), Tall Steep Hills on right (side === +1) + occasional distant left peaks
+    if(side===1&&i%2===0){
+     const hRad=20+seeded(index*31+i)*12;
+     const hPos=placeAt(rWidth/2+hRad+12+seeded(index+i)*10,-1.0);
+     createMountainHill(group,hPos.x,hPos.y,hPos.z,index*31+i+side,{radX:hRad,chunkCenter:center});
+    }else if(side===-1&&worldM<65000&&i%3===0){
+     const hRad=18+seeded(index*31+i)*10;
+     const hPos=placeAt(rWidth/2+hRad+22,-2.0);
+     createMountainHill(group,hPos.x,hPos.y,hPos.z,index*31+i+side,{radX:hRad,chunkCenter:center});
     }
+    const vegPos=placeAt(rWidth/2+3.6,0);
     if(i%2===1){
-     createBambooClump(group,roadX+side*(rWidth/2+3.6),baseY,localZ,index*23+i);
+     createBambooClump(group,vegPos.x,vegPos.y,vegPos.z,index*23+i);
     }else{
-     createPalm(group,roadX+side*(rWidth/2+3.8),baseY,localZ,index*29+i);
+     createPalm(group,vegPos.x,vegPos.y,vegPos.z,index*29+i);
     }
     if(i===2&&side===1){
-     createRangamatiSign(group,roadX+side*(rWidth/2+1.6),baseY,localZ,roadAngle,index*17+i);
+     const signPos=placeAt(rWidth/2+1.8,0);
+     createRangamatiSign(group,signPos.x,signPos.y,signPos.z,f.angle,index*17+i);
     }
    }else if(area.style==="hill_urban"){
-    createMountainHill(group,roadX+side*(rWidth/2+38),baseY,localZ,index*37+i);
+    // Tigerpass: buildings sit cleanly in front (rWidth/2 + 11m), hills sit safely behind (rWidth/2 + 44m+)
+    const bOff=rWidth/2+11.5+seeded(index*5+i)*3.0;
+    const bPos=placeAt(bOff,0);
     if(i%2===0){
-     createSirishCanopyTree(group,roadX+side*(rWidth/2+3.6),baseY,localZ,side,index*41+i);
+     const tPos=placeAt(rWidth/2+3.6,0);
+     createSirishCanopyTree(group,tPos.x,tPos.y,tPos.z,side,index*41+i);
     }else{
-     createTree(group,roadX+side*(rWidth/2+4.0),baseY,localZ,index*40+i);
-     if(seeded(index*17+i)>.45)createBuilding(group,buildingX,baseY,localZ,index*40+i,area);
+     const tPos=placeAt(rWidth/2+4.0,0);
+     createTree(group,tPos.x,tPos.y,tPos.z,index*40+i);
+     if(seeded(index*17+i)>.48&&isClearOfRoadCorridor(bPos.x,center+bPos.z,6)){
+      createBuilding(group,bPos.x,bPos.y,bPos.z,index*40+i,area);
+     }
+    }
+    if(i%2===0){
+     const hRad=16+seeded(index*37+i)*8;
+     const hPos=placeAt(rWidth/2+38+hRad,0);
+     createMountainHill(group,hPos.x,hPos.y,hPos.z,index*37+i+side,{radX:hRad,radY:22+seeded(index+i)*12,chunkCenter:center});
     }
    }else{
     if(i%3===0){
-     createTree(group,roadX+side*(rWidth/2+3.6),baseY,localZ,index*40+i);
+     const tPos=placeAt(rWidth/2+3.6,0);
+     createTree(group,tPos.x,tPos.y,tPos.z,index*40+i);
     }else if(i===4&&seeded(index*19+side)>.55){
-     createTongTeaStall(group,roadX+side*(rWidth/2+4.2),baseY,localZ,roadAngle+(side===1?-Math.PI/2:Math.PI/2),index*19+i);
+     const stPos=placeAt(rWidth/2+4.2,0);
+     createTongTeaStall(group,stPos.x,stPos.y,stPos.z,f.angle+(side===1?-Math.PI/2:Math.PI/2),index*19+i);
     }else if(i===2&&side===1&&(area.zone==="newmarket"||area.zone==="gec"||area.zone==="wasa")&&seeded(index*23+i)>.45){
-     createStreetFoodCart(group,roadX+side*(rWidth/2+2.9),baseY+.1,localZ,roadAngle-Math.PI/2);
+     const fcPos=placeAt(rWidth/2+2.9,0.1);
+     createStreetFoodCart(group,fcPos.x,fcPos.y,fcPos.z,f.angle-Math.PI/2);
     }else{
-     createBuilding(group,buildingX,baseY,localZ,index*40+i,area);
+     const bPos=placeAt(rWidth/2+11.5+seeded(index*5+i)*4.5,0);
+     if(isClearOfRoadCorridor(bPos.x,center+bPos.z,6)){
+      createBuilding(group,bPos.x,bPos.y,bPos.z,index*40+i,area);
+     }
     }
 
     const maxPeds=graphicsQuality==="low"?0:graphicsQuality==="medium"?10:22;
     if(animatedPedestrians.length<maxPeds&&i%2===0&&seeded(index*13+i+side)>.42){
-     createPedestrian(group,roadX+side*(rWidth/2+1.7),baseY+.12,localZ,roadAngle,index*19+i);
+     const pPos=placeAt(rWidth/2+1.7,0.12);
+     createPedestrian(group,pPos.x,pPos.y,pPos.z,f.angle,index*19+i);
     }
    }
   }
@@ -3695,36 +3992,27 @@ function createRoadChunk(index){
    const bbWorldZ=center+bbLocalZ;
    const bbWorldM=Math.max(0,-bbWorldZ);
    if(!isIntersectionAt(bbWorldM)&&!isSpecialZoneAt(bbWorldM)){
-    const bbRoadX=getRoadCenterX(bbWorldZ);
-    const bbRoadAng=getRoadTangentAngle(bbWorldZ);
-    const bbBaseY=getBaseRoadY(bbWorldM);
+    const bf=getRoadFrame(bbWorldM);
     const bbRWidth=getZoneRoadWidth(bbWorldM);
-    createGiantBillboard(
-     group,
-     bbRoadX+side*(bbRWidth/2+6.2),
-     bbBaseY,
-     bbLocalZ,
-     bbRoadAng-side*0.32,
-     index*43+side,
-     false
-    );
+    const bbx=bf.cx+bf.rightX*(side*(bbRWidth/2+6.2));
+    const bbz=(bf.z-center)+bf.rightZ*(side*(bbRWidth/2+6.2));
+    createGiantBillboard(group,bbx,bf.y,bbz,bf.angle-side*0.32,index*43+side,false);
    }
   }
  }
 
+ // 4. Streetlights
  for(let i=0;i<4;i++){
   const localZ=-CONFIG.CHUNK_LENGTH/2+26+i*52;
   const worldZ=center+localZ;
   const worldM=Math.max(0,-worldZ);
   if(isIntersectionAt(worldM)||isSpecialZoneAt(worldM))continue;
 
-  const roadX=getRoadCenterX(worldZ);
-  const roadAngle=getRoadTangentAngle(worldZ);
-  const baseY=getBaseRoadY(worldM);
+  const f=getRoadFrame(worldM);
   const rWidth=getZoneRoadWidth(worldM);
   const lampGroup=new THREE.Group();
-  lampGroup.position.set(roadX,baseY,localZ);
-  lampGroup.rotation.y=roadAngle;
+  lampGroup.position.set(f.cx,f.y,f.z-center);
+  lampGroup.rotation.y=f.angle;
 
   for(const side of [-1,1]){
    const lx=side*(rWidth/2+1.2);
@@ -3742,48 +4030,45 @@ function createRoadChunk(index){
   group.add(lampGroup);
  }
 
- const start=index*CONFIG.CHUNK_LENGTH;
- const end=(index+1)*CONFIG.CHUNK_LENGTH;
-
  for(const loc of locations){
   const meters=loc.km*1000;
-  if(loc.km>0&&meters>=start&&meters<end){
+  if(loc.km>0&&meters>=startM&&meters<endM){
    createSign(loc,group,meters,center);
   }
  }
 
  for(const f of flyovers){
-  if(f.startM>=start&&f.startM<end){
+  if(f.startM>=startM&&f.startM<endM){
    createFlyoverPortalSign(f,group,center);
   }
  }
 
  for(const cp of policeCheckpoints){
-  if(cp.meters>=start&&cp.meters<end){
+  if(cp.meters>=startM&&cp.meters<endM){
    createPoliceCheckpoint3D(cp,group,center);
   }
  }
 
  for(const tp of tollPlazas){
-  if(tp.meters>=start&&tp.meters<end){
+  if(tp.meters>=startM&&tp.meters<endM){
    createTollPlaza3D(tp,group,center);
   }
  }
 
  for(const st of speedTraps){
-  if(st.meters>=start&&st.meters<end){
+  if(st.meters>=startM&&st.meters<endM){
    createSpeedTrap3D(st,group,center);
   }
  }
 
  for(const cz of constructionZones){
   const mid=(cz.startM+cz.endM)*0.5;
-  if(mid>=start&&mid<end){
+  if(mid>=startM&&mid<endM){
    createConstructionZone3D(cz,group,center);
   }
  }
 
- createChattogramLandmarks(group,start,end,center);
+ createChattogramLandmarks(group,startM,endM,center);
  group.position.z=center;
  scene.add(group);
  chunks.set(index,group);
@@ -7017,6 +7302,8 @@ function animate(now){
    updateRailwaySystem(dt);
    updateParticles(dt);
    updateRain(dt);
+   waterTexture.offset.x=(waterTexture.offset.x+dt*0.015)%1;
+   waterTexture.offset.y=(waterTexture.offset.y+dt*0.008)%1;
    updateLocation();
    gpsHudAccumulator+=dt;
    if(gpsHudAccumulator>=0.2){
@@ -7201,42 +7488,75 @@ function createKarnaphuliTunnelSegment(parent,sliceStartM,sliceEndM,chunkCenter)
  parent.add(tGroup);
 }
 
-// Kaptai Lake, Sampan Boats & Rangamati Hanging Bridge (Jhulonto Setu) (71,500m - 76,500m)
+// Kaptai Lake, Shoreline, Islands, Ghat, Sampan Boats & Rangamati Hanging Bridge (65,000m - 95,000m)
 function createKaptaiLandmark(parent,startM,endM,chunkCenter){
- if(endM<71500||startM>76500)return;
+ if(endM<65000||startM>95000)return;
  const midM=(startM+endM)*0.5;
- const worldZ=-midM;
- const cx=getRoadCenterX(worldZ);
- const baseY=getBaseRoadY(midM);
- const lake=new THREE.Mesh(new THREE.PlaneGeometry(180,224),M.lake);
+ const f=getRoadFrame(midM);
+ const localZ=f.z-chunkCenter;
+ const lakeLevel=f.y-14.0;
+
+ // Wide shimmering Kaptai Lake basin on the valley side (left of road)
+ const lake=new THREE.Mesh(new THREE.PlaneGeometry(340,CONFIG.CHUNK_LENGTH+24),M.lake);
  lake.rotation.x=-Math.PI/2;
- lake.position.set(cx-108,baseY-4.5,worldZ-chunkCenter);
+ lake.position.set(f.cx-f.rightX*185,lakeLevel,localZ-f.rightZ*185);
  parent.add(lake);
 
- // Traditional Kaptai Lake Sampan Boats
- for(let b=0;b<2;b++){
+ // Sandy shoreline bank along lake edge
+ const shore=new THREE.Mesh(new THREE.PlaneGeometry(24,CONFIG.CHUNK_LENGTH+20),M.sand);
+ shore.rotation.x=-Math.PI/2;
+ shore.rotation.z=f.angle;
+ shore.position.set(f.cx-f.rightX*32,lakeLevel+0.25,localZ-f.rightZ*32);
+ parent.add(shore);
+
+ // Green hill islands inside Kaptai Lake
+ for(let isl=0;isl<2;isl++){
+  const islDist=88+isl*72+seeded(midM+isl*19)*24;
+  const islZ=localZ+(isl===0?-55:60);
+  const islX=f.cx-f.rightX*islDist;
+  const islFinalZ=islZ-f.rightZ*islDist;
+  createMountainHill(parent,islX,lakeLevel+1.5,islFinalZ,Math.floor(midM)+isl*41,{
+   radX:18+isl*8,radY:14+isl*6,radZ:22+isl*8,chunkCenter
+  });
+ }
+
+ // Traditional Kaptai Lake Sampan & Engine Trawler Boats
+ for(let b=0;b<3;b++){
   const boat=new THREE.Group();
-  addBox(boat,1.4,0.45,5.2,M.trunk,0,0.2,0);
-  addBox(boat,1.2,0.55,2.2,M.tarpBlue,0,0.65,0);
-  addBox(boat,0.4,0.35,1.2,M.trainGold,0,0.35,-2.6);
-  boat.position.set(cx-46-b*26,baseY-4.35,worldZ-chunkCenter+(b===0?-35:45));
-  boat.rotation.y=0.45+b*0.6;
+  addBox(boat,1.6,0.5,6.2,M.trunk,0,0.2,0);
+  addBox(boat,1.4,0.65,2.6,b%2===0?M.tarpBlue:M.tarpOrange,0,0.72,0);
+  addBox(boat,0.45,0.4,1.4,M.trainGold,0,0.38,-3.1);
+  const bOff=52+b*32;
+  const bzOff=(b-1)*55;
+  boat.position.set(f.cx-f.rightX*bOff,lakeLevel+0.12,localZ+bzOff-f.rightZ*bOff);
+  boat.rotation.y=f.angle+0.35+b*0.5;
   parent.add(boat);
  }
 
+ // Kaptai Lake Viewpoint Wooden Ghat / Pier every ~1.2km
+ if(Math.floor(startM/1200)!==Math.floor(endM/1200)){
+  const ghat=new THREE.Group();
+  addBox(ghat,12,0.35,4.5,M.trunk,-6,0.2,0);
+  for(let px=-10;px<=0;px+=3){
+   addCylinder(ghat,0.14,2.8,M.trunk,px,-1.1,-1.8);
+   addCylinder(ghat,0.14,2.8,M.trunk,px,-1.1,1.8);
+  }
+  addBox(ghat,0.3,0.3,0.3,M.lamp,-11,1.4,0);
+  ghat.position.set(f.cx-f.rightX*26,lakeLevel+1.4,localZ-f.rightZ*26);
+  ghat.rotation.y=f.angle;
+  parent.add(ghat);
+ }
+
+ // Rangamati Hanging Bridge (Jhulonto Setu) at 74,000m
  if(startM<=74000&&endM>=74000){
+  const bf=getRoadFrame(74000);
   const bGroup=new THREE.Group();
-  const bz=-74000;
-  const bx=getRoadCenterX(bz);
-  const by=getBaseRoadY(74000);
-  // Rangamati Hanging Bridge (Jhulonto Setu) with suspension cables
   addBox(bGroup,1.2,15,1.2,M.gold,-12,7.5,0);
   addBox(bGroup,1.2,15,1.2,M.gold,12,7.5,0);
   addBox(bGroup,25,0.8,1.2,M.gold,0,14.5,0);
   addBox(bGroup,26,0.35,4.2,M.trunk,0,2.2,-18);
   addBox(bGroup,1.0,12,1.0,M.gold,-12,6,-18);
   addBox(bGroup,1.0,12,1.0,M.gold,12,6,-18);
-  // Suspension cables from tower tops to deck edges
   for(const side of [-1,1]){
    const c1=addBox(bGroup,0.08,13.5,0.08,M.steel,side*6.2,8.4,-9);
    c1.rotation.x=0.68;
@@ -7244,8 +7564,8 @@ function createKaptaiLandmark(parent,startM,endM,chunkCenter){
    const c2=addBox(bGroup,0.08,11.5,0.08,M.steel,side*11.5,8.2,-9);
    c2.rotation.x=0.58;
   }
-  bGroup.position.set(bx-24,by-1.5,bz-chunkCenter);
-  bGroup.rotation.y=getRoadTangentAngle(bz);
+  bGroup.position.set(bf.cx-bf.rightX*34,bf.y-9.5,(bf.z-chunkCenter)-bf.rightZ*34);
+  bGroup.rotation.y=bf.angle;
   parent.add(bGroup);
  }
 }
@@ -7387,12 +7707,16 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
  // CRB / Tigerpass Century-Old Sirish Canopy, Dual Tiger Sculptures & CRB Red-Brick Colonial Arches (7.0km - 9.8km)
  if(endM>7000&&startM<9800){
   const mid=(Math.max(startM,7000)+Math.min(endM,9800))*.5;
-  const wz=-mid,cx=getRoadCenterX(wz),y=getBaseRoadY(mid),lz=wz-chunkCenter;
-  createMountainHill(parent,cx-52,y,lz,Math.floor(mid/7)+11);
-  createMountainHill(parent,cx+55,y,lz+35,Math.floor(mid/9)+23);
+  const tf=getRoadFrame(mid);
+  const tlz=tf.z-chunkCenter;
+  const trw=getZoneRoadWidth(mid);
+  createMountainHill(parent,tf.cx-tf.rightX*(trw/2+46),tf.y,tlz-tf.rightZ*(trw/2+46),Math.floor(mid/7)+11,{radX:20,radY:28,chunkCenter});
+  createMountainHill(parent,tf.cx+tf.rightX*(trw/2+48),tf.y,tlz+tf.rightZ*(trw/2+48),Math.floor(mid/9)+23,{radX:20,radY:26,chunkCenter});
   for(let t=0;t<4;t++){
    const side=t%2===0?1:-1;
-   createSirishCanopyTree(parent,cx+side*(getZoneRoadWidth(mid)/2+4.2),y,lz-65+t*42,side,Math.floor(mid)+t*17);
+   const tOff=trw/2+4.2;
+   const stf=getRoadFrame(mid-65+t*42);
+   createSirishCanopyTree(parent,stf.cx+stf.rightX*(side*tOff),stf.y,(stf.z-chunkCenter)+stf.rightZ*(side*tOff),side,Math.floor(mid)+t*17);
   }
  }
  if(7450>=startM&&7450<endM){
