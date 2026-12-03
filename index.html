@@ -1672,7 +1672,12 @@ function getBranchLateralOffset(branch,meters){
  if(!branch||meters<branch.entryM||meters>branch.exitM)return 0;
  const t=(meters-branch.entryM)/Math.max(1,branch.exitM-branch.entryM);
  const s=Math.sin(t*Math.PI);
- return branch.side*branch.maxOffset*(s*s);
+ const mainHalfW=getZoneRoadWidth(meters)*0.5;
+ const tEntry=THREE.MathUtils.clamp((meters-branch.entryM)/75,0,1);
+ const tExit=THREE.MathUtils.clamp((branch.exitM-meters)/75,0,1);
+ const mouthBlend=Math.min(tEntry,tExit);
+ const anchorOff=branch.side*(mainHalfW-3.2)*(1-mouthBlend);
+ return branch.side*branch.maxOffset*(s*s)+anchorOff;
 }
 
 function getBranchCenterX(branch,meters){
@@ -5214,7 +5219,8 @@ function createRoadChunk(index){
   const localZ=-CONFIG.CHUNK_LENGTH/2+26+i*52;
   const worldZ=center+localZ;
   const worldM=Math.max(0,-worldZ);
-  if(isIntersectionAt(worldM)||isSpecialZoneAt(worldM))continue;
+  const nearBranchMouth=BRANCH_ROUTES.some(br=>(worldM>=br.entryM-12&&worldM<=br.entryM+70)||(worldM>=br.exitM-70&&worldM<=br.exitM+12));
+  if(isIntersectionAt(worldM)||isSpecialZoneAt(worldM)||nearBranchMouth)continue;
 
   const f=getRoadFrame(worldM);
   const rWidth=getZoneRoadWidth(worldM);
@@ -5318,14 +5324,10 @@ function createRoadChunk(index){
     for(let i=0;i<=steps;i++){
      const m=THREE.MathUtils.lerp(bStart,bEnd,i/steps);
      const f=getRoadFrame(m);
-     const mainHalfW=getZoneRoadWidth(m)*0.5;
-     const lat=getBranchLateralOffset(br,m);
-     // Anchor branch road seamlessly from main road outer edge at entry/exit mouths
+     const effLat=getBranchLateralOffset(br,m);
      const tEntry=THREE.MathUtils.clamp((m-br.entryM)/75,0,1);
      const tExit=THREE.MathUtils.clamp((br.exitM-m)/75,0,1);
      const mouthBlend=Math.min(tEntry,tExit);
-     const anchorOff=br.side*(mainHalfW-3.2)*(1-mouthBlend);
-     const effLat=lat+anchorOff;
      const hw=baseHw+2.4*(1-mouthBlend);
      const roadY=f.y+(mouthBlend<0.35?0.008:0.02);
      const bx=f.cx+f.rightX*effLat;
@@ -7551,14 +7553,15 @@ function updatePlayerStep(dt,isFinalStep){
   -0.46,0.46
  );
  const yawRate=(absSpdNow<0.5)?0:THREE.MathUtils.clamp((ms/wheelbase)*Math.sin(steerAngle), -1.65, 1.65);
- const escStability=(escEnabled&&driveMode!=="drift")?0.008:0.032;
+ const escStability=(escEnabled&&driveMode!=="drift")?0.06:0.18;
+ const steerReturnRate=Math.abs(activeInputSteer)>0.05?0.012:escStability;
  carYawOffset=THREE.MathUtils.lerp(
   carYawOffset,
   absSpdNow<0.5?carYawOffset:targetYawOffset,
-  1-Math.pow(driveMode==="drift"?0.12:escStability,dt)
+  1-Math.pow(driveMode==="drift"?0.18:steerReturnRate,dt)
  );
- if(escEnabled&&driveMode!=="drift"&&Math.abs(carYawOffset-targetYawOffset)>0.16&&absSpdNow>50){
-  speed=Math.max(0,speed-12*dt);
+ if(escEnabled&&driveMode!=="drift"&&Math.abs(carYawOffset-targetYawOffset)>0.22&&absSpdNow>55){
+  speed=Math.max(0,speed-10*dt);
  }
  const lateralG=(ms*yawRate)/9.81;
  bodyRoll=THREE.MathUtils.lerp(bodyRoll,THREE.MathUtils.clamp(lateralG*0.048,-0.075,0.075),Math.min(1,dt*8));
@@ -7570,26 +7573,34 @@ function updatePlayerStep(dt,isFinalStep){
 
  worldZ=Math.min(0,worldZ-ds*Math.cos(stepTangent));
  distance=Math.max(0,-worldZ);
+ const nextTangent=activeBranch?getBranchTangentAngle(activeBranch,distance):getRoadTangentAngle(worldZ);
+ let curveDelta=nextTangent-stepTangent;
+ if(curveDelta>Math.PI)curveDelta-=Math.PI*2;
+ if(curveDelta<-Math.PI)curveDelta+=Math.PI*2;
+ if(absSpdNow>0.8){
+  carYawOffset=THREE.MathUtils.clamp(carYawOffset-curveDelta*0.92,-0.78,0.78);
+ }
  totalDistance+=Math.abs(ms*dt);
  if(gear!=="R"&&ms>0){
   missionState.forwardDist+=Math.max(0,ds);
  }
 
- // Check Branch Junction Entry & Exit (requires being in the outer lane + deliberate turn/signal)
+ // Check Branch Junction Entry & Exit (smooth slip-road entry)
  if(!activeBranch&&!onFlyover){
   const mainHalfW=getZoneRoadWidth(distance)*0.5;
   for(const br of BRANCH_ROUTES){
-   if(distance>=br.entryM-20&&distance<=br.entryM+70){
+   if(distance>=br.entryM-15&&distance<=br.entryM+95){
     if(branchSteerPrompted!==br.id){
      branchSteerPrompted=br.id;
-     showToast(`↰ ${br.name} AHEAD • MOVE TO OUTER LANE & SIGNAL/STEER ${br.side<0?"LEFT":"RIGHT"}`);
+     showToast(`↰ ${br.name} AHEAD • KEEP ${br.side<0?"LEFT":"RIGHT"} TO ENTER`);
     }
-    const inOuterLane=(roadOffset*br.side)>(mainHalfW-4.5);
-    const deliberateTurn=(smoothSteer*br.side>0.42)||(turnSignal===br.side);
-    if(inOuterLane&&deliberateTurn){
+    const onBranchSide=(roadOffset*br.side)>1.5;
+    const onSlipRoad=(roadOffset*br.side)>(mainHalfW-4.8);
+    const deliberateTurn=(smoothSteer*br.side>0.18)||(turnSignal===br.side);
+    if(onSlipRoad||(onBranchSide&&deliberateTurn)){
      const curBranchLat=getBranchLateralOffset(br,distance);
      activeBranch=br;
-     roadOffset=THREE.MathUtils.clamp(roadOffset-curBranchLat,-4.2,4.2);
+     roadOffset=THREE.MathUtils.clamp(roadOffset-curBranchLat,-4.6,4.6);
      velocityX=0;
      if(turnSignal===br.side){
       coins+=75;
@@ -7603,10 +7614,11 @@ function updatePlayerStep(dt,isFinalStep){
    }
   }
  }else if(activeBranch){
-  if(distance>=activeBranch.exitM||distance<activeBranch.entryM-25){
+  if(distance>=activeBranch.exitM||distance<activeBranch.entryM-18){
+   const mainHalfW=getZoneRoadWidth(distance)*0.5;
    const curBranchLat=getBranchLateralOffset(activeBranch,distance);
    showToast(`🛣️ REJOINED MAIN HIGHWAY FROM ${activeBranch.name}`);
-   roadOffset=THREE.MathUtils.clamp(curBranchLat+roadOffset,-10.5,10.5);
+   roadOffset=THREE.MathUtils.clamp(curBranchLat+roadOffset,-mainHalfW+1.8,mainHalfW-1.8);
    velocityX=0;
    activeBranch=null;
   }
