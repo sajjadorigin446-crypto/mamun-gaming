@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -619,11 +620,11 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
 }
 
 @media(max-width:420px) and (orientation:portrait){
- #statsBox{top:112px;left:6px;min-width:94px;padding:4px 6px;font-size:7.8px}
- #minimap{top:112px;right:6px;width:76px;height:76px}
- #missionBox{top:89px;max-width:72vw;font-size:8px;padding:4px 6px}
- #gpsNavStrip{top:114px;max-width:74vw;font-size:8px}
- #eventBanner{top:142px;max-width:78vw;white-space:normal;text-align:center;line-height:1.35}
+ #statsBox{top:138px;left:6px;min-width:94px;padding:4px 6px;font-size:7.8px}
+ #minimap{top:138px;right:6px;width:76px;height:76px}
+ #missionBox{top:88px;max-width:74vw;font-size:8px;padding:4px 6px}
+ #gpsNavStrip{top:112px;max-width:86vw;font-size:8px}
+ #eventBanner{top:222px;max-width:82vw;white-space:normal;text-align:center;line-height:1.35}
  #hudRight{gap:3px}
  .hud-action{width:30px;height:30px}
  #driverHudChip{top:63px;left:6px}
@@ -1546,6 +1547,7 @@ let lastRickshawBellTime=0;
 let billboardTextureCache=[];
 
 let missionState={
+ initialized:false,
  startDist:0,
  elapsed:0,
  crashes:0,
@@ -1566,6 +1568,11 @@ let rainPoints=null;
 let toastTimer=null;
 let steeringPointer=null;
 let customCarModel=null;
+let glbLoadStatus="Default .GLB ready (or pick from device)";
+async function ensureGLBDecoders(){return true;}
+let triggeredRedLights=new Set();
+let lastHelperCallTime=0;
+let lastSplashSfxTime=0;
 let headlightCones=[];
 let headlightBulbs=[];
 let streetLightPools=[];
@@ -2404,7 +2411,7 @@ function setupVehicleLights(){
 
   const coneGeo=new THREE.ConeGeometry(2.4,36,20,1,true);
   coneGeo.translate(0,-18,0);
-  coneGeo.rotateX(-Math.PI/2);
+  coneGeo.rotateX(Math.PI/2);
   const coneMat=new THREE.MeshBasicMaterial({
    map:beamTexture,
    color:0xfff6d6,
@@ -2715,6 +2722,39 @@ function createMountainHill(parent,x,y,z,seed){
  }
 
  group.position.set(x,y-2,z);
+ parent.add(group);
+}
+
+function createConvexRoadMirror(parent,x,y,z,angle){
+ const group=new THREE.Group();
+ addCylinder(group,.07,2.8,M.black,0,1.4,0);
+ const rim=new THREE.Mesh(cylGeo,M.orangeCone);
+ rim.scale.set(.56,.09,.56);
+ rim.rotation.x=Math.PI/2;
+ rim.position.set(0,2.7,0);
+ group.add(rim);
+ const glass=new THREE.Mesh(sphereGeo,M.glass);
+ glass.scale.set(.48,.48,.12);
+ glass.position.set(0,2.7,.04);
+ group.add(glass);
+ group.position.set(x,y,z);
+ group.rotation.y=angle;
+ parent.add(group);
+}
+
+function createStreetFoodCart(parent,x,y,z,angle){
+ const group=new THREE.Group();
+ addBox(group,2.1,.85,1.25,M.trunk,0,.78,0);
+ addBox(group,2.15,.95,1.28,M.glass,0,1.55,0);
+ addBox(group,2.3,.12,1.45,M.trainRed,0,2.08,0);
+ for(const wx of [-.85,.85]){
+  const w=new THREE.Mesh(cylGeo,rubber);
+  w.scale.set(.32,.1,.32);w.rotation.z=Math.PI/2;w.position.set(wx,.32,0);
+  group.add(w);
+ }
+ addBox(group,.18,.18,.18,M.lamp,0,1.95,.5);
+ group.position.set(x,y,z);
+ group.rotation.y=angle;
  parent.add(group);
 }
 
@@ -3586,8 +3626,8 @@ function createRoadChunk(index){
   if(isMountain&&s===12&&seeded(index*29+1)>.45){
    createTongTeaStall(sliceGroup,rWidth/2+3.8,0.1,0,0,index*29+s);
   }
-  if(isMountain&&s===18&&seeded(index*31+3)>.55){
-   addBox(sliceGroup,6.5,24,1.2,M.lake,-(rWidth/2+14),11,0);
+  if(isMountain&&s===18&&seeded(index*31+3)>.48){
+   createConvexRoadMirror(sliceGroup,rWidth/2+1.2,0,0,-0.45);
   }
 
   if(sliceMidM>350&&!isSpecialZoneAt(sliceMidM)&&Math.abs((sliceMidM%1100)-5)<5){
@@ -3637,6 +3677,8 @@ function createRoadChunk(index){
      createTree(group,roadX+side*(rWidth/2+3.6),baseY,localZ,index*40+i);
     }else if(i===4&&seeded(index*19+side)>.55){
      createTongTeaStall(group,roadX+side*(rWidth/2+4.2),baseY,localZ,roadAngle+(side===1?-Math.PI/2:Math.PI/2),index*19+i);
+    }else if(i===2&&side===1&&(area.zone==="newmarket"||area.zone==="gec"||area.zone==="wasa")&&seeded(index*23+i)>.45){
+     createStreetFoodCart(group,roadX+side*(rWidth/2+2.9),baseY+.1,localZ,roadAngle-Math.PI/2);
     }else{
      createBuilding(group,buildingX,baseY,localZ,index*40+i,area);
     }
@@ -3946,8 +3988,8 @@ function createTrafficVehicle(type,laneOffset,z,direction=1,useFlyover=false){
  underGlow.position.set(0,0.03,0);
  group.add(underGlow);
 
- const indicatorLeft=addBox(group,.14,.12,.07,M.amber,-w*.4,h*.65,-l/2-.06);
- const indicatorRight=addBox(group,.14,.12,.07,M.amber,w*.4,h*.65,-l/2-.06);
+ const indicatorLeft=addBox(group,.16,.13,.08,M.amber,-w*.4,h*.65,l/2+.06);
+ const indicatorRight=addBox(group,.16,.13,.08,M.amber,w*.4,h*.65,l/2+.06);
  indicatorLeft.visible=false;
  indicatorRight.visible=false;
 
@@ -4013,11 +4055,13 @@ function createTraffic(){
 
  for(let i=0;i<CONFIG.TRAFFIC_COUNT;i++){
   const type=trafficTypes[Math.floor(Math.random()*trafficTypes.length)];
-  const direction=Math.random()>.42?-1:1;
+  let direction=Math.random()>.42?-1:1;
   const useFlyover=(i%4===0)&&type!=="RICKSHAW"&&type!=="BUS"&&type!=="LEGUNA";
   const z=player.position.z-80-i*55-Math.random()*30;
   const m=Math.max(0,-z);
-  const lanes=getTrafficLanes(direction,useFlyover,m);
+  const wrongWayMarket=(type==="RICKSHAW"||type==="BIKE")&&!useFlyover&&m<35000&&Math.random()<0.14;
+  if(wrongWayMarket)direction=1;
+  const lanes=wrongWayMarket?[-9.8]:getTrafficLanes(direction,useFlyover,m);
   const lane=lanes[Math.floor(Math.random()*lanes.length)];
 
   if(isSpawnClear(lane,z,20)){
@@ -4127,6 +4171,10 @@ function updateTraffic(dt){
       if(bState.wait<3.5){
        target=0;
        car.indicatorRight.visible=Math.floor(performance.now()/280)%2===0;
+       if(!car.isPolice&&Math.abs(car.z-player.position.z)<32&&performance.now()-lastHelperCallTime>9500){
+        lastHelperCallTime=performance.now();
+        showToast('🚌 হেল্পার: "জিইসি! ২ নং গেট! বহদ্দারহাট! ডাইনে চাপেন!"');
+       }
       }else{
        bState.doneAt=bsm;bState.wait=0;
       }
@@ -4382,6 +4430,24 @@ function updateHighwayEvents(dt){
      handleCollision(32,player.position.x,player.position.z);
      showToast("⚠️ সংস্কার কাজের ব্যারিয়ারে ধাক্কা লেগেছে!");
     }
+   }
+  }
+ }
+
+ if(!onFlyover){
+  for(const sig of trafficSignals){
+   const phase=getTrafficSignalPhase(sig.worldMeters);
+   if(phase==="red"&&Math.abs(distance-sig.worldMeters)<6&&Math.abs(speed)>28&&!triggeredRedLights.has(sig.worldMeters)){
+    triggeredRedLights.add(sig.worldMeters);
+    const fine=250;
+    coins=Math.max(0,coins-fine);
+    totalFines++;
+    missionState.fines++;
+    policeHeat=Math.min(100,policeHeat+25);
+    playPoliceChirp();
+    flashPoliceOverlay();
+    showToast(`🚦 লাল সিগন্যাল অমান্য! জরিমানা -${fine} BDT`);
+    updateStats();
    }
   }
  }
@@ -4959,7 +5025,13 @@ function initAudio(){
   synthFilter.connect(synthBgmGain);
   synthBgmGain.connect(audioContext.destination);
 
-  for(const freq of [130.81,164.81,196.00,246.94]){
+  const chordChords=[
+   [130.81,164.81,196.00,246.94],
+   [110.00,130.81,164.81,196.00],
+   [146.83,174.61,220.00,261.63],
+   [123.47,146.83,196.00,246.94]
+  ];
+  for(const freq of chordChords[0]){
    const osc=audioContext.createOscillator();
    osc.type="triangle";
    osc.frequency.value=freq;
@@ -4967,6 +5039,13 @@ function initAudio(){
    osc.start();
    synthBgmOscs.push(osc);
   }
+  let chordStep=0;
+  setInterval(()=>{
+   if(!audioContext||!running||paused||!musicEnabled||radioPlaying||!bgmUnavailable)return;
+   chordStep=(chordStep+1)%chordChords.length;
+   const ch=chordChords[chordStep];
+   synthBgmOscs.forEach((o,i)=>o.frequency.setTargetAtTime(ch[i],audioContext.currentTime,0.6));
+  },3600);
 
   const bufferSize=audioContext.sampleRate*2;
   const noiseBuffer=audioContext.createBuffer(1,bufferSize,audioContext.sampleRate);
@@ -5108,6 +5187,29 @@ function playPoliceChirp(){
  gain.connect(audioContext.destination);
  osc.start(now);
  osc.stop(now+0.34);
+}
+
+function playSplashSound(){
+ initAudio();
+ if(!audioContext||paused||!running)return;
+ if(performance.now()-lastSplashSfxTime<420)return;
+ lastSplashSfxTime=performance.now();
+ try{
+  const now=audioContext.currentTime;
+  const bufSize=Math.floor(audioContext.sampleRate*0.18);
+  const buf=audioContext.createBuffer(1,bufSize,audioContext.sampleRate);
+  const data=buf.getChannelData(0);
+  for(let i=0;i<bufSize;i++)data[i]=(Math.random()*2-1)*(1-i/bufSize);
+  const src=audioContext.createBufferSource();
+  src.buffer=buf;
+  const flt=audioContext.createBiquadFilter();
+  flt.type="bandpass";flt.frequency.value=950;
+  const g=audioContext.createGain();
+  g.gain.setValueAtTime(Math.max(0.004,0.09*sfxVolume),now);
+  g.gain.exponentialRampToValueAtTime(0.0005,now+0.18);
+  src.connect(flt);flt.connect(g);g.connect(audioContext.destination);
+  src.start(now);
+ }catch(_){}
 }
 
 function playBumpThump(){
@@ -5261,7 +5363,7 @@ function updatePlayer(dt){
  speed=THREE.MathUtils.clamp(speed,-CONFIG.REVERSE_SPEED,maxSpeed);
 
  if(gear==="N"){
-  speed=THREE.MathUtils.lerp(speed,0,dt*.5);
+  speed=THREE.MathUtils.lerp(speed,0,dt*.25)-slopeGravity*0.55*dt;
  }
 
  const ms=speed/3.6;
@@ -5374,7 +5476,10 @@ function updatePlayer(dt){
 
  // Roadside guardrail limits with scrape feedback
  const activeRoadW=getZoneRoadWidth(distance);
- const roadLimit=activeRoadW/2-1.35;
+ const nearFuelBay=!onFlyover&&petrolStations.some(ps=>Math.abs(distance-ps.meters)<18);
+ const rightExtra=nearFuelBay?6.5:0;
+ const leftLimit=activeRoadW/2-1.35;
+ const roadLimit=leftLimit+rightExtra;
  if(roadOffset>roadLimit){
   roadOffset=roadLimit;
   velocityX=0;
@@ -5383,12 +5488,12 @@ function updatePlayer(dt){
    handleCollision(Math.abs(speed)*0.4,getRoadCenterX(player.position.z)+roadLimit,player.position.z);
   }
  }
- if(roadOffset<-roadLimit){
-  roadOffset=-roadLimit;
+ if(roadOffset<-leftLimit){
+  roadOffset=-leftLimit;
   velocityX=0;
   speed*=.94;
   if(Math.abs(speed)>25&&performance.now()-lastCollision>950){
-   handleCollision(Math.abs(speed)*0.4,getRoadCenterX(player.position.z)-roadLimit,player.position.z);
+   handleCollision(Math.abs(speed)*0.4,getRoadCenterX(player.position.z)-leftLimit,player.position.z);
   }
  }
 
@@ -5399,6 +5504,7 @@ function updatePlayer(dt){
     speed*=Math.max(0.85,1-0.42*dt);
     roadOffset+=wz.side*Math.sin(performance.now()*0.015)*1.2*dt;
     spawnWaterSplash(player.position.x,player.position.z,4);
+    playSplashSound();
     break;
    }
   }
@@ -5542,6 +5648,7 @@ function updateStats(){
 function startMission(index){
  activeMissionIndex=clampInt(index,0,missions.length-1);
  missionState={
+  initialized:true,
   startDist:distance,
   elapsed:0,
   crashes:0,
@@ -5983,7 +6090,9 @@ function startGame(){
  }
  syncDriveModeButtons();
  applyEnvironment(true);
- startMission(activeMissionIndex);
+ if(!missionState.initialized||missionState.finished){
+  startMission(activeMissionIndex);
+ }
  updateEngine();
  updateBGM();
 }
@@ -6051,6 +6160,7 @@ function restartGame(){
  triggeredCheckpoints.clear();
  triggeredTolls.clear();
  triggeredSpeedTraps.clear();
+ triggeredRedLights.clear();
 
  player.position.set(getRoadCenterX(0)+roadOffset,0,0);
  player.rotation.set(0,0,0);
@@ -6293,6 +6403,19 @@ function renderMissions(){
     playerY=0;
     onFlyover=false;
     player.position.set(0,0,0);
+    for(const group of chunks.values())disposeGroup(group);
+    chunks.clear();
+    waterlogZones=[];
+    updateWorld();
+   }else if(m.type==="railway_crossing"&&(distance>25500||(distance>6350&&distance<25200))){
+    const targetStart=distance>25500?25450:6050;
+    distance=targetStart;
+    worldZ=-targetStart;
+    roadOffset=-6.8;
+    playerY=getBaseRoadY(targetStart);
+    onFlyover=false;
+    player.position.set(getRoadCenterX(worldZ)+roadOffset,playerY,worldZ);
+    resetRailwaySystem();
     for(const group of chunks.values())disposeGroup(group);
     chunks.clear();
     waterlogZones=[];
@@ -7205,7 +7328,42 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
   }
  }
  if(1850>=startM&&1850<endM){
-  createBengaliRoadsideBoard(parent,1850,chunkCenter,"পতেঙ্গা ও কর্ণফুলী টানেল স্পার");
+  createBengaliRoadsideBoard(parent,1850,chunkCenter,"কর্ণফুলী রিভারফ্রন্ট ও পোর্ট স্পার");
+ }
+ // Chattogram Railway Station (Station Road / New Market ~450m)
+ if(450>=startM&&450<endM){
+  const wz=-450,cx=getRoadCenterX(wz),y=getBaseRoadY(450),lz=wz-chunkCenter,ang=getRoadTangentAngle(wz);
+  const st=new THREE.Group();
+  addBox(st,22,8.5,10,M.buildingTerra,0,4.25,0);
+  addBox(st,23,0.8,10.5,M.gold,0,8.7,0);
+  addSphere(st,2.4,2.8,2.4,M.white,0,10.0,0);
+  st.position.set(cx-getZoneRoadWidth(450)/2-14,y,lz);
+  st.rotation.y=ang+Math.PI/2;
+  parent.add(st);
+  createBengaliRoadsideBoard(parent,450,chunkCenter,"চট্টগ্রাম রেলওয়ে স্টেশন");
+ }
+ // Biplob Udyan (2 No. Gate ~23,950m)
+ if(23950>=startM&&23950<endM){
+  const wz=-23950,cx=getRoadCenterX(wz),y=getBaseRoadY(23950),lz=wz-chunkCenter;
+  const park=new THREE.Group();
+  addBox(park,14,0.4,18,M.grass,0,0.2,0,false);
+  addCylinder(park,0.8,5.5,M.gold,0,2.75,0);
+  addBox(park,3.2,0.5,3.2,M.white,0,0.6,0);
+  park.position.set(cx+getZoneRoadWidth(23950)/2+11,y,lz);
+  parent.add(park);
+  createBengaliRoadsideBoard(parent,23950,chunkCenter,"বিপ্লব উদ্যান • ২ নং গেট");
+ }
+ // Bahaddarhat Bus Terminal (~33,450m)
+ if(33450>=startM&&33450<endM){
+  const wz=-33450,cx=getRoadCenterX(wz),y=getBaseRoadY(33450),lz=wz-chunkCenter,ang=getRoadTangentAngle(wz);
+  const term=new THREE.Group();
+  addBox(term,24,0.4,18,M.sidewalk,0,0.2,0,false);
+  addBox(term,22,1.2,16,M.green,0,6.2,0);
+  for(const px of [-8,0,8])addCylinder(term,0.35,6.0,M.steel,px,3.0,6);
+  term.position.set(cx-getZoneRoadWidth(33450)/2-16,y,lz);
+  term.rotation.y=ang+Math.PI/2;
+  parent.add(term);
+  createBengaliRoadsideBoard(parent,33450,chunkCenter,"বহদ্দারহাট বাস টার্মিনাল");
  }
 
  // Anderkilla / Jamiatul Falah Mosque Silhouette (around 4,500m & 12,200m)
@@ -7606,7 +7764,7 @@ function updateRailwaySystem(dt){
   b.pivot.rotation.z=THREE.MathUtils.lerp(b.pivot.rotation.z,target,Math.min(1,dt*2.8));
  }
  const gap=c.meters-distance;
- if(missions[activeMissionIndex]?.type==="railway_crossing"&&a.state==="passing"&&Math.abs(gap)<18&&(Math.abs(speed)<3||(gap>4&&gap<10))){
+ if(missions[activeMissionIndex]?.type==="railway_crossing"&&(a.state==="warning"||a.state==="lowering"||a.state==="passing")&&Math.abs(gap)<24&&(Math.abs(speed)<4||(gap>3&&gap<12))){
   missionState.railwayWaited=true;
   missionState.railwayTarget=c.meters;
  }
@@ -7660,8 +7818,8 @@ function updatePolicePursuit(dt){
   const pCar=createTrafficVehicle("CAR",roadOffset,spawnZ,-1,onFlyover);
   pCar.isPolice=true;
   pCar.baseSpeed=36;
-  const b1=addBox(pCar.group,.4,.18,.22,M.policeBeaconBlue,-.4,1.4,0);
-  const b2=addBox(pCar.group,.4,.18,.22,M.policeBeaconRed,.4,1.4,0);
+  const b1=addBox(pCar.group,.4,.18,.22,M.policeBeaconBlue,-.4,1.76,0);
+  const b2=addBox(pCar.group,.4,.18,.22,M.policeBeaconRed,.4,1.76,0);
   policeCarLights.push({blue:b1,red:b2});
   pursuitUnits.push(pCar);
   traffic.push(pCar);
@@ -7688,7 +7846,7 @@ function updatePassengerSystem(){
     const dest=passengerStops.find(s=>s.meters>stop.meters)||passengerStops[0];
     if(dest.meters>stop.meters){
      activePassenger={from:stop.name,to:dest.name,destMeters:dest.meters,fare:450+Math.floor(Math.random()*250)};
-     showToast(`🚕 "ভাই ${stop.name} থেকে ${dest.name} যাবো, চলেন!" • ভাড়া ${activePassenger.fare} BDT`);
+     showToast(`🚕 "ভাই ${stop.name} থেইক্যা ${dest.name} যাইয়ুম, চলেন!" • ভাড়া ${activePassenger.fare} BDT`);
      break;
     }
    }
@@ -7700,7 +7858,7 @@ function updatePassengerSystem(){
    coins+=total;
    updateStats();
    saveGame();
-   showToast(`🚕 "ভাই ${activePassenger.to} মোড়ে নামায় দেন!" • +${total} BDT`);
+   showToast(`🚕 "ভাই ${activePassenger.to} মোড়-অত নামাই দিয়েন!" • +${total} BDT`);
    activePassenger=null;
   }
  }
@@ -8048,3 +8206,4 @@ boot();
 </script>
 </body>
 </html>
+```
