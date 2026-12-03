@@ -1477,6 +1477,12 @@ const constructionZones=[
  {id:"cz_3",name:"হাটহাজারী সড়ক প্রশস্তকরণ কাজ",en:"HATHAZARI ROAD EXPANSION",startM:49200,endM:49750,blockedSide:1}
 ];
 
+const landslideZones=[
+ {id:"ls_1",name:"পাহাড় ধস সতর্কতা • পাথর এড়িয়ে চলুন",meters:72400,side:1},
+ {id:"ls_2",name:"কাপ্তাই পাহাড়ি পাথর পতন জোন",meters:78900,side:1},
+ {id:"ls_3",name:"রাঙ্গামাটি ভূমিধস এলাকা",meters:86200,side:-1}
+];
+
 /* BENGALI COMMERCIAL BILLBOARDS & SHOP SIGNBOARDS */
 const bengaliBillboards=[
  {headline:"সেরা দামে স্মার্টফোন কিনুন",sub:"জিইসি ডিজিটাল সেন্টার • ০% ইএমআই সুবিধা",badge:"মেগা অফার",bg1:"#0c2442",bg2:"#184e77",accent:"#ffd166"},
@@ -1576,8 +1582,8 @@ const BRANCH_ROUTES=[
   id:"branch_patenga",
   name:"PATENGA SEA BEACH RD",
   bn:"পতেঙ্গা সী বিচ রোড",
-  entryM:1400,
-  exitM:2100,
+  entryM:2600,
+  exitM:3350,
   side:-1,
   maxOffset:46,
   theme:"beach",
@@ -1588,8 +1594,8 @@ const BRANCH_ROUTES=[
   id:"branch_crb",
   name:"CRB HILL LOOP",
   bn:"সিআরবি হিল লুপ",
-  entryM:7500,
-  exitM:8300,
+  entryM:7850,
+  exitM:8650,
   side:-1,
   maxOffset:44,
   theme:"crb",
@@ -1697,15 +1703,40 @@ function getBranchTangentAngle(branch,meters){
 }
 
 function getRoadFrame(meters){
- const worldZ=-meters;
- const cx=getRoadCenterX(worldZ);
- const angle=getRoadTangentAngle(worldZ);
+ const wz=-meters;
+ const cx=getRoadCenterX(wz);
+ const angle=getRoadTangentAngle(wz);
  const y=getBaseRoadY(meters);
  return{
-  cx,y,z:worldZ,angle,
+  cx,y,z:wz,angle,
   rightX:Math.cos(angle),
   rightZ:-Math.sin(angle)
  };
+}
+
+function projectToHighway(wx,wz,hintM){
+ const baseM=Math.max(0,Number.isFinite(hintM)?hintM:-wz);
+ let bestM=baseM,bestD2=Infinity;
+ const lo=Math.max(0,baseM-32),hi=baseM+32;
+ for(let m=lo;m<=hi;m+=4){
+  const f=getRoadFrame(m);
+  const dx=wx-f.cx,dz=wz-f.z;
+  const d2=dx*dx+dz*dz;
+  if(d2<bestD2){bestD2=d2;bestM=m;}
+ }
+ for(let step=1.5;step>=0.25;step*=0.5){
+  const a=Math.max(0,bestM-step*2),b=bestM+step*2;
+  for(let m=a;m<=b;m+=step){
+   const f=getRoadFrame(m);
+   const dx=wx-f.cx,dz=wz-f.z;
+   const d2=dx*dx+dz*dz;
+   if(d2<bestD2){bestD2=d2;bestM=m;}
+  }
+ }
+ const frame=getRoadFrame(bestM);
+ const dx=wx-frame.cx,dz=wz-frame.z;
+ const offset=dx*frame.rightX+dz*frame.rightZ;
+ return{m:bestM,roadOffset:offset,frame};
 }
 
 function isClearOfRoadCorridor(worldX,worldZ,minClearance){
@@ -1879,7 +1910,12 @@ let photoZoomDist=9.5;
 
 let speed=0;
 let roadOffset=-6.8;
+let worldX=-6.8;
 let worldZ=0;
+let carHeading=0;
+let lateralVel=0;
+let engineStallTimer=0;
+let playerVehicleDims={halfW:1.07,halfL:2.38};
 let playerY=0;
 let onFlyover=false;
 let velocityX=0;
@@ -2118,6 +2154,14 @@ function loadSave(){
   weather=validWeathers.includes(d.weather)?d.weather:"clear";
   if(["low","medium","high"].includes(d.trafficDensity))trafficDensity=d.trafficDensity;
   worldZ=Number.isFinite(d.worldZ)?d.worldZ:-distance;
+  if(Number.isFinite(d.worldX))worldX=d.worldX;
+  else worldX=getRoadCenterX(worldZ)+roadOffset*Math.cos(getRoadTangentAngle(worldZ));
+  if(Number.isFinite(d.carHeading))carHeading=d.carHeading;
+  else carHeading=getRoadTangentAngle(worldZ);
+  if(Number.isFinite(d.policeHeat))policeHeat=THREE.MathUtils.clamp(d.policeHeat,0,100);
+  if(["P","R","N","D"].includes(d.gear))gear=d.gear;
+  if(Number.isFinite(d.tireWear))tireWear=THREE.MathUtils.clamp(d.tireWear,0,100);
+  if(Number.isFinite(d.autoCycleClock))autoCycleClock=d.autoCycleClock%1;
   timeOfDay=["day","evening","night"].includes(d.time)?d.time:"day";
   timeMode=(d.timeMode==="auto"||d.time==="auto")?"auto":"manual";
   graphicsQuality=["low","medium","high","ultra"].includes(d.quality)?d.quality:"ultra";
@@ -2164,7 +2208,13 @@ function saveGame(){
    totalDistance,
    weather,
    trafficDensity,
+   worldX,
    worldZ,
+   carHeading,
+   policeHeat,
+   gear,
+   tireWear,
+   autoCycleClock,
    time:timeOfDay,
    timeMode,
    quality:graphicsQuality,
@@ -2290,8 +2340,8 @@ const carCubeCamera=new THREE.CubeCamera(0.6,420,carCubeRT);
 let cubeCamTick=0;
 function renderOnce(){
  if(renderer&&scene&&camera){
-  if((graphicsQuality==="ultra"||graphicsQuality==="high")&&running&&!paused&&cameraMode!==0){
-   cubeCamTick=(cubeCamTick+1)%4;
+  if(graphicsQuality==="ultra"&&running&&!paused&&cameraMode!==0){
+   cubeCamTick=(cubeCamTick+1)%12;
    if(cubeCamTick===0){
     player.visible=false;
     carCubeCamera.position.set(player.position.x,playerY+1.25,player.position.z);
@@ -3067,6 +3117,13 @@ function prepareCustomGLBModel(model){
   return;
  }
  customCarModel=model;
+ const finalBox=new THREE.Box3().setFromObject(model);
+ const finalSize=new THREE.Vector3();
+ finalBox.getSize(finalSize);
+ playerVehicleDims={
+  halfW:Math.max(0.65,(finalSize.x||2.1)*0.5),
+  halfL:Math.max(1.0,(finalSize.z||4.75)*0.5)
+ };
  glbLoadStatus="Custom .GLB active";
  if($("glbStatusNote"))$("glbStatusNote").textContent=glbLoadStatus;
  if(initialized&&vehicles[selectedVehicle]?.type==="glb"&&!running){
@@ -3373,6 +3430,7 @@ function buildPlayerVehicle(){
 
  const v=vehicles[selectedVehicle];
  const tune=vehicleTunes[selectedVehicle];
+ playerVehicleDims={halfW:(v.width||2.12)*0.5,halfL:(v.length||4.75)*0.5};
  setupVehicleLights();
 
  if(v.type==="glb"&&customCarModel){
@@ -4871,14 +4929,16 @@ function buildContinuousRoadGeometry(startM,endM,chunkCenter,steps,roadMat,isMou
   // Grass / Hill-Slope Side Aprons (angled down slightly on valley side in mountains)
   const apIn=cOut;
   const apOut=cOut+apronWidth;
-  const leftOuterY=isMountain?(y-14.0):(y-0.24);
-  const rightOuterY=isMountain?(y+4.5):(y-0.24);
+  const leftOuterY=isMountain?(y-14.0):(openLeftCurb?y-0.75:y-0.24);
+  const rightOuterY=isMountain?(y+4.5):(openRightCurb?y-0.75:y-0.24);
+  const leftInnerY=openLeftCurb?(y-0.55):(y-0.14);
+  const rightInnerY=openRightCurb?(y-0.55):(y-0.14);
   leftApronPos.push(
    f.cx-f.rightX*apOut,leftOuterY,localZ-f.rightZ*apOut,
-   f.cx-f.rightX*apIn,y-0.14,localZ-f.rightZ*apIn
+   f.cx-f.rightX*apIn,leftInnerY,localZ-f.rightZ*apIn
   );
   rightApronPos.push(
-   f.cx+f.rightX*apIn,y-0.14,localZ+f.rightZ*apIn,
+   f.cx+f.rightX*apIn,rightInnerY,localZ+f.rightZ*apIn,
    f.cx+f.rightX*apOut,rightOuterY,localZ+f.rightZ*apOut
   );
 
@@ -5312,6 +5372,24 @@ function createRoadChunk(index){
   }
  }
 
+ for(const ls of landslideZones){
+  if(ls.meters>=startM&&ls.meters<endM){
+   const lf=getRoadFrame(ls.meters);
+   const rGroup=new THREE.Group();
+   for(let r=0;r<5;r++){
+    const rock=new THREE.Mesh(sphereGeo,M.hillRockCut);
+    const sz=0.75+seeded(ls.meters+r)*0.95;
+    rock.scale.set(sz*1.3,sz*0.9,sz*1.1);
+    rock.position.set(ls.side*(5.2+r*0.75),sz*0.45,(r-2)*2.1);
+    rGroup.add(rock);
+   }
+   rGroup.position.set(lf.cx,lf.y,lf.z-center);
+   rGroup.rotation.y=lf.angle;
+   group.add(rGroup);
+   createRangamatiSign(group,lf.cx+lf.rightX*(ls.side*9.5),lf.y,(lf.z-center)+lf.rightZ*(ls.side*9.5),lf.angle,ls.meters);
+  }
+ }
+
  // Render Branching Side Roads (Patenga, CRB, Foy's Lake, Kaptai Dam) with realistic flared slip-road junctions
  for(const br of BRANCH_ROUTES){
   if(endM>=br.entryM-40&&startM<=br.exitM+40){
@@ -5329,7 +5407,7 @@ function createRoadChunk(index){
      const tExit=THREE.MathUtils.clamp((br.exitM-m)/75,0,1);
      const mouthBlend=Math.min(tEntry,tExit);
      const hw=baseHw+2.4*(1-mouthBlend);
-     const roadY=f.y+(mouthBlend<0.35?0.008:0.02);
+     const roadY=f.y+(0.012+0.022*mouthBlend);
      const bx=f.cx+f.rightX*effLat;
      const bz=(f.z-center)+f.rightZ*effLat;
      bPos.push(bx-f.rightX*hw,roadY,bz-f.rightZ*hw, bx+f.rightX*hw,roadY,bz+f.rightZ*hw);
@@ -5382,6 +5460,19 @@ function createRoadChunk(index){
      addBox(dam,10,11,0.6,M.lake,0,5,3.2);
      dam.position.set(mf.cx+mf.rightX*(mLat-18),mf.y-4,(mf.z-center)+mf.rightZ*(mLat-18));
      dam.rotation.y=mf.angle;group.add(dam);
+    }
+    for(let bmM=bStart+35;bmM<bEnd-25;bmM+=55){
+     const bf=getRoadFrame(bmM);
+     const bLat=getBranchLateralOffset(br,bmM);
+     const lx=bf.cx+bf.rightX*(bLat-6.2);
+     const lz=(bf.z-center)+bf.rightZ*(bLat-6.2);
+     const lp=new THREE.Group();
+     addBox(lp,.16,5.2,.16,M.black,0,2.6,0);
+     addBox(lp,1.8,.1,.1,M.black,0.8,5.2,0);
+     addBox(lp,.5,.16,.3,isStreetLit?M.lamp:M.lampOff,1.4,5.1,0);
+     lp.position.set(lx,bf.y,lz);
+     lp.rotation.y=bf.angle;
+     group.add(lp);
     }
    }
    if(br.entryM-90>=startM&&br.entryM-90<endM){
@@ -5785,9 +5876,8 @@ function updateTraffic(dt){
   if(!arr){arr=[];trafficBuckets.set(b,arr);}
   arr.push(c);
  }
- const playerVeh=vehicles[selectedVehicle]||vehicles[1];
- const playerHalfW=(playerVeh.width||2.1)*0.5;
- const playerHalfL=(playerVeh.length||4.75)*0.5;
+ const playerHalfW=playerVehicleDims.halfW;
+ const playerHalfL=playerVehicleDims.halfL;
 
  for(let idx=0;idx<traffic.length;idx++){
   const car=traffic[idx];
@@ -6208,6 +6298,19 @@ function updateHighwayEvents(dt){
     flashPoliceOverlay();
     showToast(`🚦 লাল সিগন্যাল অমান্য! জরিমানা -${fine} BDT`);
     updateStats();
+   }
+  }
+ }
+
+ for(const ls of landslideZones){
+  const dLs=ls.meters-distance;
+  if(dLs>0&&dLs<180&&!activeBanner){
+   activeBanner={text:`⚠️ ${ls.name} (${Math.round(dLs)}M)`,cls:"toll"};
+  }
+  if(Math.abs(distance-ls.meters)<6&&!activeBranch&&!onFlyover){
+   if(Math.sign(roadOffset)===ls.side&&Math.abs(roadOffset)>4.4&&Math.abs(speed)>12&&performance.now()-lastCollision>850){
+    handleCollision(Math.abs(speed)*0.6+18,player.position.x,player.position.z);
+    showToast("🪨 পাহাড়ি পাথরে ধাক্কা লেগেছে!");
    }
   }
  }
@@ -6747,7 +6850,7 @@ const cameraPosition=new THREE.Vector3();
 const camRaycaster=new THREE.Raycaster();
 const camRayOrigin=new THREE.Vector3();
 const camRayDir=new THREE.Vector3();
-const FOOTBRIDGE_METERS=[1200,19200,28300];
+const FOOTBRIDGE_METERS=[280,14200,26400];
 let activeCamPullBack=14.8;
 
 function getOverheadCeilingY(meters,baseY){
@@ -6793,7 +6896,7 @@ function updateCamera(dt){
   camera.updateProjectionMatrix();
  }
 
- const roadAngle=activeBranch?getBranchTangentAngle(activeBranch,distance):getRoadTangentAngle(worldZ);
+ const roadAngle=carHeading;
  const sinA=Math.sin(roadAngle);
  const cosA=Math.cos(roadAngle);
 
@@ -7119,10 +7222,12 @@ function updateEngine(){
  if(!audioContext||!engineOsc1)return;
 
  const tune=vehicleTunes[selectedVehicle]||{turbo:0};
+ const vTypeAudio=vehicles[selectedVehicle]?.type||"car";
  const absSpeed=Math.abs(speed);
- const gearSpan=36;
+ const gearSpan=vTypeAudio==="bike"?28:(vTypeAudio==="coach"||vTypeAudio==="covered_van"?32:36);
  const gearProgress=(absSpeed%gearSpan)/gearSpan;
- const baseFreq=38+gearProgress*48+(absSpeed*0.22)+(nitroActive?35:0)+(tune.turbo*3);
+ const typePitch=vTypeAudio==="bike"?1.55:(vTypeAudio==="cng"||vTypeAudio==="ebike_rick"?1.32:(vTypeAudio==="coach"||vTypeAudio==="covered_van"||vTypeAudio==="minibus"?0.68:1.0));
+ const baseFreq=(38+gearProgress*48+(absSpeed*0.22)+(nitroActive?35:0)+(tune.turbo*3))*typePitch;
 
  engineOsc1.frequency.setTargetAtTime(baseFreq,audioContext.currentTime,.06);
  engineOsc2.frequency.setTargetAtTime(baseFreq*2.01,audioContext.currentTime,.06);
@@ -7532,27 +7637,31 @@ function updatePlayerStep(dt,isFinalStep){
   speed=THREE.MathUtils.lerp(speed,0,dt*.25)-slopeGravity*0.55*dt;
  }
 
- const activeInputSteer=THREE.MathUtils.clamp(
+ const rawInputSteer=THREE.MathUtils.clamp(
   (steering+(steerAssist==="tilt"?gyroSteer:0))*steerSensitivitySetting,-1,1
  );
+ const deadzone=0.04;
+ const absRaw=Math.abs(rawInputSteer);
+ const curvedInputSteer=absRaw<=deadzone?0:Math.sign(rawInputSteer)*Math.pow((absRaw-deadzone)/(1-deadzone),1.75);
 
  const absSpdNow=Math.abs(speed);
- const steerResponse=absSpdNow>90?0.009:0.0025;
- smoothSteer=THREE.MathUtils.lerp(smoothSteer,activeInputSteer,1-Math.pow(steerResponse,dt));
+ const steerResponse=absSpdNow>90?0.16:(absSpdNow>40?0.09:0.045);
+ smoothSteer=THREE.MathUtils.lerp(smoothSteer,curvedInputSteer,1-Math.pow(steerResponse,dt));
 
  const ms=speed/3.6;
  const wheelLockedNoAbs=(!absEnabled&&brakeInput>0.78&&absSpdNow>40&&gripFactor<0.85);
  const steerLockMult=wheelLockedNoAbs?0.45:1.0;
  const steerSensitivity=(vehicle.handling||1.0)*gripFactor*steerLockMult;
  const wheelbase=vehicle.wheelbase||2.75;
- const maxWheelAngle=0.46*(1-Math.min(0.62,absSpdNow/230))*steerSensitivity*(2.75/wheelbase);
+ const maxWheelAngle=(0.25/(1+absSpdNow/46))*steerSensitivity*(2.75/wheelbase);
  const dirSign=speed<-0.2?-1:1;
  const steerAngle=smoothSteer*maxWheelAngle;
  const targetYawOffset=THREE.MathUtils.clamp(
-  -steerAngle*dirSign*(0.65+Math.min(absSpdNow/110,0.45)),
-  -0.46,0.46
+  -steerAngle*dirSign*(0.45+Math.min(absSpdNow/140,0.25)),
+  -0.28,0.28
  );
- const yawRate=(absSpdNow<0.5)?0:THREE.MathUtils.clamp((ms/wheelbase)*Math.sin(steerAngle), -1.65, 1.65);
+ const maxSafeYaw=Math.min(1.05,5.8/Math.max(4.5,Math.abs(ms)));
+ const yawRate=(absSpdNow<0.5)?0:THREE.MathUtils.clamp((ms/wheelbase)*Math.sin(steerAngle),-maxSafeYaw,maxSafeYaw);
  const escStability=(escEnabled&&driveMode!=="drift")?0.06:0.18;
  const steerReturnRate=Math.abs(activeInputSteer)>0.05?0.012:escStability;
  carYawOffset=THREE.MathUtils.lerp(
@@ -7566,62 +7675,63 @@ function updatePlayerStep(dt,isFinalStep){
  const lateralG=(ms*yawRate)/9.81;
  bodyRoll=THREE.MathUtils.lerp(bodyRoll,THREE.MathUtils.clamp(lateralG*0.048,-0.075,0.075),Math.min(1,dt*8));
 
- const stepTangent=activeBranch?getBranchTangentAngle(activeBranch,distance):getRoadTangentAngle(worldZ);
- const forwardCos=Math.cos(carYawOffset);
- const lateralSin=-Math.sin(carYawOffset);
- const ds=(ms*forwardCos)*dt;
-
- worldZ=Math.min(0,worldZ-ds*Math.cos(stepTangent));
- distance=Math.max(0,-worldZ);
- const nextTangent=activeBranch?getBranchTangentAngle(activeBranch,distance):getRoadTangentAngle(worldZ);
- let curveDelta=nextTangent-stepTangent;
- if(curveDelta>Math.PI)curveDelta-=Math.PI*2;
- if(curveDelta<-Math.PI)curveDelta+=Math.PI*2;
- if(absSpdNow>0.8){
-  carYawOffset=THREE.MathUtils.clamp(carYawOffset-curveDelta*0.92,-0.78,0.78);
+ // True World-Space Steering & Motion (ZERO auto-turn on curves!)
+ if(engineStallTimer>0){
+  engineStallTimer=Math.max(0,engineStallTimer-dt);
+  speed=THREE.MathUtils.lerp(speed,0,dt*2.5);
  }
- totalDistance+=Math.abs(ms*dt);
- if(gear!=="R"&&ms>0){
-  missionState.forwardDist+=Math.max(0,ds);
- }
+ const signedYawRate=(absSpdNow<0.5)?0:THREE.MathUtils.clamp(-(ms/wheelbase)*Math.sin(steerAngle),-maxSafeYaw,maxSafeYaw);
+ carHeading+=signedYawRate*dt;
+ if(carHeading>Math.PI)carHeading-=Math.PI*2;
+ if(carHeading<-Math.PI)carHeading+=Math.PI*2;
 
- // Check Branch Junction Entry & Exit (smooth slip-road entry)
- if(!activeBranch&&!onFlyover){
-  const mainHalfW=getZoneRoadWidth(distance)*0.5;
+ const targetLatVel=(driveMode==="drift"?1.0:0.18)*ms*Math.sin(-carYawOffset*0.5);
+ lateralVel=THREE.MathUtils.lerp(lateralVel,targetLatVel,1-Math.pow(vehicle.driftSlide,dt));
+
+ const prevDist=distance;
+ const ds=ms*dt;
+ worldX-=Math.sin(carHeading)*ds-Math.cos(carHeading)*lateralVel*dt;
+ worldZ-=Math.cos(carHeading)*ds+Math.sin(carHeading)*lateralVel*dt;
+ if(worldZ>12){worldZ=12;speed=Math.max(0,speed);}
+
+ const proj=projectToHighway(worldX,worldZ,distance);
+ distance=proj.m;
+ const mainFrame=proj.frame;
+ let mainOffset=proj.roadOffset;
+
+ let prevBranch=activeBranch;
+ activeBranch=null;
+ if(!onFlyover){
   for(const br of BRANCH_ROUTES){
-   if(distance>=br.entryM-15&&distance<=br.entryM+95){
-    if(branchSteerPrompted!==br.id){
+   if(distance>=br.entryM-12&&distance<=br.exitM+12){
+    if(distance<=br.entryM+95&&branchSteerPrompted!==br.id){
      branchSteerPrompted=br.id;
-     showToast(`↰ ${br.name} AHEAD • KEEP ${br.side<0?"LEFT":"RIGHT"} TO ENTER`);
+     showToast(`↰ ${br.name} AHEAD • STEER ${br.side<0?"LEFT":"RIGHT"} TO ENTER`);
     }
-    const onBranchSide=(roadOffset*br.side)>1.5;
-    const onSlipRoad=(roadOffset*br.side)>(mainHalfW-4.8);
-    const deliberateTurn=(smoothSteer*br.side>0.18)||(turnSignal===br.side);
-    if(onSlipRoad||(onBranchSide&&deliberateTurn)){
-     const curBranchLat=getBranchLateralOffset(br,distance);
+    const brLat=getBranchLateralOffset(br,THREE.MathUtils.clamp(distance,br.entryM,br.exitM));
+    const distToBranch=Math.abs(mainOffset-brLat);
+    const onBranchSurface=distToBranch<7.2&&Math.abs(brLat)>2.0&&(mainOffset*br.side>2.5);
+    if(onBranchSurface||(prevBranch===br&&distance>=br.entryM&&distance<=br.exitM&&distToBranch<10.5)){
      activeBranch=br;
-     roadOffset=THREE.MathUtils.clamp(roadOffset-curBranchLat,-4.6,4.6);
-     velocityX=0;
-     if(turnSignal===br.side){
-      coins+=75;
-      showToast(`✅ ENTERED ${br.name} • +75 BDT SIGNAL BONUS`);
-     }else{
-      showToast(`🛣️ ENTERED ${br.name}`);
+     roadOffset=mainOffset-brLat;
+     if(prevBranch!==br){
+      if(turnSignal===br.side){coins+=75;showToast(`✅ ENTERED ${br.name} • +75 BDT SIGNAL BONUS`);}
+      else showToast(`🛣️ ENTERED ${br.name}`);
+      updateStats();
      }
-     updateStats();
      break;
     }
    }
   }
- }else if(activeBranch){
-  if(distance>=activeBranch.exitM||distance<activeBranch.entryM-18){
-   const mainHalfW=getZoneRoadWidth(distance)*0.5;
-   const curBranchLat=getBranchLateralOffset(activeBranch,distance);
-   showToast(`🛣️ REJOINED MAIN HIGHWAY FROM ${activeBranch.name}`);
-   roadOffset=THREE.MathUtils.clamp(curBranchLat+roadOffset,-mainHalfW+1.8,mainHalfW-1.8);
-   velocityX=0;
-   activeBranch=null;
-  }
+ }
+ if(!activeBranch){
+  if(prevBranch)showToast(`🛣️ REJOINED MAIN HIGHWAY FROM ${prevBranch.name}`);
+  roadOffset=mainOffset;
+ }
+
+ totalDistance+=Math.abs(ds);
+ if(gear!=="R"&&distance>prevDist){
+  missionState.forwardDist+=(distance-prevDist);
  }
 
  // Rangamati 95 KM+ Scenic Summit & U-Turn Loop
@@ -7644,10 +7754,7 @@ function updatePlayerStep(dt,isFinalStep){
   tireWear=Math.min(100,tireWear+0.0018*absSpdNow*driftMult*brakeWear*dt);
  }
 
- const lowSpdTurn=Math.min(1,absSpdNow/22)*smoothSteer*2.4*steerSensitivity*dirSign;
- const targetVx=(ms*lateralSin)+lowSpdTurn;
- velocityX=THREE.MathUtils.lerp(velocityX,targetVx,1-Math.pow(vehicle.driftSlide,dt));
- roadOffset+=velocityX*dt;
+ velocityX=lateralVel;
 
  const baseRoadY=getBaseRoadY(distance);
  const deckY=getFlyoverDeckY(distance);
@@ -7772,28 +7879,32 @@ function updatePlayerStep(dt,isFinalStep){
   }
  }
 
- // Monsoon Waterlogging Hydroplaning & Splashes
+ // Monsoon Waterlogging Hydroplaning, Splashes & Engine Stall Risk
  if(isWet&&!onFlyover&&Math.abs(speed)>18){
   for(const wz of waterlogZones){
    if(distance>=wz.startM&&distance<=wz.endM&&Math.sign(roadOffset)===wz.side&&Math.abs(roadOffset)>2.0){
     speed*=Math.max(0.85,1-0.42*dt);
-    roadOffset+=wz.side*Math.sin(performance.now()*0.015)*1.2*dt;
+    carHeading+=wz.side*Math.sin(performance.now()*0.015)*0.35*dt;
     spawnWaterSplash(player.position.x,player.position.z,4);
     playSplashSound();
+    if((weather==="heavy_rain"||weather==="thunderstorm")&&Math.abs(speed)>75&&engineStallTimer<=0){
+     engineStallTimer=2.2;
+     showToast("🌊 জলাবদ্ধতায় ইঞ্জিন সাময়িক বন্ধ! গতি কমান");
+    }
     break;
    }
   }
  }
 
- const mainFrame=getRoadFrame(distance);
- const branchLat=activeBranch?getBranchLateralOffset(activeBranch,distance):0;
- const roadCenterX=mainFrame.cx+branchLat*mainFrame.rightX;
- const roadCenterZ=mainFrame.z+branchLat*mainFrame.rightZ;
+ const branchLat=activeBranch?getBranchLateralOffset(activeBranch,THREE.MathUtils.clamp(distance,activeBranch.entryM,activeBranch.exitM)):0;
+ const totalLat=branchLat+roadOffset;
+ worldX=mainFrame.cx+totalLat*mainFrame.rightX;
+ worldZ=mainFrame.z+totalLat*mainFrame.rightZ;
  const roadTangent=activeBranch?getBranchTangentAngle(activeBranch,distance):mainFrame.angle;
  const rampSlope=onFlyover?getFlyoverSlope(distance):getBaseRoadSlope(distance);
 
- player.position.x=roadCenterX+roadOffset*Math.cos(roadTangent);
- player.position.z=roadCenterZ-roadOffset*Math.sin(roadTangent);
+ player.position.x=worldX;
+ player.position.z=worldZ;
  player.position.y=playerY;
 
  // Vehicle Dirt accumulation in rain/offroad/mountain (supports both procedural & GLB)
@@ -7821,10 +7932,8 @@ function updatePlayerStep(dt,isFinalStep){
 
  const isBike=(vehicles[selectedVehicle]?.type==="bike");
  const driftYawBonus=driveMode==="drift"?0.16:0.06;
- const targetRotation=roadTangent+carYawOffset-smoothSteer*driftYawBonus;
- player.rotation.y=THREE.MathUtils.lerp(
-  player.rotation.y,targetRotation,1-Math.pow(.01,dt)
- );
+ const targetRotation=carHeading+carYawOffset*0.35-smoothSteer*driftYawBonus;
+ player.rotation.y=targetRotation;
 
  const bikeLean=isBike?(smoothSteer*0.36*Math.min(1,absSpdNow/45)):0;
  vehicleBody.rotation.z=THREE.MathUtils.lerp(
@@ -8619,7 +8728,10 @@ function restartGame(){
  triggeredSpeedTraps.clear();
  triggeredRedLights.clear();
 
- player.position.set(getRoadCenterX(0)+roadOffset,0,0);
+ worldX=getRoadCenterX(0)+roadOffset;
+ carHeading=0;
+ lateralVel=0;
+ player.position.set(worldX,0,0);
  player.rotation.set(0,0,0);
  lastLocation=-1;
 
@@ -9075,7 +9187,7 @@ function changeSteering(e){
  const dy=e.clientY-cy;
  const distFromCenter=Math.hypot(dx,dy);
 
- const swipeVal=THREE.MathUtils.clamp(dx/(rect.width*.40),-1,1);
+ const swipeVal=THREE.MathUtils.clamp(dx/(rect.width*.50),-1,1);
  let angularVal=0;
  if(distFromCenter>14){
   const curAngle=Math.atan2(dy,dx);
@@ -9087,10 +9199,10 @@ function changeSteering(e){
    let delta=curAngle-steerLastAngle;
    if(delta>Math.PI)delta-=Math.PI*2;
    if(delta<-Math.PI)delta+=Math.PI*2;
-   steerAccumAngle=THREE.MathUtils.clamp(steerAccumAngle+delta,-Math.PI*0.75,Math.PI*0.75);
+   steerAccumAngle=THREE.MathUtils.clamp(steerAccumAngle+delta,-Math.PI*0.9,Math.PI*0.9);
    steerLastAngle=curAngle;
   }
-  angularVal=THREE.MathUtils.clamp(steerAccumAngle/(Math.PI*0.65),-1,1);
+  angularVal=THREE.MathUtils.clamp(steerAccumAngle/(Math.PI*0.85),-1,1);
  }
  touchSteering=Math.abs(angularVal)>Math.abs(swipeVal)*0.7?angularVal:swipeVal;
  steering=THREE.MathUtils.clamp(touchSteering+keyboardSteerValue(),-1,1);
@@ -9485,7 +9597,11 @@ $("resetCarBtn").addEventListener("click",()=>{
  const mf=getRoadFrame(distance);
  const bLat=activeBranch?getBranchLateralOffset(activeBranch,distance):0;
  const rt=activeBranch?getBranchTangentAngle(activeBranch,distance):mf.angle;
- player.position.set(mf.cx+bLat*mf.rightX+roadOffset*Math.cos(rt),playerY,mf.z+bLat*mf.rightZ-roadOffset*Math.sin(rt));
+ worldX=mf.cx+(bLat+roadOffset)*mf.rightX;
+ worldZ=mf.z+(bLat+roadOffset)*mf.rightZ;
+ carHeading=rt;
+ lateralVel=0;
+ player.position.set(worldX,playerY,worldZ);
  player.rotation.y=rt;
  playTickSound(true);
  showToast("VEHICLE RECOVERED ON LANE");
@@ -9556,8 +9672,10 @@ function syncSunToPlayer(){
 
 function initializeWorld(){
  playerY=getBaseRoadY(distance);
- player.position.set(getRoadCenterX(-distance)+roadOffset,playerY,-distance);
- player.rotation.y=getRoadTangentAngle(-distance);
+ if(!Number.isFinite(worldX))worldX=getRoadCenterX(-distance)+roadOffset;
+ if(!Number.isFinite(carHeading))carHeading=getRoadTangentAngle(-distance);
+ player.position.set(worldX,playerY,worldZ);
+ player.rotation.y=carHeading;
  syncSunToPlayer();
 
  buildBengaliBillboardTextures();
@@ -9719,6 +9837,8 @@ async function boot(){
   $("loadingStatus").textContent="GENERATING CHATTOGRAM TO RANGAMATI WORLD...";
   initializeWorld();
   updateGearButtons();
+  const isTouchDev=window.matchMedia&&window.matchMedia("(pointer:coarse)").matches;
+  if($("mobileHint"))$("mobileHint").textContent=isTouchDev?"STEER WHEEL • GAS / BRAKE PEDALS • TAP MINIMAP":"STEER [A/D] • GAS/BRAKE [W/S] • [Q/E] SIGNAL • [H] HORN";
   renderOnce();
  }catch(err){
   console.error("World initialization error:",err);
@@ -10356,16 +10476,20 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
   }
  }
 
- // Local Bengali businesses
+ // Local Bengali businesses & Iconic Chattogram Neighborhood Signboards
  const localBoards=[
+  {m:1100,label:"আগ্রাবাদ বাণিজ্যিক এলাকা"},
+  {m:5100,label:"জামালখান ও আন্দরকিল্লা"},
+  {m:13600,label:"চকবাজার মোড়"},
   {m:19000,label:"মেজবান বাড়ি"},
   {m:28200,label:"চা-সিঙ্গারা"},
+  {m:35800,label:"কালুরঘাট সেতু সংযোগ সড়ক"},
   {m:40200,label:"পেট্রোল ও সিএনজি পাম্প"}
  ];
  for(const board of localBoards)if(board.m>=startM&&board.m<endM)createBengaliRoadsideBoard(parent,board.m,chunkCenter,board.label);
 
- // Pedestrian footbridges at New Market, GEC, Muradpur (aligned to road tangent!)
- const bridges=[1200,19200,28300];
+ // Pedestrian footbridges (placed strictly outside flyover zones!)
+ const bridges=FOOTBRIDGE_METERS;
  for(const m of bridges){
   if(m<startM||m>=endM)continue;
   const wz=-m,cx=getRoadCenterX(wz),y=getBaseRoadY(m),lz=wz-chunkCenter,ang=getRoadTangentAngle(wz);
@@ -11149,7 +11273,11 @@ function teleportToPlace(place){
  const mf=getRoadFrame(distance);
  const bLat=activeBranch?getBranchLateralOffset(activeBranch,distance):0;
  const rt=activeBranch?getBranchTangentAngle(activeBranch,distance):mf.angle;
- player.position.set(mf.cx+bLat*mf.rightX+roadOffset*Math.cos(rt),playerY,mf.z+bLat*mf.rightZ-roadOffset*Math.sin(rt));
+ worldX=mf.cx+(bLat+roadOffset)*mf.rightX;
+ worldZ=mf.z+(bLat+roadOffset)*mf.rightZ;
+ carHeading=rt;
+ lateralVel=0;
+ player.position.set(worldX,playerY,worldZ);
  player.rotation.y=rt;
  lastLocation=-1;
  for(const group of chunks.values())disposeGroup(group);
@@ -11238,7 +11366,10 @@ function getTurnGuidanceText(){
   const gap=br.entryM-distance;
   const routeUsesBranch=activeGpsRoute&&activeGpsRoute.nodes.some(n=>n.id===br.id);
   if(gap>0&&gap<220&&(routeUsesBranch||!targetNodeId)){
-   return `↰ TURN LEFT ONTO ${br.name} IN ${Math.round(gap)}M • USE LEFT INDICATOR [Q]`;
+   const dirWord=br.side<0?"LEFT":"RIGHT";
+   const keyHint=br.side<0?"[Q]":"[E]";
+   const arrow=br.side<0?"↰":"↱";
+   return `${arrow} TURN ${dirWord} ONTO ${br.name} IN ${Math.round(gap)}M • INDICATOR ${keyHint}`;
   }
  }
  const fZone=getFlyoverZone(distance+220);
@@ -11391,7 +11522,10 @@ if($("rangamatiUTurnBtn")){
   $("rangamatiLoopOverlay").classList.add("hidden");
   distance=0;worldZ=0;roadOffset=-6.8;playerY=0;onFlyover=false;activeBranch=null;
   triggeredRangamatiEnd=false;
-  player.position.set(getRoadCenterX(0)+roadOffset,0,0);
+  worldX=getRoadCenterX(0)+roadOffset;
+  carHeading=0;
+  lateralVel=0;
+  player.position.set(worldX,0,0);
   for(const group of chunks.values())disposeGroup(group);
   chunks.clear();waterlogZones=[];
   updateWorld();createTraffic();resumeGame();
