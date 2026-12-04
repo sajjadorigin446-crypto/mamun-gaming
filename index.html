@@ -2113,6 +2113,10 @@ let rainPoints=null;
 let toastTimer=null;
 let steeringPointer=null;
 let customCarModel=null;
+let customCarDims=null;
+const customGlbProtectedGeos=new Set();
+const customGlbProtectedMats=new Set();
+const customGlbProtectedTexs=new Set();
 let glbLoadStatus="Default .GLB ready (or pick from device)";
 let triggeredRedLights=new Set();
 let lastHelperCallTime=0;
@@ -3088,31 +3092,45 @@ function addCylinder(parent,radius,height,mat,x,y,z){
  return m;
 }
 
+function isDescendantOf(obj,root){
+ let cur=obj;
+ while(cur){
+  if(cur===root)return true;
+  cur=cur.parent;
+ }
+ return false;
+}
+
 function disposeGroup(group){
  for(let i=streetLightPools.length-1;i>=0;i--){
-  if(streetLightPools[i].parent===group||!streetLightPools[i].parent){
+  const pool=streetLightPools[i];
+  if(!pool||!pool.parent||isDescendantOf(pool,group)){
    streetLightPools.splice(i,1);
   }
  }
  for(let i=dynamicTollBars.length-1;i>=0;i--){
-  let found=false;
-  group.traverse(o=>{if(o===dynamicTollBars[i].pivot)found=true;});
-  if(found)dynamicTollBars.splice(i,1);
+  const bar=dynamicTollBars[i];
+  if(!bar||!bar.pivot||!bar.pivot.parent||isDescendantOf(bar.pivot,group)){
+   dynamicTollBars.splice(i,1);
+  }
  }
  for(let i=policeCarLights.length-1;i>=0;i--){
-  let found=false;
-  group.traverse(o=>{if(o===policeCarLights[i].blue)found=true;});
-  if(found)policeCarLights.splice(i,1);
+  const pl=policeCarLights[i];
+  if(!pl||!pl.blue||!pl.blue.parent||isDescendantOf(pl.blue,group)){
+   policeCarLights.splice(i,1);
+  }
  }
  for(let i=animatedPedestrians.length-1;i>=0;i--){
-  let found=false;
-  group.traverse(o=>{if(o===animatedPedestrians[i].group)found=true;});
-  if(found)animatedPedestrians.splice(i,1);
+  const ped=animatedPedestrians[i];
+  if(!ped||!ped.group||!ped.group.parent||isDescendantOf(ped.group,group)){
+   animatedPedestrians.splice(i,1);
+  }
  }
  for(let i=trafficSignals.length-1;i>=0;i--){
-  let found=false;
-  group.traverse(o=>{if(o===trafficSignals[i].group)found=true;});
-  if(found)trafficSignals.splice(i,1);
+  const sig=trafficSignals[i];
+  if(!sig||!sig.group||!sig.group.parent||isDescendantOf(sig.group,group)){
+   trafficSignals.splice(i,1);
+  }
  }
  group.traverse(o=>{
   if(!o.isMesh&&!o.isLine)return;
@@ -3177,6 +3195,8 @@ let rubber=material(0x101010,1);
 let interiorMat=material(0x181818,.8);
 protectedMats.add(rubber);
 protectedMats.add(interiorMat);
+protectedMats.add(carPaint);
+protectedMats.add(chrome);
 
 let wheelMeshes=[];
 let headLamps=[];
@@ -3190,6 +3210,8 @@ let frontWheels=[];
 let driver=new THREE.Group();
 let driverSkin=material(characters[0].skin);
 let driverShirt=material(characters[0].shirt);
+protectedMats.add(driverSkin);
+protectedMats.add(driverShirt);
 
 const gltfLoader=new GLTFLoader();
 const dracoLoader=new DRACOLoader();
@@ -3227,14 +3249,42 @@ function prepareCustomGLBModel(model){
   if($("glbStatusNote"))$("glbStatusNote").textContent=glbLoadStatus;
   return;
  }
+ if(customCarModel&&customCarModel!==model){
+  for(const g of customGlbProtectedGeos){protectedGeos.delete(g);g.dispose();}
+  for(const m of customGlbProtectedMats){protectedMats.delete(m);m.dispose();}
+  for(const t of customGlbProtectedTexs){sharedTextures.delete(t);t.dispose();}
+  customGlbProtectedGeos.clear();
+  customGlbProtectedMats.clear();
+  customGlbProtectedTexs.clear();
+ }
  customCarModel=model;
+ model.traverse(child=>{
+  if(!child.isMesh)return;
+  if(child.geometry&&!protectedGeos.has(child.geometry)){
+   protectedGeos.add(child.geometry);
+   customGlbProtectedGeos.add(child.geometry);
+  }
+  const mats=Array.isArray(child.material)?child.material:(child.material?[child.material]:[]);
+  for(const m of mats){
+   if(!m)continue;
+   if(!protectedMats.has(m)){
+    protectedMats.add(m);
+    customGlbProtectedMats.add(m);
+   }
+   if(m.map&&!sharedTextures.has(m.map)){
+    sharedTextures.add(m.map);
+    customGlbProtectedTexs.add(m.map);
+   }
+  }
+ });
  const finalBox=new THREE.Box3().setFromObject(model);
  const finalSize=new THREE.Vector3();
  finalBox.getSize(finalSize);
- playerVehicleDims={
+ customCarDims={
   halfW:Math.max(0.65,(finalSize.x||2.1)*0.5),
   halfL:Math.max(1.0,(finalSize.z||4.75)*0.5)
  };
+ playerVehicleDims={...customCarDims};
  glbLoadStatus="Custom .GLB active";
  if($("glbStatusNote"))$("glbStatusNote").textContent=glbLoadStatus;
  if(initialized&&vehicles[selectedVehicle]?.type==="glb"&&!running){
@@ -3528,6 +3578,12 @@ function setupVehicleLights(){
 }
 
 function buildPlayerVehicle(){
+ for(let i=policeCarLights.length-1;i>=0;i--){
+  const pl=policeCarLights[i];
+  if(!pl||!pl.blue||!pl.blue.parent||isDescendantOf(pl.blue,vehicleBody)){
+   policeCarLights.splice(i,1);
+  }
+ }
  while(vehicleBody.children.length){
   const child=vehicleBody.children[0];
   if(child!==cockpitGroup){
@@ -3549,7 +3605,11 @@ function buildPlayerVehicle(){
 
  const v=vehicles[selectedVehicle];
  const tune=vehicleTunes[selectedVehicle];
- playerVehicleDims={halfW:(v.width||2.12)*0.5,halfL:(v.length||4.75)*0.5};
+ if(v.type==="glb"&&customCarModel&&customCarDims){
+  playerVehicleDims={...customCarDims};
+ }else{
+  playerVehicleDims={halfW:(v.width||2.12)*0.5,halfL:(v.length||4.75)*0.5};
+ }
  setupVehicleLights();
 
  if(v.type==="glb"&&customCarModel){
@@ -3587,12 +3647,14 @@ function buildPlayerVehicle(){
     }
    }
   });
-  for(const x of [-.72,.72]){
-   const bulb=addBox(vehicleBody,.36,.13,.06,M.headLampOff,x,.92,-2.35);
+  const glbHw=playerVehicleDims.halfW||1.06;
+  const glbHl=playerVehicleDims.halfL||2.38;
+  for(const x of [-glbHw*0.68,glbHw*0.68]){
+   const bulb=addBox(vehicleBody,.36,.13,.06,M.headLampOff,x,.92,-(glbHl-0.03));
    headlightBulbs.push(bulb);
-   const tail=addBox(vehicleBody,.38,.14,.06,M.darkRed,x,.88,2.35);
+   const tail=addBox(vehicleBody,.38,.14,.06,M.darkRed,x,.88,glbHl-0.03);
    brakeLamps.push(tail);
-   const rev=addBox(vehicleBody,.18,.10,.06,M.headLampOff,x*0.62,.88,2.36);
+   const rev=addBox(vehicleBody,.18,.10,.06,M.headLampOff,x*0.62,.88,glbHl-0.02);
    reverseLamps.push(rev);
   }
   vehicleBody.add(clone);
@@ -8879,6 +8941,8 @@ function startGame(){
 
  if(!initialized){
   initializeWorld();
+ }else if(traffic.length===0){
+  createTraffic();
  }
  if(damage>=100){
   damage=0;
@@ -8967,6 +9031,38 @@ function restartGame(){
  nitro=getTunedVehicleStats().nitroCap;
  damage=0;
  policeHeat=0;
+ componentHealth={engine:100,tires:100,suspension:100,brakes:100};
+ gear="D";
+ manualGear=1;
+ parked=false;
+ cruiseSpeed=null;
+ carDirt=0;
+ triggeredRangamatiEnd=false;
+ echallanActive=false;
+ branchSteerPrompted=null;
+ cargoStability=100;
+ engineStallTimer=0;
+ turnSignal=0;
+ hazard=false;
+ cameraShake=0;
+ shiftCooldown=0;
+ lastCollision=0;
+ if(carPaint)carPaint.roughness=0.20;
+ if($("parkBtn"))$("parkBtn").classList.remove("active");
+ if($("cruiseBtn"))$("cruiseBtn").classList.remove("cruise-active");
+ if($("leftIndBtn"))$("leftIndBtn").classList.remove("ind-active");
+ if($("rightIndBtn"))$("rightIndBtn").classList.remove("ind-active");
+ if($("hazardBtn"))$("hazardBtn").classList.remove("active");
+ if($("eventBanner"))$("eventBanner").style.display="none";
+ if($("echallanOverlay"))$("echallanOverlay").classList.add("hidden");
+ if($("rangamatiLoopOverlay"))$("rangamatiLoopOverlay").classList.add("hidden");
+ if($("cargoStability"))$("cargoStability").textContent="100%";
+ if($("speed"))$("speed").textContent="0";
+ if($("rpm"))$("rpm").textContent="750";
+ if($("engTemp")){$("engTemp").textContent="82°C";$("engTemp").style.color="var(--gold2)";}
+ if($("brkTemp")){$("brkTemp").textContent="35°C";$("brkTemp").style.color="var(--gold2)";}
+ if($("speedGaugeArc")){$("speedGaugeArc").style.strokeDashoffset="125.6";$("speedGaugeArc").style.stroke="#d4af37";}
+ if($("gear"))$("gear").textContent=transmissionMode==="manual"?"M1":"D1";
 
  triggeredCheckpoints.clear();
  triggeredTolls.clear();
@@ -8992,6 +9088,8 @@ function restartGame(){
  updateLocation();
  drawMap();
  updateGpsHud();
+ updateGearButtons();
+ syncDriveModeButtons();
  updateStats();
  startMission(activeMissionIndex);
 
@@ -9324,7 +9422,6 @@ function saveSettings(){
  if(timeMode==="manual")timeOfDay=selectedTime;
  graphicsQuality=$("qualitySelect").value;
  if($("steerControlSelect"))steerControlType=$("steerControlSelect").value;
- applySteerControlUI();
  steerAssist=$("steerAssistSelect").value;
  if($("transmissionSelect"))transmissionMode=$("transmissionSelect").value;
  if($("absSelect"))absEnabled=($("absSelect").value==="on");
@@ -10135,6 +10232,7 @@ function animate(now){
 
 async function boot(){
  loadSave();
+ applySteerControlUI();
  updateMenuSummary();
 
  $("loadingStatus").textContent="LOADING BENGALI TYPOGRAPHY & 3D ASSETS...";
@@ -10210,6 +10308,25 @@ let cockpitRightInd=null;
 let wiperLeftPivot=null;
 let wiperRightPivot=null;
 function buildCockpitInterior(){
+ cockpitGroup.traverse(o=>{
+  if(!o.isMesh)return;
+  if(o.geometry&&!protectedGeos.has(o.geometry)){
+   o.geometry.dispose();
+  }
+  if(o.material){
+   if(Array.isArray(o.material)){
+    o.material.forEach(m=>{
+     if(m&&!protectedMats.has(m)&&m!==carPaint&&m!==chrome&&m!==driverSkin&&m!==driverShirt){
+      if(m.map&&!sharedTextures.has(m.map))m.map.dispose();
+      m.dispose();
+     }
+    });
+   }else if(!protectedMats.has(o.material)&&o.material!==carPaint&&o.material!==chrome&&o.material!==driverSkin&&o.material!==driverShirt){
+    if(o.material.map&&!sharedTextures.has(o.material.map))o.material.map.dispose();
+    o.material.dispose();
+   }
+  }
+ });
  while(cockpitGroup.children.length)cockpitGroup.remove(cockpitGroup.children[0]);
  const vType=vehicles[selectedVehicle]?.type||"car";
  const isCenter=(vType==="cng"||vType==="bike"||vType==="ebike_rick");
