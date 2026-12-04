@@ -2275,8 +2275,10 @@ function loadSave(){
   if(typeof d.music==="boolean")musicEnabled=d.music;
   if(typeof d.sfxVolume==="number")sfxVolume=THREE.MathUtils.clamp(d.sfxVolume,0,1);
   if(typeof d.bgmVolume==="number")bgmVolume=THREE.MathUtils.clamp(d.bgmVolume,0,1);
-  if(Number.isInteger(d.gpsDestinationIndex)){
-   gpsDestinationIndex=clampInt(d.gpsDestinationIndex,-1,locations.length+BRANCH_ROUTES.length-1);
+  if(Number.isInteger(d.gpsDestinationIndex)&&d.gpsDestinationIndex>=0&&d.gpsDestinationIndex<locations.length+BRANCH_ROUTES.length){
+   gpsDestinationIndex=d.gpsDestinationIndex;
+  }else{
+   gpsDestinationIndex=-1;
   }
   if(Array.isArray(d.triggeredCheckpoints))triggeredCheckpoints=new Set(d.triggeredCheckpoints);
   if(Array.isArray(d.triggeredTolls))triggeredTolls=new Set(d.triggeredTolls);
@@ -6016,14 +6018,21 @@ function isSpawnClear(laneOffset,z,minDist=24){
  return true;
 }
 
+function getPlayerTravelDir(){
+ const roadAng=getRoadTangentAngle(worldZ);
+ return Math.cos(carHeading-roadAng)<0?1:-1;
+}
+
 function createTraffic(){
  clearTraffic();
+ const travelDir=getPlayerTravelDir();
 
  for(let i=0;i<CONFIG.TRAFFIC_COUNT;i++){
   const type=trafficTypes[Math.floor(Math.random()*trafficTypes.length)];
   let direction=Math.random()>.42?-1:1;
   const useFlyover=(i%4===0)&&type!=="RICKSHAW"&&type!=="BUS"&&type!=="LEGUNA";
-  const z=player.position.z-80-i*55-Math.random()*30;
+  const z=player.position.z+travelDir*(80+i*55+Math.random()*30);
+  if(z>-20)continue;
   const m=Math.max(0,-z);
   const wrongWayMarket=(type==="RICKSHAW"||type==="BIKE")&&!useFlyover&&m<35000&&Math.random()<0.14;
   if(wrongWayMarket)direction=1;
@@ -6087,6 +6096,7 @@ function playRickshawBell(){
 const trafficBuckets=new Map();
 function updateTraffic(dt){
  updateTrafficSignals();
+ const travelDir=getPlayerTravelDir();
  const area=getArea(distance);
  const densityMult=trafficDensity==="low"?0.55:trafficDensity==="high"?1.15:0.85;
  const perfCap=perfState.tier>=2?14:perfState.tier===1?20:CONFIG.TRAFFIC_COUNT;
@@ -6283,7 +6293,8 @@ function updateTraffic(dt){
   car.laneVel=(car.laneOffset-prevLane)/Math.max(0.001,dt);
 
   const carZWorld=car.worldZPos??car.z;
-  if(!car.passedByPlayer&&carOnFlyover===onFlyover&&player.position.z<carZWorld-3&&player.position.z>carZWorld-25){
+  const passedDelta=(player.position.z-carZWorld)*travelDir;
+  if(!car.passedByPlayer&&carOnFlyover===onFlyover&&passedDelta>3&&passedDelta<25){
    car.passedByPlayer=true;
    const lateralGap=Math.abs(roadOffset-car.laneOffset);
    if(speed>75&&lateralGap<6.5){
@@ -6298,18 +6309,25 @@ function updateTraffic(dt){
    }
   }
 
-  if(!car.isPolice&&(car.z>player.position.z+110||car.z<player.position.z-1650)){
-   const newZ=player.position.z-650-Math.random()*950;
-   const newM=Math.max(0,-newZ);
-   const lanes=getTrafficLanes(car.direction,car.useFlyover,newM);
-   const newLane=lanes[Math.floor(Math.random()*lanes.length)];
-   if(isSpawnClear(newLane,newZ,26)){
-    car.z=newZ;
-    car.onFlyover=false;
-    car.laneOffset=newLane;
-    car.targetLaneOffset=newLane;
-    car.speed=car.baseSpeed;
-    car.passedByPlayer=false;
+  const aheadZ=(car.z-player.position.z)*travelDir;
+  if(!car.isPolice&&(aheadZ<-110||aheadZ>1650)){
+   let newZ=player.position.z+travelDir*(650+Math.random()*950);
+   if(travelDir===1&&newZ>-30){
+    newZ=player.position.z<-160?(player.position.z+Math.min(Math.abs(player.position.z)-30,140+Math.random()*420)):-30;
+   }
+   if(newZ<=-30){
+    const newM=Math.max(0,-newZ);
+    const lanes=getTrafficLanes(car.direction,car.useFlyover,newM);
+    const newLane=lanes[Math.floor(Math.random()*lanes.length)];
+    if(isSpawnClear(newLane,newZ,26)){
+     car.z=newZ;
+     car.onFlyover=false;
+     car.laneOffset=newLane;
+     car.targetLaneOffset=newLane;
+     car.speed=car.baseSpeed;
+     car.suddenStopTimer=0;
+     car.passedByPlayer=false;
+    }
    }
   }
 
@@ -8671,24 +8689,28 @@ function drawMap(){
 
  // Connected GPS Route Line on Minimap
  if(activeGpsRoute&&activeGpsRoute.nodes&&activeGpsRoute.nodes.length>1){
-  ctx.strokeStyle="#39e682";
-  ctx.lineWidth=3.5;
-  ctx.beginPath();
-  let started=false;
-  for(let dz=105;dz>=-125;dz-=12){
-   const wz=baseZ+dz;
-   const m=Math.max(0,-wz);
-   const destObj=gpsDestinationIndex>=locations.length?BRANCH_ROUTES[gpsDestinationIndex-locations.length]:locations[gpsDestinationIndex];
-   const destKm=gpsDestinationIndex>=locations.length?((destObj?.exitM||0)/1000):(destObj?.km||0);
-   if(m<=destKm*1000){
-    const dx=getRoadCenterX(wz)-baseRoadX;
-    const sx=cx+dx*SCALE;
-    const sy=cy+dz*SCALE;
-    if(!started){ctx.moveTo(sx,sy);started=true;}
-    else ctx.lineTo(sx,sy);
+  const destObj=gpsDestinationIndex>=locations.length?BRANCH_ROUTES[gpsDestinationIndex-locations.length]:locations[gpsDestinationIndex];
+  if(destObj){
+   const destMeters=gpsDestinationIndex>=locations.length?destObj.exitM:(destObj.km*1000);
+   const minRouteM=Math.min(distance,destMeters);
+   const maxRouteM=Math.max(distance,destMeters);
+   ctx.strokeStyle="#39e682";
+   ctx.lineWidth=3.5;
+   ctx.beginPath();
+   let started=false;
+   for(let dz=105;dz>=-125;dz-=12){
+    const wz=baseZ+dz;
+    const m=Math.max(0,-wz);
+    if(m>=minRouteM-20&&m<=maxRouteM+20){
+     const dx=getRoadCenterX(wz)-baseRoadX;
+     const sx=cx+dx*SCALE;
+     const sy=cy+dz*SCALE;
+     if(!started){ctx.moveTo(sx,sy);started=true;}
+     else ctx.lineTo(sx,sy);
+    }
    }
+   ctx.stroke();
   }
-  ctx.stroke();
  }
 
  // Player Vehicle Arrow in uniform relative (dx, dz) coordinates
@@ -9309,30 +9331,14 @@ function renderMissions(){
 
   card.querySelector("button").addEventListener("click",()=>{
    if(m.type==="flyover_distance"&&distance>320){
-    distance=0;
-    worldZ=0;
-    roadOffset=0;
-    playerY=0;
-    onFlyover=false;
-    player.position.set(0,0,0);
-    for(const group of chunks.values())disposeGroup(group);
-    chunks.clear();
-    waterlogZones=[];
-    updateWorld();
+    if(!initialized)initializeWorld();
+    relocatePlayerTo(0,{roadOffset:0,branch:null,onFlyoverDeck:false});
    }else if(m.type==="railway_crossing"){
     resetRailwaySystem();
     if(distance>25500||(distance>6350&&distance<25200)){
+     if(!initialized)initializeWorld();
      const targetStart=distance>25500?25450:6050;
-     distance=targetStart;
-     worldZ=-targetStart;
-     roadOffset=-6.8;
-     playerY=getBaseRoadY(targetStart);
-     onFlyover=false;
-     player.position.set(getRoadCenterX(worldZ)+roadOffset,playerY,worldZ);
-     for(const group of chunks.values())disposeGroup(group);
-     chunks.clear();
-     waterlogZones=[];
-     updateWorld();
+     relocatePlayerTo(targetStart,{roadOffset:-6.8,branch:null,onFlyoverDeck:false});
     }
    }
    startMission(index);
@@ -9990,19 +9996,13 @@ $("refuelBtn").addEventListener("click",()=>{
 });
 
 $("resetCarBtn").addEventListener("click",()=>{
- speed=0;
- velocityX=0;
- roadOffset=activeBranch?-2.0:(onFlyover?-2.2:-6.8);
- playerY=getBaseRoadY(distance)+(onFlyover?getFlyoverDeckY(distance):0);
- const mf=getRoadFrame(distance);
- const bLat=activeBranch?getBranchLateralOffset(activeBranch,distance):0;
- const rt=activeBranch?getBranchTangentAngle(activeBranch,distance):mf.angle;
- worldX=mf.cx+(bLat+roadOffset)*mf.rightX;
- worldZ=mf.z+(bLat+roadOffset)*mf.rightZ;
- carHeading=rt;
- lateralVel=0;
- player.position.set(worldX,playerY,worldZ);
- player.rotation.y=rt;
+ relocatePlayerTo(distance,{
+  roadOffset:activeBranch?-2.0:(onFlyover?-2.2:-6.8),
+  branch:activeBranch,
+  onFlyoverDeck:onFlyover,
+  rebuildChunks:false,
+  respawnTraffic:false
+ });
  playTickSound(true);
  showToast("VEHICLE RECOVERED ON LANE");
 });
@@ -10097,6 +10097,12 @@ function initializeWorld(){
  createTraffic();
  updateLocation();
  updateStats();
+ if(gpsDestinationIndex>=0){
+  const restored=rebuildGpsRoute();
+  if(!restored)saveGame();
+ }else{
+  updateGpsHud();
+ }
  drawMap();
 
  initialized=true;
@@ -11682,35 +11688,87 @@ function getPlaceByGpsValue(val){
  return{idx,isBranch:true,branch:br,name:br.name,bn:br.bn,meters:br.entryM,km:br.entryM/1000,locIdx:Math.max(0,locations.indexOf(getArea(br.entryM)))};
 }
 
+function relocatePlayerTo(targetMeters,options={}){
+ const opts=options||{};
+ distance=Math.max(0,Number(targetMeters)||0);
+ speed=0;
+ velocityX=0;
+ lateralVel=0;
+ carYawOffset=0;
+ lateralSlip=0;
+ bodyRoll=0;
+ smoothSteer=0;
+ throttleInput=0;
+ brakeInput=0;
+ suspCompression=0;
+ suspVelocity=0;
+
+ activeBranch=opts.branch||null;
+ onFlyover=Boolean(opts.onFlyoverDeck&&!activeBranch&&getFlyoverDeckY(distance)>0.05);
+ roadOffset=opts.roadOffset!==undefined?opts.roadOffset:(activeBranch?-2.0:(onFlyover?-2.2:-6.8));
+
+ const mf=getRoadFrame(distance);
+ let rt=mf.angle;
+ if(activeBranch){
+  const clampedM=THREE.MathUtils.clamp(distance,activeBranch.entryM,activeBranch.exitM);
+  const bpWorld=getBranchWorldPos(activeBranch,clampedM);
+  rt=getBranchTangentAngle(activeBranch,clampedM);
+  worldX=bpWorld.x+roadOffset*Math.cos(rt);
+  worldZ=bpWorld.z-roadOffset*Math.sin(rt);
+ }else{
+  worldX=mf.cx+roadOffset*mf.rightX;
+  worldZ=mf.z+roadOffset*mf.rightZ;
+ }
+ playerY=mf.y+(onFlyover?getFlyoverDeckY(distance):0);
+ carHeading=rt+(opts.headingOffset||0);
+ while(carHeading>Math.PI)carHeading-=Math.PI*2;
+ while(carHeading<-Math.PI)carHeading+=Math.PI*2;
+
+ player.position.set(worldX,playerY,worldZ);
+ player.rotation.set(0,carHeading,0);
+ vehicleBody.rotation.set(0,0,0);
+ vehicleBody.position.y=getTunedVehicleStats().rideHeight;
+ lastLocation=-1;
+
+ if(opts.rebuildChunks!==false){
+  for(const group of chunks.values())disposeGroup(group);
+  chunks.clear();
+  waterlogZones=[];
+  updateWorld();
+ }
+ if(opts.respawnTraffic!==false){
+  createTraffic();
+ }
+ syncSunToPlayer();
+ if(opts.snapCamera!==false){
+  const distMult=cameraDistanceSetting||1.0;
+  const pull=(cameraMode===1?9.5:(cameraMode===0?0:14.8))*distMult;
+  const h=cameraMode===0?1.88:(cameraMode===1?3.8:6.8)*(0.85+0.15*distMult);
+  camera.position.set(
+   worldX+Math.sin(carHeading)*pull,
+   playerY+h,
+   worldZ+Math.cos(carHeading)*pull
+  );
+  camera.lookAt(
+   worldX-Math.sin(carHeading)*12,
+   playerY+1.0,
+   worldZ-Math.cos(carHeading)*12
+  );
+ }
+ updateLocation();
+ updateGpsHud();
+ drawMap();
+ updateStats();
+}
+
 function teleportToPlace(place){
  if(!place)return;
  resetRailwaySystem();
- distance=place.meters;
- worldZ=-distance;
- speed=0;
- velocityX=0;
- onFlyover=false;
- activeBranch=place.isBranch?place.branch:null;
- roadOffset=place.isBranch?-2.0:-6.8;
- playerY=getBaseRoadY(distance);
- const mf=getRoadFrame(distance);
- const bLat=activeBranch?getBranchLateralOffset(activeBranch,distance):0;
- const rt=activeBranch?getBranchTangentAngle(activeBranch,distance):mf.angle;
- worldX=mf.cx+(bLat+roadOffset)*mf.rightX;
- worldZ=mf.z+(bLat+roadOffset)*mf.rightZ;
- carHeading=rt;
- lateralVel=0;
- player.position.set(worldX,playerY,worldZ);
- player.rotation.y=rt;
- lastLocation=-1;
- for(const group of chunks.values())disposeGroup(group);
- chunks.clear();
- waterlogZones=[];
- updateWorld();
- createTraffic();
- updateLocation();
- drawMap();
- updateStats();
+ relocatePlayerTo(place.meters,{
+  roadOffset:place.isBranch?-2.0:-6.8,
+  branch:place.isBranch?place.branch:null,
+  onFlyoverDeck:false
+ });
 }
 
 function populateGpsDestinations(){
@@ -11809,20 +11867,43 @@ function getTurnGuidanceText(){
  return "↑ CONTINUE STRAIGHT";
 }
 
+function rebuildGpsRoute(){
+ const chosenObj=getPlaceByGpsValue(gpsDestinationIndex);
+ if(!chosenObj){
+  gpsDestinationIndex=-1;
+  activeGpsRoute=null;
+  updateGpsHud();
+  return false;
+ }
+ const curIdx=Math.max(0,locations.indexOf(getArea(distance)));
+ activeGpsRoute=chosenObj.isBranch
+  ?{nodes:[{id:"loc_"+curIdx},{id:chosenObj.branch.id}]}
+  :computeDijkstraRoute(curIdx,gpsDestinationIndex,false);
+ if(!activeGpsRoute||!activeGpsRoute.nodes||activeGpsRoute.nodes.length<2){
+  activeGpsRoute={nodes:[{id:"loc_"+curIdx},{id:chosenObj.isBranch?chosenObj.branch.id:("loc_"+gpsDestinationIndex)}]};
+ }
+ updateGpsHud();
+ return true;
+}
+
 function updateGpsHud(){
  const strip=$("gpsNavStrip");
  if(!strip)return;
- const dest=gpsDestinationIndex>=locations.length?BRANCH_ROUTES[gpsDestinationIndex-locations.length]:locations[gpsDestinationIndex];
+ const isBranchDest=gpsDestinationIndex>=locations.length;
+ const dest=isBranchDest?BRANCH_ROUTES[gpsDestinationIndex-locations.length]:(gpsDestinationIndex>=0?locations[gpsDestinationIndex]:null);
  if(gpsDestinationIndex<0||!dest){
+  gpsDestinationIndex=-1;
   strip.style.display="none";
   activeGpsRoute=null;
   return;
  }
- const destKm=gpsDestinationIndex>=locations.length?(dest.exitM/1000):dest.km;
+ const destKm=isBranchDest?(dest.exitM/1000):dest.km;
  const rawRemKm=(destKm*1000-distance)/1000;
  const headingTowardBack=Math.abs(Math.cos(carHeading-getRoadTangentAngle(worldZ)))>0.2&&Math.cos(carHeading-getRoadTangentAngle(worldZ))<0;
  const remKm=Math.abs(rawRemKm);
- if(remKm<=0.18){
+ const onTargetBranch=isBranchDest&&Boolean(activeBranch&&activeBranch.id===dest.id)&&!onFlyover;
+ const canArrive=isBranchDest?onTargetBranch:(!activeBranch);
+ if(remKm<=0.18&&canArrive){
   strip.style.display="none";
   gpsDestinationIndex=-1;
   activeGpsRoute=null;
@@ -11833,10 +11914,11 @@ function updateGpsHud(){
  const speedKmh=Math.abs(speed);
  const etaText=speedKmh>=5?`~${Math.max(1,Math.round(remKm/speedKmh*60))} MIN`:"ETA —";
  const wrongDir=(rawRemKm>0.2&&headingTowardBack)||(rawRemKm<-0.2&&!headingTowardBack);
- const turn=wrongDir?"🔄 OFF ROUTE • MAKE U-TURN":getTurnGuidanceText();
+ const missedBranch=isBranchDest&&!onTargetBranch&&distance>=dest.entryM-10&&distance<=dest.exitM+200;
+ const turn=wrongDir?"🔄 OFF ROUTE • MAKE U-TURN":(missedBranch?`↰ ENTER ${dest.name} BRANCH`:getTurnGuidanceText());
  strip.style.display="block";
- strip.style.borderColor=wrongDir?"#f59e0b":"#39a868";
- strip.style.color=wrongDir?"#fde68a":"#8cf0b4";
+ strip.style.borderColor=(wrongDir||missedBranch)?"#f59e0b":"#39a868";
+ strip.style.color=(wrongDir||missedBranch)?"#fde68a":"#8cf0b4";
  strip.textContent=`🧭 ${turn} • ${dest.name} (${remKm.toFixed(1)} KM • ${etaText})`;
 }
 
@@ -11875,11 +11957,10 @@ if($("gpsSetBtn")){
     startGame();
    }
   }
-  const curIdx=Math.max(0,locations.indexOf(getArea(distance)));
-  activeGpsRoute=chosenObj.isBranch?{nodes:[{id:"loc_"+curIdx},{id:chosenObj.branch.id}]}:computeDijkstraRoute(curIdx,chosen,false);
   gpsDestinationIndex=chosen;
   $("gpsOverlay").classList.add("hidden");
-  updateGpsHud();
+  rebuildGpsRoute();
+  drawMap();
   saveGame();
   showToast(startPlace?`🧭 STARTED AT ${startPlace.name} → ${chosenObj.name}`:`🧭 ROUTE ACTIVE: ${chosenObj.name}`);
  });
@@ -11890,6 +11971,8 @@ if($("gpsClearBtn")){
   activeGpsRoute=null;
   $("gpsOverlay").classList.add("hidden");
   updateGpsHud();
+  drawMap();
+  saveGame();
   showToast("🧭 GPS ROUTE CLEARED");
  });
 }
@@ -11961,16 +12044,18 @@ if($("minimap")){
 if($("rangamatiUTurnBtn")){
  $("rangamatiUTurnBtn").addEventListener("click",()=>{
   $("rangamatiLoopOverlay").classList.add("hidden");
-  speed=0;lateralVel=0;onFlyover=false;activeBranch=null;
-  roadOffset=5.5;
-  const f=getRoadFrame(distance);
-  worldX=f.cx+f.rightX*roadOffset;
-  worldZ=f.z+f.rightZ*roadOffset;
-  carHeading=f.angle+Math.PI;
-  player.position.set(worldX,f.y,worldZ);
-  player.rotation.y=carHeading;
+  relocatePlayerTo(distance,{
+   roadOffset:5.5,
+   branch:null,
+   onFlyoverDeck:false,
+   headingOffset:Math.PI,
+   rebuildChunks:false,
+   respawnTraffic:true
+  });
   gpsDestinationIndex=0;
-  updateGpsHud();
+  rebuildGpsRoute();
+  drawMap();
+  saveGame();
   resumeGame();
   showToast("🔄 U-TURN COMPLETE • DRIVING BACK TO CHATTOGRAM!");
  });
