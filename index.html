@@ -2346,6 +2346,10 @@ function clampInt(v,min,max){
  return Number.isFinite(n)?
  Math.max(min,Math.min(max,Math.floor(n))):min;
 }
+function finiteOr(v,fallback){
+ const n=Number(v);
+ return Number.isFinite(n)?n:fallback;
+}
 
 function loadSave(){
  let d=null;
@@ -2372,12 +2376,12 @@ function loadSave(){
   selectedCharacter=clampInt(d.character,0,characters.length-1);
   selectedVehicle=clampInt(d.vehicle,0,vehicles.length-1);
   activeMissionIndex=clampInt(d.activeMission,0,missions.length-1);
-  distance=Math.max(0,Number(d.distance)||0);
-  totalDistance=Math.max(0,Number(d.totalDistance)||0);
-  coins=Math.max(0,Number(d.coins??2500));
-  totalCollisions=Math.max(0,Number(d.totalCollisions)||0);
-  totalFines=Math.max(0,Number(d.totalFines)||0);
-  totalTollsPaid=Math.max(0,Number(d.totalTollsPaid)||0);
+  distance=Math.max(0,finiteOr(d.distance,0));
+  totalDistance=Math.max(0,finiteOr(d.totalDistance,0));
+  coins=Math.max(0,Math.round(finiteOr(d.coins,2500)));
+  totalCollisions=Math.max(0,Math.floor(finiteOr(d.totalCollisions,0)));
+  totalFines=Math.max(0,Math.floor(finiteOr(d.totalFines,0)));
+  totalTollsPaid=Math.max(0,Math.round(finiteOr(d.totalTollsPaid,0)));
 
   if(Array.isArray(d.vehicleTunes)){
    vehicleTunes=vehicles.map((v,idx)=>{
@@ -2405,10 +2409,10 @@ function loadSave(){
   }
   if(d.componentHealth&&typeof d.componentHealth==="object"){
    componentHealth={
-    engine:THREE.MathUtils.clamp(Number(d.componentHealth.engine??100),0,100),
-    tires:THREE.MathUtils.clamp(Number(d.componentHealth.tires??100),0,100),
-    suspension:THREE.MathUtils.clamp(Number(d.componentHealth.suspension??100),0,100),
-    brakes:THREE.MathUtils.clamp(Number(d.componentHealth.brakes??100),0,100)
+    engine:THREE.MathUtils.clamp(finiteOr(d.componentHealth.engine,100),0,100),
+    tires:THREE.MathUtils.clamp(finiteOr(d.componentHealth.tires,100),0,100),
+    suspension:THREE.MathUtils.clamp(finiteOr(d.componentHealth.suspension,100),0,100),
+    brakes:THREE.MathUtils.clamp(finiteOr(d.componentHealth.brakes,100),0,100)
    };
   }
   if(typeof d.autoResScaling==="boolean")autoResScaling=d.autoResScaling;
@@ -2437,8 +2441,8 @@ function loadSave(){
   timeOfDay=["day","evening","night"].includes(d.time)?d.time:"day";
   timeMode=(d.timeMode==="auto"||d.time==="auto")?"auto":"manual";
   graphicsQuality=["low","medium","high","ultra"].includes(d.quality)?d.quality:"ultra";
-  fuel=THREE.MathUtils.clamp(Number(d.fuel??100),0,100);
-  damage=THREE.MathUtils.clamp(Number(d.damage)||0,0,100);
+  fuel=THREE.MathUtils.clamp(finiteOr(d.fuel,100),0,100);
+  damage=THREE.MathUtils.clamp(finiteOr(d.damage,0),0,100);
   cameraMode=clampInt(d.camera,0,2);
   if(typeof d.music==="boolean")musicEnabled=d.music;
   if(typeof d.sfxVolume==="number")sfxVolume=THREE.MathUtils.clamp(d.sfxVolume,0,1);
@@ -2464,6 +2468,7 @@ function loadSave(){
 
 function saveGame(){
  try{
+  if(!Number.isFinite(distance)||!Number.isFinite(coins)||!Number.isFinite(fuel)||!Number.isFinite(damage))return;
   const payload=JSON.stringify({
    version:17,
    absEnabled,
@@ -2523,7 +2528,7 @@ function saveGame(){
   if(previous){
    try{
     const parsed=JSON.parse(previous);
-    if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed)){
+    if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed)&&Number.isFinite(Number(parsed.distance))&&Number.isFinite(Number(parsed.coins))){
      localStorage.setItem(CONFIG.BACKUP_SAVE_KEY,previous);
     }
    }catch(_){}
@@ -2622,6 +2627,18 @@ function updateSceneEnvironmentIBL(topCol,midCol,botCol,intensity=0.85){
 }
 
 $("game").appendChild(renderer.domElement);
+renderer.domElement.addEventListener("webglcontextlost",e=>{
+ e.preventDefault();
+ if(running&&!paused)pauseGame();
+ silenceContinuousAudio();
+ showToast("GRAPHICS CONTEXT PAUSED • RECOVERING...");
+});
+renderer.domElement.addEventListener("webglcontextrestored",()=>{
+ applyGraphics();
+ applyEnvironment(false);
+ renderOnce();
+ showToast("GRAPHICS RESTORED");
+});
 
 const rearCamera=new THREE.PerspectiveCamera(65,2.8,0.2,240);
 const carCubeRT=new THREE.WebGLCubeRenderTarget(128,{generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
@@ -7382,6 +7399,9 @@ function updateHighwayEvents(dt){
  for(const st of speedTraps){
   if(triggeredSpeedTraps.has(st.id)&&Math.abs(distance-st.meters)>500)triggeredSpeedTraps.delete(st.id);
  }
+ for(const sigM of triggeredRedLights){
+  if(Math.abs(distance-sigM)>500)triggeredRedLights.delete(sigM);
+ }
 
  for(const cp of policeCheckpoints){
   const distToCp=cp.meters-distance;
@@ -9965,20 +9985,27 @@ function updatePlayerStep(dt,isFinalStep){
   policeHeat=Math.max(0,policeHeat-1.8*dt);
  }
   if(!isFinalStep)return;
- $("rpm").textContent=Math.round(engineRPM);
- if($("engTemp")){
-  $("engTemp").textContent=Math.round(engineTemp)+"°C";
-  $("engTemp").style.color=engineTemp>108?"#ef4444":"var(--gold2)";
+ const rpmInt=Math.round(engineRPM);
+ if(_hudDomCache.rpm!==rpmInt){_hudDomCache.rpm=rpmInt;$("rpm").textContent=rpmInt;}
+ const engInt=Math.round(engineTemp);
+ if(_hudDomCache.eng!==engInt&&$("engTemp")){
+  _hudDomCache.eng=engInt;
+  $("engTemp").textContent=engInt+"°C";
+  $("engTemp").style.color=engInt>108?"#ef4444":"var(--gold2)";
  }
- if($("brkTemp")){
-  $("brkTemp").textContent=Math.round(brakeTemp)+"°C";
-  $("brkTemp").style.color=brakeTemp>155?"#f59e0b":"var(--gold2)";
+ const brkInt=Math.round(brakeTemp);
+ if(_hudDomCache.brk!==brkInt&&$("brkTemp")){
+  _hudDomCache.brk=brkInt;
+  $("brkTemp").textContent=brkInt+"°C";
+  $("brkTemp").style.color=brkInt>155?"#f59e0b":"var(--gold2)";
  }
  if(carPaint){
   carPaint.roughness=THREE.MathUtils.clamp(0.20+(carDirt/100)*0.55,0.20,0.75);
  }
-   $("speed").textContent=Math.round(Math.abs(speed));
- $("gear").textContent=parked?"P":(gear==="D"?((transmissionMode==="manual"?"M":"D")+autoGear):gear);
+ const spdInt=Math.round(Math.abs(speed));
+ if(_hudDomCache.speed!==spdInt){_hudDomCache.speed=spdInt;$("speed").textContent=spdInt;}
+ const gearStr=parked?"P":(gear==="D"?((transmissionMode==="manual"?"M":"D")+autoGear):gear);
+ if(_hudDomCache.gear!==gearStr){_hudDomCache.gear=gearStr;$("gear").textContent=gearStr;}
  const assistEl=$("assistTags");
  if(assistEl){
   const absOn=(absEnabled&&braking&&Math.abs(speed)>40);
@@ -9995,8 +10022,10 @@ function updatePlayerStep(dt,isFinalStep){
  const arcEl=$("speedGaugeArc");
  if(arcEl){
   const rpmFrac=THREE.MathUtils.clamp((engineRPM-700)/7100,0,1);
-  arcEl.style.strokeDashoffset=(125.6*(1-rpmFrac)).toFixed(1);
-  arcEl.style.stroke=rpmFrac>0.84?"#ef4444":(nitroActive?"#00f0ff":"#d4af37");
+  const offStr=(125.6*(1-rpmFrac)).toFixed(1);
+  const strokeCol=rpmFrac>0.84?"#ef4444":(nitroActive?"#00e5ff":"#d4af37");
+  if(_hudDomCache.arcOff!==offStr){_hudDomCache.arcOff=offStr;arcEl.style.strokeDashoffset=offStr;}
+  if(_hudDomCache.arcCol!==strokeCol){_hudDomCache.arcCol=strokeCol;arcEl.style.stroke=strokeCol;}
  }
 
  // Auto-cancel turn signal after lane change/curve
@@ -10087,6 +10116,7 @@ function triggerEmergencyFuelPrompt(){
 }
 
 const _statsDomCache={fuel:-1,nitro:-1,damage:-1,tire:-1,heat:-1,coins:-1};
+const _hudDomCache={speed:-1,rpm:-1,gear:"",eng:-1,brk:-1,arcOff:"",arcCol:"",dist:"",mission:""};
 function updateStats(){
  const v=getTunedVehicleStats();
  const fPct=Math.round(fuel);
@@ -10270,19 +10300,20 @@ function updateLocation(){
  const next=getNextLocation(distance);
  const altTag=playerY>3&&!onFlyover?` • ALT ${Math.round(playerY)}M`:"";
  const levelTag=onFlyover?"FLYOVER ▲":driveMode.toUpperCase()+altTag;
- $("distanceBox").textContent=`DISTANCE: ${(distance/1000).toFixed(2)} KM • ${levelTag}`;
+ const distText=`DISTANCE: ${(distance/1000).toFixed(2)} KM • ${levelTag}`;
+ if(_hudDomCache.dist!==distText){_hudDomCache.dist=distText;$("distanceBox").textContent=distText;}
 
  const m=missions[activeMissionIndex];
  if(!m||m.type==="free"){
   const fZone=getFlyoverZone(distance);
+  let mText="RANGAMATI MOUNTAIN HIGHWAY • EXPLORE";
   if(fZone&&!onFlyover&&distance<fZone.startM+CONFIG.FLYOVER_RAMP_LEN){
-   $("missionBox").textContent=`FLYOVER AHEAD: CENTER = OVER | SIDE = UNDER`;
+   mText="FLYOVER AHEAD: CENTER = OVER | SIDE = UNDER";
   }else if(next){
    const remaining=(next.km*1000-distance)/1000;
-   $("missionBox").textContent="NEXT: "+next.name+" • "+remaining.toFixed(1)+" KM";
-  }else{
-   $("missionBox").textContent="RANGAMATI MOUNTAIN HIGHWAY • EXPLORE";
+   mText="NEXT: "+next.name+" • "+remaining.toFixed(1)+" KM";
   }
+  if(_hudDomCache.mission!==mText){_hudDomCache.mission=mText;$("missionBox").textContent=mText;}
  }
 }
 
@@ -10814,6 +10845,8 @@ function restartGame(){
  triggeredTolls.clear();
  triggeredSpeedTraps.clear();
  triggeredRedLights.clear();
+ _statsDomCache.fuel=-1;_statsDomCache.nitro=-1;_statsDomCache.damage=-1;_statsDomCache.tire=-1;_statsDomCache.heat=-1;_statsDomCache.coins=-1;
+ _hudDomCache.speed=-1;_hudDomCache.rpm=-1;_hudDomCache.gear="";_hudDomCache.eng=-1;_hudDomCache.brk=-1;_hudDomCache.arcOff="";_hudDomCache.arcCol="";_hudDomCache.dist="";_hudDomCache.mission="";
 
  worldX=getRoadCenterX(0)+roadOffset;
  carHeading=0;
@@ -11792,6 +11825,10 @@ function setGear(newGear){
  }
  gear=newGear;
  parked=(newGear==="P");
+ if(newGear!=="D"&&cruiseSpeed!==null){
+  cruiseSpeed=null;
+  if($("cruiseBtn"))$("cruiseBtn").classList.remove("cruise-active");
+ }
  $("parkBtn").classList.toggle("active",parked);
  updateGearButtons();
  if(navigator.vibrate)navigator.vibrate(10);
