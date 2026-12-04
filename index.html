@@ -1779,6 +1779,10 @@ function projectToBranch(branch,wx,wz,hintM){
    if(d2<bestD2){bestD2=d2;bestM=m;}
   }
  }
+ const p0=getBranchWorldPos(branch,bestM);
+ const ang0=getBranchTangentAngle(branch,bestM);
+ const tx=-Math.sin(ang0),tz=-Math.cos(ang0);
+ bestM=THREE.MathUtils.clamp(bestM+(wx-p0.x)*tx+(wz-p0.z)*tz,branch.entryM,branch.exitM);
  const p=getBranchWorldPos(branch,bestM);
  const ang=getBranchTangentAngle(branch,bestM);
  const rx=Math.cos(ang),rz=-Math.sin(ang);
@@ -1817,6 +1821,9 @@ function projectToHighway(wx,wz,hintM){
    if(d2<bestD2){bestD2=d2;bestM=m;}
   }
  }
+ const f0=getRoadFrame(bestM);
+ const tx=-Math.sin(f0.angle),tz=-Math.cos(f0.angle);
+ bestM=Math.max(0,bestM+(wx-f0.cx)*tx+(wz-f0.z)*tz);
  const frame=getRoadFrame(bestM);
  const dx=wx-frame.cx,dz=wz-frame.z;
  const offset=dx*frame.rightX+dz*frame.rightZ;
@@ -2039,6 +2046,10 @@ let brakeInput=0;
 let carYawOffset=0;
 let lateralSlip=0;
 let bodyRoll=0;
+let smoothSurfaceGrip=1.0;
+let handbrakeSlip=0;
+let smoothLongG=0;
+let prevPlayerGroundY=0;
 const pressedDriveKeys=new Set();
 let gyroSteer=0;
 let smoothSteer=0;
@@ -2137,10 +2148,29 @@ let waterlogZones=[];
    TUNED VEHICLE STATS HELPER
    ========================================================= */
 
+const VEHICLE_DYNAMICS_BY_TYPE={
+ glb:{dragCoeff:0.00050,rollRes:0.42,engineBrake:0.82,cogHeight:0.78,latStiff:1.08,steerSpeedScale:1.00},
+ car:{dragCoeff:0.00044,rollRes:0.38,engineBrake:0.88,cogHeight:0.68,latStiff:1.12,steerSpeedScale:1.04},
+ sedan:{dragCoeff:0.00054,rollRes:0.42,engineBrake:0.80,cogHeight:0.82,latStiff:1.02,steerSpeedScale:0.96},
+ suv:{dragCoeff:0.00072,rollRes:0.48,engineBrake:0.78,cogHeight:1.14,latStiff:0.94,steerSpeedScale:0.88},
+ truck:{dragCoeff:0.00084,rollRes:0.52,engineBrake:0.74,cogHeight:1.18,latStiff:0.88,steerSpeedScale:0.82},
+ cng:{dragCoeff:0.00088,rollRes:0.46,engineBrake:0.92,cogHeight:0.96,latStiff:0.86,steerSpeedScale:1.06},
+ leguna:{dragCoeff:0.00086,rollRes:0.50,engineBrake:0.78,cogHeight:1.12,latStiff:0.86,steerSpeedScale:0.88},
+ coach:{dragCoeff:0.00105,rollRes:0.58,engineBrake:0.65,cogHeight:1.38,latStiff:0.78,steerSpeedScale:0.68},
+ microbus:{dragCoeff:0.00076,rollRes:0.48,engineBrake:0.78,cogHeight:1.10,latStiff:0.94,steerSpeedScale:0.88},
+ bike:{dragCoeff:0.00062,rollRes:0.34,engineBrake:1.05,cogHeight:0.72,latStiff:1.16,steerSpeedScale:1.12},
+ ebike_rick:{dragCoeff:0.00095,rollRes:0.45,engineBrake:0.95,cogHeight:0.98,latStiff:0.84,steerSpeedScale:0.98},
+ covered_van:{dragCoeff:0.00112,rollRes:0.60,engineBrake:0.64,cogHeight:1.40,latStiff:0.76,steerSpeedScale:0.66},
+ minibus:{dragCoeff:0.00096,rollRes:0.55,engineBrake:0.70,cogHeight:1.28,latStiff:0.82,steerSpeedScale:0.74},
+ police_car:{dragCoeff:0.00048,rollRes:0.40,engineBrake:0.88,cogHeight:0.76,latStiff:1.12,steerSpeedScale:1.02},
+ ambulance:{dragCoeff:0.00078,rollRes:0.50,engineBrake:0.76,cogHeight:1.16,latStiff:0.92,steerSpeedScale:0.86}
+};
+
 function getTunedVehicleStats(){
  const base=vehicles[selectedVehicle];
  const tune=vehicleTunes[selectedVehicle]||{turbo:0,tires:0,brakes:0,nitroTank:0,paintHex:base.color};
  const mode=DRIVE_MODES[driveMode]||DRIVE_MODES.street;
+ const dyn=VEHICLE_DYNAMICS_BY_TYPE[base.type]||VEHICLE_DYNAMICS_BY_TYPE.sedan;
 
  return{
   ...base,
@@ -2149,10 +2179,17 @@ function getTunedVehicleStats(){
   accel:(base.accel+tune.turbo*3.5)*mode.accelMult,
   brake:base.brake*(1+tune.brakes*0.15),
   handling:base.handling*(1+tune.tires*0.09)*mode.steerMult,
+  tireGripBonus:1+tune.tires*0.07,
   nitroCap:100+tune.nitroTank*25,
   nitroDrain:Math.max(16,32-tune.nitroTank*4),
   driftSlide:mode.driftSlide,
-  rideHeight:mode.rideHeight
+  rideHeight:mode.rideHeight,
+  dragCoeff:dyn.dragCoeff,
+  rollRes:dyn.rollRes,
+  engineBrake:dyn.engineBrake,
+  cogHeight:dyn.cogHeight,
+  latStiff:dyn.latStiff,
+  steerSpeedScale:dyn.steerSpeedScale
  };
 }
 
@@ -6616,12 +6653,23 @@ function updateTraffic(dt){
     const overlapX=minX-Math.abs(localX);
     const overlapZ=minZ-Math.abs(localZ);
     if(overlapX<overlapZ){
-     roadOffset+=(localX>=0?1:-1)*overlapX;
-     velocityX=(localX>=0?1:-1)*4.5;
+     const pushSign=localX>=0?1:-1;
+     const pushLat=Math.min(overlapX+0.08,2.2);
+     worldX+=cosA*pushSign*pushLat;
+     worldZ-=sinA*pushSign*pushLat;
+     roadOffset+=pushSign*pushLat;
+     lateralVel=THREE.MathUtils.clamp(lateralVel+pushSign*3.2,-6.0,6.0);
+     velocityX=lateralVel;
+     player.position.x=worldX;
+     player.position.z=worldZ;
     }else{
-     const pushZ=(localZ>=0?1:-1)*overlapZ*Math.max(0.45,Math.abs(cosA));
-     worldZ=Math.min(0,worldZ+pushZ);
+     const pushSign=localZ>=0?1:-1;
+     const pushLong=Math.min(overlapZ+0.10,2.5);
+     worldX+=sinA*pushSign*pushLong;
+     worldZ+=cosA*pushSign*pushLong;
+     if(worldZ>12)worldZ=12;
      distance=Math.max(0,-worldZ);
+     player.position.x=worldX;
      player.position.z=worldZ;
     }
 
@@ -7024,9 +7072,11 @@ function handleCollision(impactSpeed,hitX,hitZ){
   componentHealth.tires=Math.max(25,componentHealth.tires-dmgGain*0.6);
  }
  damage=Math.min(100,damage+dmgGain);
- speed*=isMajor?0.35:0.65;
- carYawOffset+=((player.position.x>=hitX)?1:-1)*(isMajor?0.34:0.14);
- cameraShake=isMajor?0.65:0.28;
+ speed*=isMajor?0.42:0.70;
+ lateralVel*=0.35;
+ carYawOffset=THREE.MathUtils.clamp(carYawOffset+((player.position.x>=hitX)?1:-1)*(isMajor?0.24:0.10),-0.42,0.42);
+ suspVelocity=Math.max(suspVelocity,isMajor?0.95:0.45);
+ cameraShake=isMajor?0.58:0.25;
 
  spawnImpactParticles((player.position.x+hitX)/2,(player.position.z+hitZ)/2,isMajor?24:12,true);
  playCrashSound(isMajor);
@@ -8044,30 +8094,86 @@ function playTickSound(high=true){
    PLAYER VEHICLE PHYSICS (COLLISIONS, WATERLOGGING, FUEL RECOVERY)
    ========================================================= */
 
-const GEAR_RATIOS=[0,3.45,2.15,1.48,1.12,0.88,0.72];
+const GEAR_RATIOS=[0,3.35,2.08,1.44,1.08,0.86,0.70];
+const UPSHIFT_KMH=[0,28,56,88,122,158,999];
+const DOWNSHIFT_KMH=[0,0,18,42,70,102,138];
+
+function sanitizePhysicsState(){
+ if(!Number.isFinite(speed))speed=0;
+ if(!Number.isFinite(lateralVel))lateralVel=0;
+ if(!Number.isFinite(carYawOffset))carYawOffset=0;
+ if(!Number.isFinite(smoothSteer))smoothSteer=0;
+ if(!Number.isFinite(bodyRoll))bodyRoll=0;
+ if(!Number.isFinite(suspCompression))suspCompression=0;
+ if(!Number.isFinite(suspVelocity))suspVelocity=0;
+ if(!Number.isFinite(smoothSurfaceGrip)||smoothSurfaceGrip<=0)smoothSurfaceGrip=1.0;
+ if(!Number.isFinite(handbrakeSlip))handbrakeSlip=0;
+ if(!Number.isFinite(smoothLongG))smoothLongG=0;
+ if(!["P","R","N","D"].includes(gear))gear="D";
+ if(!Number.isFinite(distance)||distance<0)distance=0;
+ if(!Number.isFinite(worldX)||!Number.isFinite(worldZ)||!Number.isFinite(carHeading)||!Number.isFinite(playerY)){
+  const safeM=Number.isFinite(distance)&&distance>=0?distance:0;
+  const f=getRoadFrame(safeM);
+  roadOffset=THREE.MathUtils.clamp(Number.isFinite(roadOffset)?roadOffset:-6.8,-10,10);
+  worldX=f.cx+roadOffset*f.rightX;
+  worldZ=f.z+roadOffset*f.rightZ;
+  playerY=f.y;
+  carHeading=f.angle;
+  speed=0;
+  lateralVel=0;
+ }
+}
 
 function updatePlayer(frameDt){
- const subSteps=Math.min(4,Math.max(1,Math.ceil(frameDt/0.012)));
- const dt=frameDt/subSteps;
+ if(!Number.isFinite(frameDt)||frameDt<=0)return;
+ const clampedFrameDt=Math.min(frameDt,0.05);
+ const subSteps=Math.min(4,Math.max(1,Math.ceil(clampedFrameDt/0.012)));
+ const dt=clampedFrameDt/subSteps;
  for(let step=0;step<subSteps;step++){
   updatePlayerStep(dt,step===subSteps-1);
  }
 }
 
 function updatePlayerStep(dt,isFinalStep){
+ sanitizePhysicsState();
  const vehicle=getTunedVehicleStats();
  const area=getArea(distance);
  const isWet=(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm");
+ const isHeavyRain=(weather==="heavy_rain"||weather==="thunderstorm");
  const isMountain=(area.zone==="kaptai"||area.zone==="rangamati");
+ const prevSpeed=speed;
+
+ // Surface & Tire Grip Evaluation (smooth transitions across dry, wet, dirt/shoulder, puddle)
+ const activeWEst=activeBranch?11.2:getZoneRoadWidth(distance);
+ const onDirtShoulder=!onFlyover&&Math.abs(roadOffset)>(activeWEst*0.5-0.6);
+ let inPuddle=false;
+ if(isWet&&!onFlyover&&Math.abs(speed)>12){
+  for(let wi=0;wi<waterlogZones.length;wi++){
+   const wz=waterlogZones[wi];
+   if(distance>=wz.startM&&distance<=wz.endM&&Math.sign(roadOffset)===wz.side&&Math.abs(roadOffset)>2.0){
+    inPuddle=true;
+    break;
+   }
+  }
+ }
+ let targetSurfaceGrip=1.0;
+ if(inPuddle)targetSurfaceGrip=0.48;
+ else if(onDirtShoulder)targetSurfaceGrip=(driveMode==="offroad")?0.78:0.62;
+ else if(isHeavyRain)targetSurfaceGrip=0.68;
+ else if(isWet)targetSurfaceGrip=0.78;
+ if(isMountain&&!onDirtShoulder&&driveMode!=="offroad")targetSurfaceGrip*=0.94;
+ smoothSurfaceGrip=THREE.MathUtils.lerp(smoothSurfaceGrip,targetSurfaceGrip,Math.min(1,dt*7.5));
 
  const enginePenalty=1-((100-componentHealth.engine)/100)*0.32;
-  const damagePenalty=(1-(damage/100)*0.35)*enginePenalty;
- const tireGripPenalty=1-(tireWear/100)*0.25-((100-componentHealth.tires)/100)*0.18;
- const isHeavyRain=(weather==="heavy_rain"||weather==="thunderstorm");
- const hydroplaneRisk=(isHeavyRain&&Math.abs(speed)>88&&tireWear>20)?0.72:1.0;
- const gripFactor=Math.max(0.38,(isWet?0.76:1.0)*(isMountain&&driveMode!=="offroad"?0.92:1.0)*tireGripPenalty*hydroplaneRisk);
+ const damagePenalty=(1-(damage/100)*0.35)*enginePenalty;
+ const tireGripPenalty=1-(tireWear/100)*0.26-((100-componentHealth.tires)/100)*0.18;
+ const hydroplaneRisk=(isHeavyRain&&Math.abs(speed)>92&&tireWear>20)?0.74:1.0;
+ const gripFactor=THREE.MathUtils.clamp(
+  smoothSurfaceGrip*tireGripPenalty*hydroplaneRisk*(vehicle.tireGripBonus||1.0),
+  0.34,1.25
+ );
  const brakeFadeFactor=brakeTemp>155?Math.max(0.55,1-(brakeTemp-155)/220):1.0;
- const wetBrakeFactor=(isWet?0.84:1.0)*(1-((100-componentHealth.brakes)/100)*0.22)*brakeFadeFactor;
+ const wetBrakeFactor=(isWet?0.85:1.0)*(1-((100-componentHealth.brakes)/100)*0.22)*brakeFadeFactor;
  if(shiftCooldown>0)shiftCooldown=Math.max(0,shiftCooldown-dt);
 
  if(nitroActive&&nitro>0){
@@ -8085,19 +8191,25 @@ function updatePlayerStep(dt,isFinalStep){
 
  const brakeMult=vehicle.brake/95;
  const roadSlope=onFlyover?getFlyoverSlope(distance):getBaseRoadSlope(distance);
- const slopeGravity=Math.sin(roadSlope)*35.2*(vehicle.mass||1.0);
- 
+ // True gravitational acceleration along slope (9.81 m/s^2 * 3.6 = 35.316 km/h/s, independent of mass)
+ const slopeGravity=Math.sin(roadSlope)*35.316;
+
  if(gear==="D"){
   if(transmissionMode==="manual"){
    autoGear=clampInt(manualGear,1,6);
   }else{
    const absSpd=Math.abs(speed);
-   const desiredGear=
-    absSpd<26?1:absSpd<52?2:absSpd<82?3:absSpd<116?4:absSpd<154?5:6;
-   if(desiredGear!==autoGear&&shiftCooldown<=0){
-    autoGear=desiredGear;
-    shiftCooldown=0.45;
-    playTickSound(desiredGear>1);
+   const throttleShiftBoost=throttleInput>0.7?8:0;
+   if(shiftCooldown<=0){
+    if(autoGear<6&&absSpd>(UPSHIFT_KMH[autoGear]+throttleShiftBoost)){
+     autoGear++;
+     shiftCooldown=0.52;
+     playTickSound(true);
+    }else if(autoGear>1&&absSpd<DOWNSHIFT_KMH[autoGear]){
+     autoGear--;
+     shiftCooldown=0.42;
+     playTickSound(false);
+    }
    }
   }
  }else{
@@ -8105,9 +8217,11 @@ function updatePlayerStep(dt,isFinalStep){
  }
 
  const pedalSens=pedalSensitivitySetting||1.0;
- throttleInput=THREE.MathUtils.lerp(throttleInput,(accelerator&&fuel>0&&!parked&&gear!=="P")?1:0,Math.min(1,dt*6.5*pedalSens));
- brakeInput=THREE.MathUtils.lerp(brakeInput,(braking||handbrake)?1:0,Math.min(1,dt*10.5*pedalSens));
- brakePressure=THREE.MathUtils.lerp(brakePressure,(braking||handbrake)?1:0,Math.min(1,dt*7.5*pedalSens));
+ const wantThrottle=(accelerator&&fuel>0&&!parked&&gear!=="P")?1:0;
+ const wantBrake=(braking||handbrake)?1:0;
+ throttleInput=THREE.MathUtils.lerp(throttleInput,wantThrottle,Math.min(1,dt*(wantThrottle?5.8:8.5)*pedalSens));
+ brakeInput=THREE.MathUtils.lerp(brakeInput,wantBrake,Math.min(1,dt*(wantBrake?9.5:12.0)*pedalSens));
+ brakePressure=THREE.MathUtils.lerp(brakePressure,wantBrake,Math.min(1,dt*8.0*pedalSens));
 
  if(handbrake||brakeInput>0.03||parked||gear==="P"||fuel<=0){
   if(cruiseSpeed!==null){
@@ -8116,12 +8230,22 @@ function updatePlayerStep(dt,isFinalStep){
   }
  }
 
+ const topSpeedBoost=nitroActive?1.35:1.0;
+ const maxSpeed=gear==="R"?
+  CONFIG.REVERSE_SPEED:vehicle.max*topSpeedBoost*damagePenalty;
+ const massPow=Math.pow(Math.max(0.55,vehicle.mass||1.0),0.68);
+ const aeroDrag=(vehicle.dragCoeff||0.00056)*speed*Math.abs(speed);
+ const baseRollRes=(vehicle.rollRes||0.45)*(0.68+0.32*(vehicle.mass||1.0));
+
  if(fuel<=0){
   touchAccel=false;
   keyAccel=false;
   accelerator=false;
   throttleInput=0;
-  speed=THREE.MathUtils.lerp(speed,0,Math.min(1,dt*2.0));
+  const coastDecel=(baseRollRes+aeroDrag)*dt;
+  if(Math.abs(speed)<=coastDecel)speed=0;
+  else speed-=Math.sign(speed)*coastDecel;
+  speed-=slopeGravity*0.75*dt;
   if(Math.abs(speed)<1.0&&!fuelOutPromptShown){
    fuelOutPromptShown=true;
    if(coins<100){
@@ -8131,114 +8255,150 @@ function updatePlayerStep(dt,isFinalStep){
    }
   }
  }else if(parked||gear==="P"){
-  speed=THREE.MathUtils.lerp(speed,0,Math.min(1,dt*12.0));
-  if(Math.abs(speed)<0.25)speed=0;
+  const parkHold=55*dt;
+  if(Math.abs(speed)<=parkHold)speed=0;
+  else speed-=Math.sign(speed)*parkHold;
  }else if(handbrake){
-  const decel=(66*gripFactor*brakeMult*wetBrakeFactor)*dt;
-  if(Math.abs(speed)<=decel)speed=0;else speed-=Math.sign(speed)*decel;
+  const hbDecel=(34*Math.min(1.15,gripFactor)*brakeMult*wetBrakeFactor)*dt;
+  if(Math.abs(speed)<=hbDecel)speed=0;
+  else speed-=Math.sign(speed)*hbDecel;
  }else if(brakeInput>0.03){
-  const wheelLockRisk=(brakeInput>0.78&&Math.abs(speed)>40&&gripFactor<0.85);
+  // Progressive pedal curve: gentle at light press, strong at full press
+  const brakeCurve=brakeInput*(0.52+0.48*brakeInput);
+  const wheelLockRisk=(brakeInput>0.80&&Math.abs(speed)>38&&gripFactor<0.85);
   const absActive=absEnabled&&wheelLockRisk;
   const lockPenalty=(!absEnabled&&wheelLockRisk)?0.74:1.0;
-  const absPulse=absActive?(0.94+0.06*Math.sin(performance.now()*0.07)):1.0;
-  const decel=(52*brakeInput*gripFactor*brakeMult*wetBrakeFactor*absPulse*lockPenalty)*dt;
-  if(Math.abs(speed)<=decel)speed=0;else speed-=Math.sign(speed)*decel;
+  const absPulse=absActive?(0.93+0.07*Math.sin(performance.now()*0.065)):1.0;
+  const speedBite=1.0+0.14*(1-Math.min(1,Math.abs(speed)/120));
+  const decel=(36*brakeCurve*speedBite*Math.min(1.15,gripFactor)*brakeMult*wetBrakeFactor*absPulse*lockPenalty)*dt;
+  if(Math.abs(speed)<=decel)speed=0;
+  else speed-=Math.sign(speed)*decel;
  }else if(cruiseSpeed!==null&&gear==="D"&&throttleInput<=0.03){
   const diff=cruiseSpeed-speed;
-  speed+=THREE.MathUtils.clamp(diff*2.2,-18,16)*dt;
+  speed+=THREE.MathUtils.clamp(diff*2.0,-14,14)*dt;
  }else if(gear==="N"){
-  const aeroDrag=0.00058*speed*Math.abs(speed);
-  const neutralDecel=(0.45+aeroDrag)*dt;
+  const neutralDecel=(baseRollRes*0.75+Math.abs(aeroDrag))*dt;
   if(Math.abs(speed)<=neutralDecel)speed=0;
   else speed-=Math.sign(speed)*neutralDecel;
-  speed-=slopeGravity*0.65*dt;
+  speed-=slopeGravity*0.85*dt;
  }else if(throttleInput>0.03){
   if(gear==="D"){
-   const accelMultiplier=nitroActive?1.68:1.0;
-   const gearTorque=(GEAR_RATIOS[autoGear]||1.0)*0.55+0.45;
-   const rpmNorm=THREE.MathUtils.clamp((engineRPM-800)/6200,0,1);
-   const torqueCurve=0.72+0.42*Math.sin(rpmNorm*Math.PI);
-   const aeroDrag=0.00058*speed*Math.abs(speed);
-   const massFactor=1/Math.max(0.85,vehicle.mass||1.0);
-   const wheelSpinDemand=throttleInput*accelMultiplier*(gearTorque*0.85);
-   const wheelSpinExcess=Math.max(0,wheelSpinDemand-(gripFactor*1.05));
-   const tcsCut=(tcsEnabled&&driveMode!=="drift"&&wheelSpinExcess>0.05)?Math.max(0.58,1-wheelSpinExcess*0.65):1.0;
-   if(!tcsEnabled&&wheelSpinExcess>0.12&&Math.abs(speed)<65){
-    tireWear=Math.min(100,tireWear+0.6*dt);
+   if(speed<-0.5){
+    // Applying forward drive while rolling back brakes smoothly first
+    const recoveryBrake=28*throttleInput*dt;
+    speed=Math.min(0,speed+recoveryBrake);
+   }else{
+    const accelMultiplier=nitroActive?1.62:1.0;
+    const gearRatio=GEAR_RATIOS[autoGear]||1.0;
+    const gearTorque=0.42+gearRatio*0.42;
+    const rpmNorm=THREE.MathUtils.clamp((engineRPM-750)/6400,0,1);
+    const torqueCurve=0.62+0.48*Math.sin(Math.pow(rpmNorm,0.85)*Math.PI);
+    const speedRatio=THREE.MathUtils.clamp(speed/Math.max(20,maxSpeed),0,1.05);
+    const highSpeedTaper=speedRatio>0.90?Math.max(0.08,1-(speedRatio-0.90)/0.12):1.0;
+    const wheelSpinDemand=throttleInput*accelMultiplier*(gearTorque*0.78);
+    const wheelSpinExcess=Math.max(0,wheelSpinDemand-(gripFactor*1.05));
+    const tcsCut=(tcsEnabled&&driveMode!=="drift"&&wheelSpinExcess>0.05)?Math.max(0.56,1-wheelSpinExcess*0.65):1.0;
+    if(!tcsEnabled&&wheelSpinExcess>0.12&&Math.abs(speed)<65){
+     tireWear=Math.min(100,tireWear+0.55*dt);
+    }
+    const driveAccel=(vehicle.accel*throttleInput*tcsCut*accelMultiplier*gearTorque*torqueCurve*highSpeedTaper*damagePenalty)/massPow;
+    speed+=(driveAccel-slopeGravity-aeroDrag-baseRollRes*0.45)*dt;
    }
-   speed+=(vehicle.accel*throttleInput*tcsCut*accelMultiplier*gearTorque*torqueCurve*massFactor*damagePenalty-slopeGravity-aeroDrag)*dt;
   }else if(gear==="R"){
-   speed-=(CONFIG.ACCELERATION*0.62*throttleInput*damagePenalty+slopeGravity*0.7)*dt;
+   if(speed>0.5){
+    const recoveryBrake=28*throttleInput*dt;
+    speed=Math.max(0,speed-recoveryBrake);
+   }else{
+    const revFactor=THREE.MathUtils.clamp(1-Math.abs(speed)/CONFIG.REVERSE_SPEED,0.12,1.0);
+    const revAccel=(vehicle.accel*0.54*throttleInput*revFactor*damagePenalty)/massPow;
+    speed-=(revAccel+slopeGravity*0.75-aeroDrag)*dt;
+   }
   }
  }else{
-  const aeroDrag=0.00058*speed*Math.abs(speed);
-  const rollingRes=gear==="D"?(CONFIG.FRICTION*0.55+Math.abs(speed)*0.035):0.45;
-  const autoCreep=(gear==="D"&&speed>=0&&speed<7.5&&slopeGravity<2)?2.8:0;
-  const netDecel=rollingRes+aeroDrag+slopeGravity*0.65-autoCreep;
+  // Off-throttle coasting & gear-dependent engine braking
+  const engineBrk=(gear==="D"&&speed>2)?((vehicle.engineBrake||0.8)*(GEAR_RATIOS[autoGear]||1.0)*0.95):0;
+  const autoCreep=(gear==="D"&&speed>=0&&speed<7.0&&slopeGravity<2.2)?2.4:0;
+  const netDecel=baseRollRes+engineBrk+Math.abs(aeroDrag)+slopeGravity*0.72-autoCreep;
   if(speed>0)speed=Math.max(0,speed-netDecel*dt);
-  else if(speed<0)speed=Math.min(0,speed+(rollingRes-slopeGravity*0.65)*dt);
+  else if(speed<0)speed=Math.min(0,speed+(baseRollRes-slopeGravity*0.72)*dt);
  }
 
- const topSpeedBoost=nitroActive?1.35:1.0;
- const maxSpeed=gear==="R"?
-  CONFIG.REVERSE_SPEED:vehicle.max*topSpeedBoost*damagePenalty;
+ if(gear==="D")speed=THREE.MathUtils.clamp(speed,-2.0,maxSpeed);
+ else if(gear==="R")speed=THREE.MathUtils.clamp(speed,-CONFIG.REVERSE_SPEED,2.0);
+ else speed=THREE.MathUtils.clamp(speed,-CONFIG.REVERSE_SPEED,maxSpeed);
 
- speed=THREE.MathUtils.clamp(speed,-CONFIG.REVERSE_SPEED,maxSpeed);
+ // Smooth longitudinal acceleration G-force for suspension dive/squat
+ const instLongG=((speed-prevSpeed)/Math.max(0.001,dt))/35.316;
+ smoothLongG=THREE.MathUtils.lerp(smoothLongG,THREE.MathUtils.clamp(instLongG,-1.1,1.1),Math.min(1,dt*10));
 
+ // Advanced Speed-Sensitive Steering
  const rawInputSteer=THREE.MathUtils.clamp(
   (steering+(steerAssist==="tilt"?gyroSteer:0))*steerSensitivitySetting,-1,1
  );
- const deadzone=0.04;
+ const deadzone=0.035;
  const absRaw=Math.abs(rawInputSteer);
- const curvedInputSteer=absRaw<=deadzone?0:Math.sign(rawInputSteer)*Math.pow((absRaw-deadzone)/(1-deadzone),1.25);
+ const curvedInputSteer=absRaw<=deadzone?0:Math.sign(rawInputSteer)*Math.pow((absRaw-deadzone)/(1-deadzone),1.35);
 
  const absSpdNow=Math.abs(speed);
- const steerSmoothing=absSpdNow>90?11.5:(absSpdNow>40?13.0:14.5);
- const returnSmoothing=absRaw<=deadzone?15.0:steerSmoothing;
+ const steerSpeedScale=vehicle.steerSpeedScale||1.0;
+ const steerSmoothing=(absSpdNow>110?6.8:(absSpdNow>55?9.2:12.5))*steerSpeedScale;
+ const returnSmoothing=absRaw<=deadzone?(11.0+Math.min(6.0,absSpdNow*0.05)):steerSmoothing;
  smoothSteer=THREE.MathUtils.lerp(smoothSteer,curvedInputSteer,Math.min(1,dt*returnSmoothing));
 
  const ms=speed/3.6;
- const wheelLockedNoAbs=(!absEnabled&&brakeInput>0.78&&absSpdNow>40&&gripFactor<0.85);
+ const wheelLockedNoAbs=(!absEnabled&&brakeInput>0.80&&absSpdNow>38&&gripFactor<0.85);
  const steerLockMult=wheelLockedNoAbs?0.45:1.0;
- const steerSensitivity=(vehicle.handling||1.0)*gripFactor*steerLockMult;
+ const combinedDemand=Math.min(1,Math.abs(smoothSteer)*(0.45+0.55*Math.min(1,absSpdNow/90))+brakeInput*0.35);
+ const tractionLimit=Math.max(0.55,1-Math.max(0,combinedDemand-gripFactor)*0.45);
+ const steerSensitivity=(vehicle.handling||1.0)*Math.min(1.12,gripFactor)*steerLockMult*tractionLimit;
  const wheelbase=vehicle.wheelbase||2.75;
- const frontLoadBias=THREE.MathUtils.clamp(0.50+(brakePressure*0.16)-(throttleInput*0.12),0.36,0.68);
+ const frontLoadBias=THREE.MathUtils.clamp(0.50+(brakePressure*0.14)-(throttleInput*0.10),0.38,0.66);
  const drivetrainGrip=(vehicle.drivetrain==="AWD")?1.06:(vehicle.drivetrain==="FWD"?0.98:1.0);
- const maxWheelAngle=(0.35/(1+Math.pow(absSpdNow/74,1.15)))*steerSensitivity*drivetrainGrip*(0.88+frontLoadBias*0.24)*(2.75/wheelbase);
+ // Progressive high-speed attenuation: nimble in city, rock-solid on highway
+ const speedAtten=1/(1+Math.pow(absSpdNow/52,1.48));
+ const maxWheelAngle=0.38*speedAtten*steerSensitivity*drivetrainGrip*(0.88+frontLoadBias*0.24)*(2.75/wheelbase);
  const dirSign=speed<-0.2?-1:1;
  const steerAngle=smoothSteer*maxWheelAngle;
- const handbrakeSlipBoost=(handbrake&&absSpdNow>22)?1.45:1.0;
+
+ // Handbrake & Drift Traction Control (only slides at suitable speeds > 18 km/h, smooth recovery)
+ const targetHbSlip=(handbrake&&absSpdNow>18)?THREE.MathUtils.clamp((absSpdNow-16)/36,0,0.45):0;
+ handbrakeSlip=THREE.MathUtils.lerp(handbrakeSlip,targetHbSlip,Math.min(1,dt*(targetHbSlip>0?7.0:5.5)));
+ const handbrakeSlipBoost=1+handbrakeSlip;
+
  const targetYawOffset=THREE.MathUtils.clamp(
-  -steerAngle*dirSign*(0.40+Math.min(absSpdNow/150,0.22))*handbrakeSlipBoost,
-  -0.34,0.34
+  -steerAngle*dirSign*(0.34+Math.min(absSpdNow/165,0.20))*handbrakeSlipBoost,
+  -0.36,0.36
  );
- const maxSafeYaw=Math.min(0.95,9.8/Math.max(4.5,Math.abs(ms)));
- const yawRate=(absSpdNow<0.5)?0:THREE.MathUtils.clamp((ms/wheelbase)*Math.sin(steerAngle)*handbrakeSlipBoost,-maxSafeYaw,maxSafeYaw);
- const escStability=(escEnabled&&driveMode!=="drift")?0.06:0.18;
- const steerReturnRate=Math.abs(rawInputSteer)>0.05?0.015:escStability;
+ const maxSafeYaw=Math.min(0.88,(8.6*Math.min(1.1,gripFactor)*(vehicle.latStiff||1.0))/Math.max(4.8,Math.abs(ms)));
+ const yawRate=(absSpdNow<0.4)?0:THREE.MathUtils.clamp((ms/wheelbase)*Math.sin(steerAngle)*handbrakeSlipBoost,-maxSafeYaw,maxSafeYaw);
+ const escStability=(escEnabled&&driveMode!=="drift")?0.05:0.18;
+ const steerReturnRate=Math.abs(rawInputSteer)>0.05?0.02:escStability;
  carYawOffset=THREE.MathUtils.lerp(
   carYawOffset,
-  absSpdNow<0.5?carYawOffset:targetYawOffset,
+  absSpdNow<0.4?0:targetYawOffset,
   1-Math.pow(driveMode==="drift"?0.18:steerReturnRate,dt)
  );
  if(escEnabled&&driveMode!=="drift"&&Math.abs(carYawOffset-targetYawOffset)>0.22&&absSpdNow>55){
-  speed=Math.max(0,speed-10*dt);
+  speed=Math.max(0,speed-9*dt);
  }
  const lateralG=(ms*yawRate)/9.81;
- bodyRoll=THREE.MathUtils.lerp(bodyRoll,THREE.MathUtils.clamp(lateralG*0.042,-0.065,0.065),Math.min(1,dt*8));
+ const rollStiffScale=THREE.MathUtils.clamp((vehicle.cogHeight||0.85)*(38/(vehicle.suspStiff||38)),0.55,1.55);
+ bodyRoll=THREE.MathUtils.lerp(bodyRoll,THREE.MathUtils.clamp(lateralG*0.040*rollStiffScale,-0.075,0.075),Math.min(1,dt*8.5));
 
  // True World-Space Steering & Motion (ZERO auto-turn on curves!)
  if(engineStallTimer>0){
   engineStallTimer=Math.max(0,engineStallTimer-dt);
   speed=THREE.MathUtils.lerp(speed,0,dt*2.5);
  }
- const signedYawRate=(absSpdNow<0.5)?0:THREE.MathUtils.clamp(-(ms/wheelbase)*Math.sin(steerAngle)*handbrakeSlipBoost,-maxSafeYaw,maxSafeYaw);
+ const signedYawRate=(absSpdNow<0.4)?0:THREE.MathUtils.clamp(-(ms/wheelbase)*Math.sin(steerAngle)*handbrakeSlipBoost,-maxSafeYaw,maxSafeYaw);
  carHeading+=signedYawRate*dt;
  if(carHeading>Math.PI)carHeading-=Math.PI*2;
  if(carHeading<-Math.PI)carHeading+=Math.PI*2;
 
- const targetLatVel=(driveMode==="drift"?1.0:0.18)*ms*Math.sin(-carYawOffset*0.5);
- lateralVel=THREE.MathUtils.lerp(lateralVel,targetLatVel,1-Math.pow(vehicle.driftSlide,dt));
+ const latAuthority=(driveMode==="drift"?0.92:0.16)*(1+handbrakeSlip*0.9)/(vehicle.latStiff||1.0);
+ const targetLatVel=latAuthority*ms*Math.sin(-carYawOffset*0.5);
+ const latRecoverRate=handbrake?vehicle.driftSlide:Math.min(0.025,vehicle.driftSlide);
+ lateralVel=THREE.MathUtils.lerp(lateralVel,targetLatVel,1-Math.pow(latRecoverRate,dt));
 
  const prevDist=distance;
  const ds=ms*dt;
@@ -8341,38 +8501,49 @@ function updatePlayerStep(dt,isFinalStep){
    onFlyover=false;
   }else if(Math.abs(roadOffset)>flyHalfW){
    roadOffset=Math.sign(roadOffset)*flyHalfW;
-   velocityX=0;
+   lateralVel*=0.2;
+   velocityX=lateralVel;
    speed*=.98;
   }
  }
 
  const targetGroundY=baseRoadY+(onFlyover?Math.max(0,deckY):0);
+ const groundDropRate=(targetGroundY-prevPlayerGroundY)/Math.max(0.001,dt);
+ prevPlayerGroundY=targetGroundY;
  playerY=THREE.MathUtils.lerp(playerY,targetGroundY,1-Math.pow(0.0001,dt));
+ const landingDelta=playerY-targetGroundY;
+ if(Math.abs(landingDelta)>0.12&&Math.abs(groundDropRate)>1.5){
+  suspVelocity=THREE.MathUtils.clamp(suspVelocity-landingDelta*2.4,-1.1,1.1);
+ }
 
  const fZonePlayer=getFlyoverZone(distance);
  const nearFlyoverBoundary=fZonePlayer&&((distance>=fZonePlayer.startM-16&&distance<=fZonePlayer.startM+16)||(distance>=fZonePlayer.endM-16&&distance<=fZonePlayer.endM+16));
  // Center concrete divider collision (only on main highway)
  if(!activeBranch&&!onFlyover&&deckY<=0.02&&area.divider&&!isIntersectionAt(distance)&&!nearFlyoverBoundary&&!isSpecialZoneAt(distance)&&Math.abs(roadOffset)<1.25){
   roadOffset=roadOffset>=0?1.25:-1.25;
-  velocityX=0;
+  lateralVel*=0.2;
+  velocityX=lateralVel;
+  carHeading=THREE.MathUtils.lerp(carHeading,mainFrame.angle,0.25);
   if(Math.abs(speed)>15&&performance.now()-lastCollision>800){
-   handleCollision(Math.abs(speed)*0.65,getRoadCenterX(worldZ),worldZ);
+   handleCollision(Math.abs(speed)*0.65,mainFrame.cx,mainFrame.z);
   }
  }
  // Flyover ramp wall collision (only on main highway)
  if(!activeBranch&&!onFlyover&&!nearFlyoverBoundary&&deckY>0.55&&deckY<=2.6&&Math.abs(roadOffset)<flyHalfW+1.35){
   roadOffset=THREE.MathUtils.lerp(roadOffset,(roadOffset>=0?1:-1)*(flyHalfW+1.35),0.65);
-  velocityX=0;
+  lateralVel*=0.2;
+  velocityX=lateralVel;
   if(Math.abs(speed)>22&&performance.now()-lastCollision>800){
-   handleCollision(Math.abs(speed)*0.55,getRoadCenterX(worldZ),worldZ);
+   handleCollision(Math.abs(speed)*0.55,mainFrame.cx,mainFrame.z);
   }
  }
  // Flyover support pillar collision (only on main highway)
  if(!activeBranch&&!onFlyover&&deckY>2.6&&Math.abs(roadOffset)<1.35){
   roadOffset=roadOffset>=0?1.35:-1.35;
-  velocityX=0;
+  lateralVel*=0.2;
+  velocityX=lateralVel;
   if(Math.abs(speed)>18&&performance.now()-lastCollision>800){
-   handleCollision(Math.abs(speed)*0.7,getRoadCenterX(worldZ),worldZ);
+   handleCollision(Math.abs(speed)*0.7,mainFrame.cx,mainFrame.z);
   }
  }
 
@@ -8383,9 +8554,10 @@ function updatePlayerStep(dt,isFinalStep){
     for(const ix of [-12.5,-4.5,4.5,12.5]){
      if(Math.abs(roadOffset-ix)<1.75){
       roadOffset=ix+(roadOffset>=ix?1.75:-1.75);
-      velocityX=0;
+      lateralVel*=0.2;
+      velocityX=lateralVel;
       if(Math.abs(speed)>14&&performance.now()-lastCollision>800){
-       handleCollision(Math.abs(speed)*0.75,getRoadCenterX(worldZ)+ix,worldZ);
+       handleCollision(Math.abs(speed)*0.75,mainFrame.cx+mainFrame.rightX*ix,mainFrame.z+mainFrame.rightZ*ix);
       }
      }
     }
@@ -8397,9 +8569,10 @@ function updatePlayerStep(dt,isFinalStep){
      const bx=side*13.8;
      if(Math.abs(roadOffset-bx)<2.1){
       roadOffset=bx-side*2.1;
-      velocityX=0;
+      lateralVel*=0.2;
+      velocityX=lateralVel;
       if(Math.abs(speed)>14&&performance.now()-lastCollision>800){
-       handleCollision(Math.abs(speed)*0.7,getRoadCenterX(worldZ)+bx,worldZ);
+       handleCollision(Math.abs(speed)*0.7,mainFrame.cx+mainFrame.rightX*bx,mainFrame.z+mainFrame.rightZ*bx);
       }
      }
     }
@@ -8411,9 +8584,10 @@ function updatePlayerStep(dt,isFinalStep){
     const ex=cz.blockedSide*9.8;
     if(Math.abs(roadOffset-ex)<2.3){
      roadOffset=ex+(roadOffset>=ex?2.3:-2.3);
-     velocityX=0;
+     lateralVel*=0.2;
+     velocityX=lateralVel;
      if(Math.abs(speed)>12&&performance.now()-lastCollision>800){
-      handleCollision(Math.abs(speed)*0.8,getRoadCenterX(worldZ)+ex,worldZ);
+      handleCollision(Math.abs(speed)*0.8,mainFrame.cx+mainFrame.rightX*ex,mainFrame.z+mainFrame.rightZ*ex);
      }
     }
    }
@@ -8442,8 +8616,9 @@ function updatePlayerStep(dt,isFinalStep){
  const roadLimit=activeRoadW/2+0.65;
  if(roadOffset>roadLimit){
   roadOffset=roadLimit;
-  velocityX=0;
-  carHeading=THREE.MathUtils.lerp(carHeading,alignAngle,0.35);
+  lateralVel=Math.min(0,lateralVel)*0.25;
+  velocityX=lateralVel;
+  carHeading=THREE.MathUtils.lerp(carHeading,alignAngle,0.32);
   speed*=.95;
   if(Math.abs(speed)>32&&performance.now()-lastCollision>950){
    handleCollision(Math.abs(speed)*0.35,player.position.x,player.position.z);
@@ -8451,8 +8626,9 @@ function updatePlayerStep(dt,isFinalStep){
  }
  if(roadOffset<-leftLimit){
   roadOffset=-leftLimit;
-  velocityX=0;
-  carHeading=THREE.MathUtils.lerp(carHeading,alignAngle,0.35);
+  lateralVel=Math.max(0,lateralVel)*0.25;
+  velocityX=lateralVel;
+  carHeading=THREE.MathUtils.lerp(carHeading,alignAngle,0.32);
   speed*=.95;
   if(Math.abs(speed)>32&&performance.now()-lastCollision>950){
    handleCollision(Math.abs(speed)*0.35,player.position.x,player.position.z);
@@ -8495,20 +8671,22 @@ function updatePlayerStep(dt,isFinalStep){
 
 
  const isBike=(vehicles[selectedVehicle]?.type==="bike");
- const driftYawBonus=driveMode==="drift"?0.16:0.06;
- const targetRotation=carHeading+carYawOffset*0.35-smoothSteer*driftYawBonus;
+ const motionYawScale=Math.min(1,absSpdNow/28);
+ const driftYawBonus=driveMode==="drift"?0.14:0.04;
+ const targetRotation=carHeading+(carYawOffset*0.35-smoothSteer*driftYawBonus)*motionYawScale;
  player.rotation.y=targetRotation;
 
- // Fixed: motorcycles lean INTO the turn (-smoothSteer), cars roll OUTWARD (+bodyRoll)
+ // Motorcycles lean INTO the turn (-smoothSteer), cars roll OUTWARD (+bodyRoll)
  const bikeLean=isBike?(-smoothSteer*0.38*Math.min(1,absSpdNow/45)):0;
- const carRoll=isBike?0:(bodyRoll+smoothSteer*0.02);
+ const carRoll=isBike?0:(bodyRoll+smoothSteer*0.014*motionYawScale);
  vehicleBody.rotation.z=THREE.MathUtils.lerp(
-  vehicleBody.rotation.z,carRoll+bikeLean,1-Math.pow(.02,dt)
+  vehicleBody.rotation.z,carRoll+bikeLean,1-Math.pow(.015,dt)
  );
 
- // 4-wheel weight transfer: braking nose-dive, throttle squat & gear-shift kick
- const shiftKick=(shiftCooldown>0.32&&gear==="D")?-0.012:0;
- const accelPitch=(brakeInput>0.05?(0.036*brakeInput):(throttleInput>0.05&&speed>5?(-0.022*throttleInput):0))+shiftKick;
+ // 4-wheel weight transfer: braking nose-dive, throttle squat & gear-shift kick driven by real longitudinal G
+ const shiftKick=(shiftCooldown>0.35&&gear==="D")?-0.011:0;
+ const suspPitchScale=THREE.MathUtils.clamp((vehicle.cogHeight||0.85)*(38/(vehicle.suspStiff||38)),0.6,1.45);
+ const accelPitch=THREE.MathUtils.clamp(-smoothLongG*0.036*suspPitchScale,-0.032,0.044)+shiftKick;
  const fPitchY=getBaseRoadY(distance+1.55)+(onFlyover?getFlyoverDeckY(distance+1.55):0);
  const rPitchY=getBaseRoadY(Math.max(0,distance-1.55))+(onFlyover?getFlyoverDeckY(Math.max(0,distance-1.55)):0);
  const wheelSlope=Math.atan2(fPitchY-rPitchY,3.1);
@@ -8538,9 +8716,10 @@ function updatePlayerStep(dt,isFinalStep){
  const suspHealthMult=0.6+0.4*(componentHealth.suspension/100);
  suspVelocity+=(-suspCompression*(vehicle.suspStiff||38)*suspHealthMult-suspVelocity*(vehicle.suspDamp||7.5))*dt;
  suspCompression=THREE.MathUtils.clamp(suspCompression+suspVelocity*dt,-0.12,0.14);
- const roadRipple=(onFlyover?0:Math.sin(suspensionPhase)*0.006*Math.min(Math.abs(speed)/90,1))+suspCompression;
- vehicleBody.rotation.x=THREE.MathUtils.lerp(vehicleBody.rotation.x,targetPitch,1-Math.pow(0.012,dt));
- vehicleBody.position.y=vehicle.rideHeight+roadRipple;
+ const shoulderVib=onShoulder?(Math.sin(suspensionPhase*2.6)*0.014*Math.min(1,absSpdNow/40)):0;
+ const roadRipple=(onFlyover?0:Math.sin(suspensionPhase)*0.005*Math.min(absSpdNow/95,1))+shoulderVib+suspCompression;
+ vehicleBody.rotation.x=THREE.MathUtils.lerp(vehicleBody.rotation.x,targetPitch,1-Math.pow(0.010,dt));
+ vehicleBody.position.y=Math.max(-0.06,vehicle.rideHeight+roadRipple);
 
  for(const wheel of wheelMeshes){
   wheel.rotation.x-=ms*dt*1.8;
@@ -9157,6 +9336,8 @@ function resetControls(){
  carYawOffset=0;
  lateralSlip=0;
  bodyRoll=0;
+ handbrakeSlip=0;
+ smoothLongG=0;
  visualSteerWheelDeg=0;
  pressedDriveKeys.clear();
  handbrake=false;
@@ -9394,6 +9575,10 @@ function restartGame(){
  worldX=getRoadCenterX(0)+roadOffset;
  carHeading=0;
  lateralVel=0;
+ smoothSurfaceGrip=1.0;
+ handbrakeSlip=0;
+ smoothLongG=0;
+ prevPlayerGroundY=0;
  player.position.set(worldX,0,0);
  player.rotation.set(0,0,0);
  lastLocation=-1;
@@ -10336,6 +10521,10 @@ function setGear(newGear){
  }
  if(newGear==="D"&&speed<-3){
   showToast("STOP VEHICLE BEFORE SHIFTING TO DRIVE");
+  return;
+ }
+ if(gear==="R"&&newGear!=="R"&&newGear!=="N"&&speed<-5){
+  showToast("STOP VEHICLE BEFORE SHIFTING FROM REVERSE");
   return;
  }
  gear=newGear;
@@ -12196,6 +12385,9 @@ function relocatePlayerTo(targetMeters,options={}){
  brakeInput=0;
  suspCompression=0;
  suspVelocity=0;
+ smoothSurfaceGrip=1.0;
+ handbrakeSlip=0;
+ smoothLongG=0;
 
  activeBranch=opts.branch||null;
  onFlyover=Boolean(opts.onFlyoverDeck&&!activeBranch&&getFlyoverDeckY(distance)>0.05);
@@ -12214,6 +12406,7 @@ function relocatePlayerTo(targetMeters,options={}){
   worldZ=mf.z+roadOffset*mf.rightZ;
  }
  playerY=mf.y+(onFlyover?getFlyoverDeckY(distance):0);
+ prevPlayerGroundY=playerY;
  carHeading=rt+(opts.headingOffset||0);
  while(carHeading>Math.PI)carHeading-=Math.PI*2;
  while(carHeading<-Math.PI)carHeading+=Math.PI*2;
