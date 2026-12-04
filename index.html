@@ -1,3 +1,4 @@
+```html
 
 
 <!DOCTYPE html>
@@ -696,6 +697,15 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
  background:rgba(0,0,0,0.86);padding:15px;backdrop-filter:blur(5px);
 }
 #echallanOverlay .panel,#rangamatiLoopOverlay .panel{width:min(92%,390px)}
+@media(max-width:390px) and (orientation:portrait){
+ #steering{width:calc(104px * var(--ctrl-scale));height:calc(104px * var(--ctrl-scale))}
+ .ctrl.brake-pedal{width:calc(54px * var(--ctrl-scale));height:calc(60px * var(--ctrl-scale))}
+ .ctrl.accel-pedal{width:calc(48px * var(--ctrl-scale));height:calc(84px * var(--ctrl-scale))}
+ #gearControls{bottom:136px}
+ #driveModeStrip{bottom:168px}
+ #extras{bottom:118px;grid-template-columns:repeat(3,28px);gap:3px}
+ .extra{width:28px;height:28px}
+}
 @media(max-width:420px) and (orientation:portrait){
  #driverHudChip{top:58px;left:6px}
  #distanceBox{top:58px;left:auto;right:6px;transform:none;font-size:8px;padding:3px 7px}
@@ -983,6 +993,12 @@ input[type="range"]{padding:4px 0;accent-color:var(--gold)}
   </select>
   <label class="setting-label">STEERING SENSITIVITY (<span id="steerSensLabel">100%</span>)</label>
   <input type="range" id="steerSensRange" min="60" max="150" value="100">
+  <label class="setting-label">PEDAL SENSITIVITY (<span id="pedalSensLabel">100%</span>)</label>
+  <input type="range" id="pedalSensRange" min="70" max="140" value="100">
+  <label class="setting-label">CAMERA DISTANCE (<span id="camDistLabel">100%</span>)</label>
+  <input type="range" id="camDistRange" min="80" max="130" value="100">
+  <label class="setting-label">CAMERA SMOOTHING (<span id="camSensLabel">100%</span>)</label>
+  <input type="range" id="camSensRange" min="60" max="140" value="100">
   <label class="setting-label">TOUCH CONTROL SIZE (<span id="ctrlSizeLabel">100%</span>)</label>
   <input type="range" id="ctrlSizeRange" min="80" max="125" value="100">
   <label class="setting-label">SFX & ENGINE VOLUME (<span id="sfxVolLabel">85%</span>)</label>
@@ -1967,7 +1983,17 @@ let escEnabled=true;
 let transmissionMode="auto";
 let manualGear=1;
 let steerSensitivitySetting=1.0;
+let pedalSensitivitySetting=1.0;
+let cameraDistanceSetting=1.0;
+let cameraSensitivitySetting=1.0;
 let controlScaleSetting=1.0;
+let touchAccel=false;
+let touchBrake=false;
+let keyAccel=false;
+let keyBrake=false;
+let keyHandbrake=false;
+let toggleHandbrake=false;
+let visualSteerWheelDeg=0;
 let componentHealth={engine:100,tires:100,suspension:100,brakes:100};
 let animationLoopStarted=false;
 
@@ -2198,6 +2224,9 @@ function loadSave(){
   if(typeof d.escEnabled==="boolean")escEnabled=d.escEnabled;
   if(d.transmissionMode==="manual"||d.transmissionMode==="auto")transmissionMode=d.transmissionMode;
   if(typeof d.steerSensitivitySetting==="number")steerSensitivitySetting=THREE.MathUtils.clamp(d.steerSensitivitySetting,0.6,1.5);
+  if(typeof d.pedalSensitivitySetting==="number")pedalSensitivitySetting=THREE.MathUtils.clamp(d.pedalSensitivitySetting,0.7,1.4);
+  if(typeof d.cameraDistanceSetting==="number")cameraDistanceSetting=THREE.MathUtils.clamp(d.cameraDistanceSetting,0.8,1.3);
+  if(typeof d.cameraSensitivitySetting==="number")cameraSensitivitySetting=THREE.MathUtils.clamp(d.cameraSensitivitySetting,0.6,1.4);
   if(typeof d.controlScaleSetting==="number"){
    controlScaleSetting=THREE.MathUtils.clamp(d.controlScaleSetting,0.8,1.25);
    document.documentElement.style.setProperty("--ctrl-scale",String(controlScaleSetting));
@@ -2262,6 +2291,9 @@ function saveGame(){
    escEnabled,
    transmissionMode,
    steerSensitivitySetting,
+   pedalSensitivitySetting,
+   cameraDistanceSetting,
+   cameraSensitivitySetting,
    controlScaleSetting,
    componentHealth,
    character:selectedCharacter,
@@ -3149,7 +3181,10 @@ protectedMats.add(interiorMat);
 let wheelMeshes=[];
 let headLamps=[];
 let brakeLamps=[];
+let reverseLamps=[];
 let hazardLamps=[];
+let brakePressure=0;
+let lastReverseBeepTime=0;
 let frontWheels=[];
 
 let driver=new THREE.Group();
@@ -3418,6 +3453,7 @@ function setupVehicleLights(){
  }
  headLamps=[];
  brakeLamps=[];
+ reverseLamps=[];
  hazardLamps=[];
  headlightCones=[];
  headlightBulbs=[];
@@ -3556,6 +3592,8 @@ function buildPlayerVehicle(){
    headlightBulbs.push(bulb);
    const tail=addBox(vehicleBody,.38,.14,.06,M.darkRed,x,.88,2.35);
    brakeLamps.push(tail);
+   const rev=addBox(vehicleBody,.18,.10,.06,M.headLampOff,x*0.62,.88,2.36);
+   reverseLamps.push(rev);
   }
   vehicleBody.add(clone);
   buildDriver();
@@ -3828,6 +3866,8 @@ function buildPlayerVehicle(){
   headlightBulbs.push(bulb);
   const tail=addBox(vehicleBody,.46,.16,.08,M.darkRed,x,.95,2.39);
   brakeLamps.push(tail);
+  const rev=addBox(vehicleBody,.20,.11,.08,M.headLampOff,x*0.60,.95,2.40);
+  reverseLamps.push(rev);
  }
 
  for(const x of [-1.13,1.13]){
@@ -4166,7 +4206,9 @@ function createPedestrian(parent,x,y,z,angle,seed){
   group,legL,legR,
   phase:seeded(seed)*Math.PI*2,
   walkSpeed:(seeded(seed+9)>.35?1.15:0),
-  baseZ:z
+  baseX:x,
+  baseZ:z,
+  roadAngle:angle
  });
 }
 
@@ -5207,6 +5249,24 @@ function createRoadChunk(index){
    const sb=addBox(group,rWidth*.88,.11,.95,M.yellow,frame.cx,frame.y+.04,localZ,false);
    sb.rotation.y=frame.angle;
   }
+  // Roadside Storm Drain Covers in Urban/Market Areas
+  if(!isMountain&&!hasFlyover&&(s===8||s===20)&&(area.style==="market"||area.style==="urban"||area.style==="junction")){
+   for(const dSide of [-1,1]){
+    const dx=frame.cx+frame.rightX*(dSide*(rWidth/2-0.7));
+    const dz=localZ+frame.rightZ*(dSide*(rWidth/2-0.7));
+    const dc=addBox(group,0.75,0.03,1.25,M.drain,dx,frame.y+0.025,dz,false);
+    dc.rotation.y=frame.angle;
+   }
+  }
+  // Authentic Yellow/White Concrete KM Milestone Posts every ~500m
+  if(s===14&&Math.floor(startM/500)!==Math.floor(endM/500)){
+   const mx=frame.cx+frame.rightX*(rWidth/2+1.9);
+   const mz=localZ+frame.rightZ*(rWidth/2+1.9);
+   const mp=addBox(group,0.34,0.88,0.22,M.white,mx,frame.y+0.44,mz);
+   mp.rotation.y=frame.angle;
+   const mTop=addBox(group,0.36,0.24,0.24,M.yellow,mx,frame.y+0.78,mz);
+   mTop.rotation.y=frame.angle;
+  }
 
   // Mountain Guardposts (Kaptai & Rangamati) every 16m on both shoulders (skipping branch mouths)
   if(isMountain&&s%2===0){
@@ -5637,7 +5697,9 @@ function updatePedestrians(dt){
   const swing=Math.sin(ped.phase)*0.38;
   ped.legL.rotation.x=swing;
   ped.legR.rotation.x=-swing;
-  ped.group.position.z=ped.baseZ+Math.sin(ped.phase*0.18)*6.5;
+  const walkOff=Math.sin(ped.phase*0.18)*6.5;
+  ped.group.position.x=ped.baseX-Math.sin(ped.roadAngle||0)*walkOff;
+  ped.group.position.z=ped.baseZ-Math.cos(ped.roadAngle||0)*walkOff;
  }
 }
 
@@ -6017,6 +6079,14 @@ function updateTraffic(dt){
    if(Math.abs(carMeters-tp.meters)<40)target=Math.min(target,6.0);
   }
   if(!carOnFlyover&&!car.isPolice){
+   if(railwayActive&&railwayActive.state!=="idle"&&railwayActive.state!=="clearing"){
+    const rcM=railwayActive.crossing.meters;
+    const rcGap=(car.direction===-1)?(rcM-11-carMeters):(carMeters-(rcM+11));
+    if(rcGap>0&&rcGap<48){
+     target=Math.min(target,rcGap<12?0:4.0);
+     if(rcGap<14)car.speed=Math.max(0,car.speed-18*dt);
+    }
+   }
    for(const sig of trafficSignals){
     const phase=getTrafficSignalPhase(sig.worldMeters);
     if(phase==="red"||phase==="amber"){
@@ -6089,10 +6159,15 @@ function updateTraffic(dt){
    if(other.direction===car.direction&&Math.abs(other.laneOffset-car.laneOffset)<2.2){
     const aheadDist=(car.z-other.z)*(-car.direction);
     const safeGap=(car.length+other.length)*0.5+6.5;
-    if(aheadDist>0&&aheadDist<safeGap+12){
+    if(aheadDist>0&&aheadDist<safeGap+14){
      target=Math.min(target,Math.max(0,other.speed*0.72));
      if(aheadDist<safeGap){
-      car.speed=Math.min(car.speed,other.speed*0.5);
+      car.speed=Math.min(car.speed,other.speed*0.45);
+     }
+     const minBumperGap=(car.length+other.length)*0.5+1.8;
+     if(aheadDist<minBumperGap){
+      car.speed=Math.min(car.speed,0);
+      car.z=other.z+car.direction*minBumperGap;
      }
     }
    }
@@ -6204,7 +6279,7 @@ function updateTraffic(dt){
    for(const hc of car.headCones)hc.visible=showBeam;
   }
 
-  if(car.type==="RICKSHAW"&&!onFlyover&&Math.hypot(player.position.x-car.x,player.position.z-car.z)<14&&performance.now()-lastRickshawBellTime>6500){
+  if(car.type==="RICKSHAW"&&!onFlyover&&Math.hypot(player.position.x-car.x,player.position.z-(car.worldZPos??car.z))<14&&performance.now()-lastRickshawBellTime>6500){
    lastRickshawBellTime=performance.now();
    playRickshawBell();
   }
@@ -6998,17 +7073,18 @@ function updateCamera(dt){
   const eyeSideOff=(vTypeCam==="bike"||vTypeCam==="cng"||vTypeCam==="ebike_rick")?0:((vTypeCam==="coach"||vTypeCam==="covered_van"||vTypeCam==="minibus")?0.62:0.35);
   const eyeX=player.position.x+cosA*eyeSideOff-sinA*0.08;
   const eyeZ=player.position.z-sinA*eyeSideOff-cosA*0.08;
-  const eyeY=playerY+(vTypeCam==="bike"?1.74:(vTypeCam==="cng"||vTypeCam==="ebike_rick"?1.56:(vTypeCam==="coach"?2.32:1.88)));
+  const eyeY=playerY+(vTypeCam==="bike"?1.74:(vTypeCam==="cng"||vTypeCam==="ebike_rick"?1.56:(vTypeCam==="coach"?2.32:1.88)))+(suspCompression*0.42);
   cameraPosition.set(eyeX,eyeY,eyeZ);
   cameraTarget.set(
    eyeX-sinA*26,
-   eyeY-0.18,
+   eyeY-0.18-(brakeInput*0.18)+(throttleInput*0.10),
    eyeZ-cosA*26
   );
  }else{
-  const defaultPull=cameraMode===1?9.5:14.8;
+  const distMult=cameraDistanceSetting||1.0;
+  const defaultPull=(cameraMode===1?9.5:14.8)*distMult;
   const tightPull=cameraMode===1?6.0:7.2;
-  const defaultH=cameraMode===1?3.8:6.8;
+  const defaultH=(cameraMode===1?3.8:6.8)*(0.85+0.15*distMult);
 
   cameraPosition.set(
    player.position.x+sinA*defaultPull,
@@ -7059,13 +7135,19 @@ function updateCamera(dt){
   cameraPosition.y+=(Math.random()-.5)*0.22;
  }
 
+ if(Math.abs(speed)>145&&!photoMode){
+  const hiSpdShake=((Math.abs(speed)-145)/60)*0.032;
+  cameraPosition.x+=(Math.random()-.5)*hiSpdShake;
+  cameraPosition.y+=(Math.random()-.5)*hiSpdShake*0.7;
+ }
  if(cameraShake>0.005){
   cameraPosition.x+=(Math.random()-.5)*cameraShake;
   cameraPosition.y+=(Math.random()-.5)*cameraShake*0.7;
   cameraShake=Math.max(0,cameraShake-dt*2.4);
  }
 
- const smooth=1-Math.pow(.0006,dt);
+ const camSmoothBase=Math.pow(0.0006,cameraSensitivitySetting||1.0);
+ const smooth=1-Math.pow(camSmoothBase,dt);
  camera.position.lerp(cameraPosition,smooth);
  camera.lookAt(cameraTarget);
 }
@@ -7333,6 +7415,19 @@ function updateEngine(){
  if(window._windGain){
   const windRatio=(running&&!paused&&!photoMode&&absSpeed>80)?Math.min(1,(absSpeed-80)/110):0;
   window._windGain.gain.setTargetAtTime(windRatio*0.022*sfxVolume,audioContext.currentTime,0.18);
+ }
+ if(running&&!paused&&gear==="R"&&!parked&&speed<-1.5&&performance.now()-lastReverseBeepTime>750){
+  lastReverseBeepTime=performance.now();
+  try{
+   const now=audioContext.currentTime;
+   const osc=audioContext.createOscillator();
+   const g=audioContext.createGain();
+   osc.type="sine";osc.frequency.setValueAtTime(1180,now);
+   g.gain.setValueAtTime(Math.max(0.001,0.022*sfxVolume),now);
+   g.gain.exponentialRampToValueAtTime(0.0002,now+0.16);
+   osc.connect(g);g.connect(audioContext.destination);
+   osc.start(now);osc.stop(now+0.17);
+  }catch(_){}
  }
 }
 
@@ -7632,13 +7727,24 @@ function updatePlayerStep(dt,isFinalStep){
   autoGear=1;
  }
 
- throttleInput=THREE.MathUtils.lerp(throttleInput,(accelerator&&fuel>0&&!parked)?1:0,Math.min(1,dt*6.5));
- brakeInput=THREE.MathUtils.lerp(brakeInput,(braking||handbrake)?1:0,Math.min(1,dt*11.0));
+ const pedalSens=pedalSensitivitySetting||1.0;
+ throttleInput=THREE.MathUtils.lerp(throttleInput,(accelerator&&fuel>0&&!parked&&gear!=="P")?1:0,Math.min(1,dt*6.5*pedalSens));
+ brakeInput=THREE.MathUtils.lerp(brakeInput,(braking||handbrake)?1:0,Math.min(1,dt*10.5*pedalSens));
+ brakePressure=THREE.MathUtils.lerp(brakePressure,(braking||handbrake)?1:0,Math.min(1,dt*7.5*pedalSens));
+
+ if(handbrake||brakeInput>0.03||parked||gear==="P"||fuel<=0){
+  if(cruiseSpeed!==null){
+   cruiseSpeed=null;
+   if($("cruiseBtn"))$("cruiseBtn").classList.remove("cruise-active");
+  }
+ }
 
  if(fuel<=0){
+  touchAccel=false;
+  keyAccel=false;
   accelerator=false;
   throttleInput=0;
-  speed=THREE.MathUtils.lerp(speed,0,dt*2);
+  speed=THREE.MathUtils.lerp(speed,0,Math.min(1,dt*2.0));
   if(Math.abs(speed)<1.0&&!fuelOutPromptShown){
    fuelOutPromptShown=true;
    if(coins<100){
@@ -7647,27 +7753,28 @@ function updatePlayerStep(dt,isFinalStep){
     showToast("⛽ OUT OF FUEL! TAP REFUEL BUTTON (100 BDT)");
    }
   }
- }else if(parked){
-  speed=THREE.MathUtils.lerp(speed,0,dt*9);
- }else if(handbrake||brakeInput>0.03||parked||fuel<=0){
-  if(cruiseSpeed!==null){
-   cruiseSpeed=null;
-   if($("cruiseBtn"))$("cruiseBtn").classList.remove("cruise-active");
-  }
- }
- if(handbrake){
-  const decel=(64*gripFactor*brakeMult*wetBrakeFactor)*dt;
+ }else if(parked||gear==="P"){
+  speed=THREE.MathUtils.lerp(speed,0,Math.min(1,dt*12.0));
+  if(Math.abs(speed)<0.25)speed=0;
+ }else if(handbrake){
+  const decel=(66*gripFactor*brakeMult*wetBrakeFactor)*dt;
   if(Math.abs(speed)<=decel)speed=0;else speed-=Math.sign(speed)*decel;
  }else if(brakeInput>0.03){
   const wheelLockRisk=(brakeInput>0.78&&Math.abs(speed)>40&&gripFactor<0.85);
   const absActive=absEnabled&&wheelLockRisk;
   const lockPenalty=(!absEnabled&&wheelLockRisk)?0.74:1.0;
   const absPulse=absActive?(0.94+0.06*Math.sin(performance.now()*0.07)):1.0;
-  const decel=(50*brakeInput*gripFactor*brakeMult*wetBrakeFactor*absPulse*lockPenalty)*dt;
+  const decel=(52*brakeInput*gripFactor*brakeMult*wetBrakeFactor*absPulse*lockPenalty)*dt;
   if(Math.abs(speed)<=decel)speed=0;else speed-=Math.sign(speed)*decel;
- }else if(cruiseSpeed!==null&&gear==="D"&&!parked&&fuel>0&&throttleInput<=0.03){
+ }else if(cruiseSpeed!==null&&gear==="D"&&throttleInput<=0.03){
   const diff=cruiseSpeed-speed;
   speed+=THREE.MathUtils.clamp(diff*2.2,-18,16)*dt;
+ }else if(gear==="N"){
+  const aeroDrag=0.00058*speed*Math.abs(speed);
+  const neutralDecel=(0.45+aeroDrag)*dt;
+  if(Math.abs(speed)<=neutralDecel)speed=0;
+  else speed-=Math.sign(speed)*neutralDecel;
+  speed-=slopeGravity*0.65*dt;
  }else if(throttleInput>0.03){
   if(gear==="D"){
    const accelMultiplier=nitroActive?1.68:1.0;
@@ -7694,16 +7801,12 @@ function updatePlayerStep(dt,isFinalStep){
   if(speed>0)speed=Math.max(0,speed-netDecel*dt);
   else if(speed<0)speed=Math.min(0,speed+(rollingRes-slopeGravity*0.65)*dt);
  }
- 
+
  const topSpeedBoost=nitroActive?1.35:1.0;
  const maxSpeed=gear==="R"?
   CONFIG.REVERSE_SPEED:vehicle.max*topSpeedBoost*damagePenalty;
 
  speed=THREE.MathUtils.clamp(speed,-CONFIG.REVERSE_SPEED,maxSpeed);
-
- if(gear==="N"){
-  speed=THREE.MathUtils.lerp(speed,0,dt*.25)-slopeGravity*0.55*dt;
- }
 
  const rawInputSteer=THREE.MathUtils.clamp(
   (steering+(steerAssist==="tilt"?gyroSteer:0))*steerSensitivitySetting,-1,1
@@ -7722,15 +7825,18 @@ function updatePlayerStep(dt,isFinalStep){
  const steerLockMult=wheelLockedNoAbs?0.45:1.0;
  const steerSensitivity=(vehicle.handling||1.0)*gripFactor*steerLockMult;
  const wheelbase=vehicle.wheelbase||2.75;
- const maxWheelAngle=(0.28/(1+absSpdNow/78))*steerSensitivity*(2.75/wheelbase);
+ const frontLoadBias=THREE.MathUtils.clamp(0.50+(brakePressure*0.16)-(throttleInput*0.12),0.36,0.68);
+ const drivetrainGrip=(vehicle.drivetrain==="AWD")?1.06:(vehicle.drivetrain==="FWD"?0.98:1.0);
+ const maxWheelAngle=(0.35/(1+Math.pow(absSpdNow/74,1.15)))*steerSensitivity*drivetrainGrip*(0.88+frontLoadBias*0.24)*(2.75/wheelbase);
  const dirSign=speed<-0.2?-1:1;
  const steerAngle=smoothSteer*maxWheelAngle;
+ const handbrakeSlipBoost=(handbrake&&absSpdNow>22)?1.45:1.0;
  const targetYawOffset=THREE.MathUtils.clamp(
-  -steerAngle*dirSign*(0.40+Math.min(absSpdNow/150,0.22)),
-  -0.24,0.24
+  -steerAngle*dirSign*(0.40+Math.min(absSpdNow/150,0.22))*handbrakeSlipBoost,
+  -0.34,0.34
  );
- const maxSafeYaw=Math.min(0.85,9.5/Math.max(4.5,Math.abs(ms)));
- const yawRate=(absSpdNow<0.5)?0:THREE.MathUtils.clamp((ms/wheelbase)*Math.sin(steerAngle),-maxSafeYaw,maxSafeYaw);
+ const maxSafeYaw=Math.min(0.95,9.8/Math.max(4.5,Math.abs(ms)));
+ const yawRate=(absSpdNow<0.5)?0:THREE.MathUtils.clamp((ms/wheelbase)*Math.sin(steerAngle)*handbrakeSlipBoost,-maxSafeYaw,maxSafeYaw);
  const escStability=(escEnabled&&driveMode!=="drift")?0.06:0.18;
  const steerReturnRate=Math.abs(rawInputSteer)>0.05?0.015:escStability;
  carYawOffset=THREE.MathUtils.lerp(
@@ -7749,7 +7855,7 @@ function updatePlayerStep(dt,isFinalStep){
   engineStallTimer=Math.max(0,engineStallTimer-dt);
   speed=THREE.MathUtils.lerp(speed,0,dt*2.5);
  }
- const signedYawRate=(absSpdNow<0.5)?0:THREE.MathUtils.clamp(-(ms/wheelbase)*Math.sin(steerAngle),-maxSafeYaw,maxSafeYaw);
+ const signedYawRate=(absSpdNow<0.5)?0:THREE.MathUtils.clamp(-(ms/wheelbase)*Math.sin(steerAngle)*handbrakeSlipBoost,-maxSafeYaw,maxSafeYaw);
  carHeading+=signedYawRate*dt;
  if(carHeading>Math.PI)carHeading-=Math.PI*2;
  if(carHeading<-Math.PI)carHeading+=Math.PI*2;
@@ -8062,13 +8168,26 @@ function updatePlayerStep(dt,isFinalStep){
  for(const wheel of wheelMeshes){
   wheel.rotation.x-=ms*dt*1.8;
  }
- for(const wheel of frontWheels){
-  wheel.rotation.y=smoothSteer*.36;
+ for(let wi=0;wi<frontWheels.length;wi++){
+  const wheel=frontWheels[wi];
+  const isInner=(smoothSteer<0&&wheel.position.x<0)||(smoothSteer>0&&wheel.position.x>0);
+  const ackermannMult=isInner?1.12:0.94;
+  wheel.rotation.y=-smoothSteer*0.42*ackermannMult;
+ }
+ if(isFinalStep&&steeringElement){
+  const targetWheelDeg=(steeringPointer!==null?(touchSteering*135):(steering*105));
+  const lerpRate=steeringPointer!==null?22:12;
+  visualSteerWheelDeg=THREE.MathUtils.lerp(visualSteerWheelDeg,targetWheelDeg,Math.min(1,dt*lerpRate));
+  if(Math.abs(visualSteerWheelDeg)<0.2&&steeringPointer===null&&Math.abs(steering)<0.02)visualSteerWheelDeg=0;
+  steeringElement.style.transform=`rotate(${visualSteerWheelDeg.toFixed(1)}deg)`;
  }
 
  for(const lamp of brakeLamps){
   lamp.material=braking||handbrake?M.red:M.darkRed;
   lamp.scale.y=braking||handbrake?.26:.2;
+ }
+ for(const rLamp of reverseLamps){
+  rLamp.material=(gear==="R"&&!parked)?M.headLampOn:M.headLampOff;
  }
 
 
@@ -8638,6 +8757,12 @@ function applyGraphics(){
    ========================================================= */
 
 function resetControls(){
+ touchAccel=false;
+ touchBrake=false;
+ keyAccel=false;
+ keyBrake=false;
+ keyHandbrake=false;
+ toggleHandbrake=false;
  accelerator=false;
  braking=false;
  nitroActive=false;
@@ -8648,9 +8773,13 @@ function resetControls(){
  carYawOffset=0;
  lateralSlip=0;
  bodyRoll=0;
+ visualSteerWheelDeg=0;
  pressedDriveKeys.clear();
  handbrake=false;
  steeringPointer=null;
+ steerStartAngle=null;
+ steerLastAngle=null;
+ steerAccumAngle=0;
  stopHorn();
 
  $("accelBtn").classList.remove("active");
@@ -8658,9 +8787,10 @@ function resetControls(){
  $("hornBtn").classList.remove("active");
  $("nitroBtn").classList.remove("active");
  $("handbrakeBtn").classList.remove("active");
+ if($("steerLeftBtn"))$("steerLeftBtn").classList.remove("active");
+ if($("steerRightBtn"))$("steerRightBtn").classList.remove("active");
 
  $("steering").style.transform="rotate(0deg)";
- steeringPointer=null;
 }
 
 function showToast(message){
@@ -9170,6 +9300,12 @@ function openSettings(fromPause=false){
  if($("escSelect"))$("escSelect").value=escEnabled?"on":"off";
  if($("steerSensRange"))$("steerSensRange").value=Math.round(steerSensitivitySetting*100);
  if($("steerSensLabel"))$("steerSensLabel").textContent=Math.round(steerSensitivitySetting*100)+"%";
+ if($("pedalSensRange"))$("pedalSensRange").value=Math.round(pedalSensitivitySetting*100);
+ if($("pedalSensLabel"))$("pedalSensLabel").textContent=Math.round(pedalSensitivitySetting*100)+"%";
+ if($("camDistRange"))$("camDistRange").value=Math.round(cameraDistanceSetting*100);
+ if($("camDistLabel"))$("camDistLabel").textContent=Math.round(cameraDistanceSetting*100)+"%";
+ if($("camSensRange"))$("camSensRange").value=Math.round(cameraSensitivitySetting*100);
+ if($("camSensLabel"))$("camSensLabel").textContent=Math.round(cameraSensitivitySetting*100)+"%";
  if($("ctrlSizeRange"))$("ctrlSizeRange").value=Math.round(controlScaleSetting*100);
  if($("ctrlSizeLabel"))$("ctrlSizeLabel").textContent=Math.round(controlScaleSetting*100)+"%";
  $("sfxVolume").value=Math.round(sfxVolume*100);
@@ -9195,6 +9331,9 @@ function saveSettings(){
  if($("tcsSelect"))tcsEnabled=($("tcsSelect").value==="on");
  if($("escSelect"))escEnabled=($("escSelect").value==="on");
  if($("steerSensRange"))steerSensitivitySetting=Number($("steerSensRange").value)/100;
+ if($("pedalSensRange"))pedalSensitivitySetting=Number($("pedalSensRange").value)/100;
+ if($("camDistRange"))cameraDistanceSetting=Number($("camDistRange").value)/100;
+ if($("camSensRange"))cameraSensitivitySetting=Number($("camSensRange").value)/100;
  if($("ctrlSizeRange")){
   controlScaleSetting=Number($("ctrlSizeRange").value)/100;
   document.documentElement.style.setProperty("--ctrl-scale",String(controlScaleSetting));
@@ -9257,9 +9396,22 @@ window.addEventListener("deviceorientation",e=>{
  gyroSteer=THREE.MathUtils.clamp(adjusted/24,-1,1);
 });
 
+function syncCombinedPedals(){
+ accelerator=touchAccel||keyAccel;
+ braking=touchBrake||keyBrake;
+ handbrake=toggleHandbrake||keyHandbrake;
+ if($("handbrakeBtn"))$("handbrakeBtn").classList.toggle("active",handbrake);
+}
+
 function holdButton(element,start,end){
+ let activePid=null;
  const stop=e=>{
-  if(e)e.preventDefault();
+  if(e){
+   if(activePid!==null&&e.pointerId!==undefined&&e.pointerId!==activePid)return;
+   e.preventDefault();
+  }
+  if(activePid===null&&!element.classList.contains("active"))return;
+  activePid=null;
   element.classList.remove("active");
   end();
  };
@@ -9267,7 +9419,8 @@ function holdButton(element,start,end){
  element.addEventListener("pointerdown",e=>{
   if(!running||paused)return;
   e.preventDefault();
-  element.setPointerCapture(e.pointerId);
+  activePid=e.pointerId;
+  try{element.setPointerCapture(e.pointerId);}catch(_){}
   element.classList.add("active");
   start();
  });
@@ -9277,8 +9430,8 @@ function holdButton(element,start,end){
  element.addEventListener("lostpointercapture",stop);
 }
 
-holdButton($("accelBtn"),()=>{accelerator=true;},()=>{accelerator=false;});
-holdButton($("brakeBtn"),()=>{braking=true;},()=>{braking=false;});
+holdButton($("accelBtn"),()=>{touchAccel=true;syncCombinedPedals();},()=>{touchAccel=false;syncCombinedPedals();});
+holdButton($("brakeBtn"),()=>{touchBrake=true;syncCombinedPedals();},()=>{touchBrake=false;syncCombinedPedals();});
 holdButton($("hornBtn"),triggerHornReaction,()=>{stopHorn();});
 holdButton($("nitroBtn"),()=>{
  if(nitro>5){
@@ -9295,46 +9448,41 @@ const steeringElement=$("steering");
 let steerStartAngle=null;
 let steerAccumAngle=0;
 let steerLastAngle=null;
+const MAX_WHEEL_ROT_RAD=Math.PI*0.85;
 
 function changeSteering(e){
  const rect=steeringElement.getBoundingClientRect();
- const baseSize=steeringElement.offsetWidth||rect.width;
  const cx=rect.left+rect.width/2;
  const cy=rect.top+rect.height/2;
  const dx=e.clientX-cx;
  const dy=e.clientY-cy;
  const distFromCenter=Math.hypot(dx,dy);
 
- const swipeVal=THREE.MathUtils.clamp(dx/(baseSize*.44),-1,1);
- let angularVal=0;
- if(distFromCenter>18){
+ if(distFromCenter>=10){
   const curAngle=Math.atan2(dy,dx);
   if(steerLastAngle===null){
    steerStartAngle=curAngle;
    steerLastAngle=curAngle;
-   steerAccumAngle=0;
   }else{
    let delta=curAngle-steerLastAngle;
    if(delta>Math.PI)delta-=Math.PI*2;
    if(delta<-Math.PI)delta+=Math.PI*2;
-   steerAccumAngle=THREE.MathUtils.clamp(steerAccumAngle+delta,-Math.PI*0.75,Math.PI*0.75);
+   steerAccumAngle=THREE.MathUtils.clamp(steerAccumAngle+delta,-MAX_WHEEL_ROT_RAD,MAX_WHEEL_ROT_RAD);
    steerLastAngle=curAngle;
   }
-  angularVal=THREE.MathUtils.clamp(steerAccumAngle/(Math.PI*0.75),-1,1);
  }
- touchSteering=Math.abs(angularVal)>Math.abs(swipeVal)*0.85?angularVal:swipeVal;
+ touchSteering=THREE.MathUtils.clamp(steerAccumAngle/MAX_WHEEL_ROT_RAD,-1,1);
  steering=THREE.MathUtils.clamp(touchSteering+keyboardSteerValue(),-1,1);
- steeringElement.style.transform=`rotate(${touchSteering*105}deg)`;
 }
 
-function releaseSteering(){
+function releaseSteering(e){
+ if(e&&steeringPointer!==null&&e.pointerId!==undefined&&e.pointerId!==steeringPointer)return;
  steeringPointer=null;
  steerStartAngle=null;
  steerLastAngle=null;
  steerAccumAngle=0;
  touchSteering=0;
  steering=keyboardSteerValue();
- steeringElement.style.transform="rotate(0deg)";
 }
 
 function keyboardSteerValue(){
@@ -9344,10 +9492,10 @@ function keyboardSteerValue(){
 }
 
 function syncKeyboardInputs(){
- accelerator=pressedDriveKeys.has("arrowup")||pressedDriveKeys.has("w");
- braking=pressedDriveKeys.has("arrowdown")||pressedDriveKeys.has("s");
- handbrake=pressedDriveKeys.has(" ");
- if($("handbrakeBtn"))$("handbrakeBtn").classList.toggle("active",handbrake);
+ keyAccel=pressedDriveKeys.has("arrowup")||pressedDriveKeys.has("w");
+ keyBrake=pressedDriveKeys.has("arrowdown")||pressedDriveKeys.has("s");
+ keyHandbrake=pressedDriveKeys.has(" ");
+ syncCombinedPedals();
  steering=THREE.MathUtils.clamp(touchSteering+keyboardSteerValue(),-1,1);
 }
 
@@ -9528,6 +9676,21 @@ if($("steerSensRange")){
   $("steerSensLabel").textContent=e.target.value+"%";
  });
 }
+if($("pedalSensRange")){
+ $("pedalSensRange").addEventListener("input",e=>{
+  $("pedalSensLabel").textContent=e.target.value+"%";
+ });
+}
+if($("camDistRange")){
+ $("camDistRange").addEventListener("input",e=>{
+  $("camDistLabel").textContent=e.target.value+"%";
+ });
+}
+if($("camSensRange")){
+ $("camSensRange").addEventListener("input",e=>{
+  $("camSensLabel").textContent=e.target.value+"%";
+ });
+}
 if($("ctrlSizeRange")){
  $("ctrlSizeRange").addEventListener("input",e=>{
   $("ctrlSizeLabel").textContent=e.target.value+"%";
@@ -9656,8 +9819,9 @@ $("hazardBtn").addEventListener("click",()=>{
 });
 
 $("handbrakeBtn").addEventListener("click",()=>{
- handbrake=!handbrake;
- $("handbrakeBtn").classList.toggle("active",handbrake);
+ toggleHandbrake=!toggleHandbrake;
+ syncCombinedPedals();
+ if(navigator.vibrate)navigator.vibrate(12);
  playTickSound(handbrake);
  showToast(handbrake?"HANDBRAKE ENGAGED":"HANDBRAKE RELEASED");
 });
@@ -9765,14 +9929,23 @@ function shiftManualGear(delta){
 }
 
 function setGear(newGear){
- if(Math.abs(speed)>15&&newGear==="R"){
-  showToast("SLOW DOWN BEFORE SHIFTING TO REVERSE");
+ if(newGear==="P"&&Math.abs(speed)>3){
+  showToast("COME TO A FULL STOP BEFORE SHIFTING TO PARK");
+  return;
+ }
+ if(newGear==="R"&&speed>3){
+  showToast("STOP VEHICLE BEFORE SHIFTING TO REVERSE");
+  return;
+ }
+ if(newGear==="D"&&speed<-3){
+  showToast("STOP VEHICLE BEFORE SHIFTING TO DRIVE");
   return;
  }
  gear=newGear;
  parked=(newGear==="P");
  $("parkBtn").classList.toggle("active",parked);
  updateGearButtons();
+ if(navigator.vibrate)navigator.vibrate(10);
  playTickSound(true);
 }
 
@@ -11542,8 +11715,11 @@ function updateGpsHud(){
  }
  const speedKmh=Math.abs(speed);
  const etaText=speedKmh>=5?`~${Math.max(1,Math.round(remKm/speedKmh*60))} MIN`:"ETA —";
- const turn=getTurnGuidanceText();
+ const wrongDir=(rawRemKm>0.2&&headingTowardBack)||(rawRemKm<-0.2&&!headingTowardBack);
+ const turn=wrongDir?"🔄 OFF ROUTE • MAKE U-TURN":getTurnGuidanceText();
  strip.style.display="block";
+ strip.style.borderColor=wrongDir?"#f59e0b":"#39a868";
+ strip.style.color=wrongDir?"#fde68a":"#8cf0b4";
  strip.textContent=`🧭 ${turn} • ${dest.name} (${remKm.toFixed(1)} KM • ${etaText})`;
 }
 
@@ -11696,3 +11872,4 @@ boot();
 </body>
 </html>
 
+```
