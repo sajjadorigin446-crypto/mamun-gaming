@@ -1,6 +1,4 @@
 ```html
-
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -2072,6 +2070,19 @@ let hazard=false;
 let musicEnabled=true;
 let sfxVolume=0.85;
 let bgmVolume=0.30;
+let AUDIO_MIXER={
+ master:1.0,
+ engine:1.0,
+ vehicle:1.0,
+ environment:0.9,
+ traffic:0.9,
+ weather:0.95,
+ radio:0.65,
+ ui:0.85,
+ muted:false
+};
+let radioWasPlayingBeforePause=false;
+let lastRefuelWasEmpty=false;
 let cameraMode=2;
 
 let weather="clear";
@@ -2319,6 +2330,12 @@ function loadSave(){
   if(typeof d.music==="boolean")musicEnabled=d.music;
   if(typeof d.sfxVolume==="number")sfxVolume=THREE.MathUtils.clamp(d.sfxVolume,0,1);
   if(typeof d.bgmVolume==="number")bgmVolume=THREE.MathUtils.clamp(d.bgmVolume,0,1);
+  if(d.audioMixer&&typeof d.audioMixer==="object"){
+   for(const k of ["master","engine","vehicle","environment","traffic","weather","radio","ui"]){
+    if(typeof d.audioMixer[k]==="number")AUDIO_MIXER[k]=THREE.MathUtils.clamp(d.audioMixer[k],0,1);
+   }
+   if(typeof d.audioMixer.muted==="boolean")AUDIO_MIXER.muted=d.audioMixer.muted;
+  }
   if(Number.isInteger(d.gpsDestinationIndex)&&d.gpsDestinationIndex>=0&&d.gpsDestinationIndex<locations.length+BRANCH_ROUTES.length){
    gpsDestinationIndex=d.gpsDestinationIndex;
   }else{
@@ -2378,6 +2395,7 @@ function saveGame(){
    music:musicEnabled,
    sfxVolume,
    bgmVolume,
+   audioMixer:AUDIO_MIXER,
    gpsDestinationIndex:typeof gpsDestinationIndex==="number"?gpsDestinationIndex:-1,
    autoResScaling,
    carDirt,
@@ -6685,19 +6703,54 @@ function updateTrafficSignals(){
  }
 }
 
-function playRickshawBell(){
+function computeSpatialPanAndAtten(wx,wz,maxDist=65){
+ const dx=wx-player.position.x;
+ const dz=wz-player.position.z;
+ const dist=Math.hypot(dx,dz);
+ if(dist>=maxDist)return{dist,atten:0,pan:0};
+ const ang=player.rotation.y||0;
+ const rightX=Math.cos(ang);
+ const rightZ=-Math.sin(ang);
+ const sideProj=(dx*rightX+dz*rightZ)/Math.max(4,dist);
+ const pan=THREE.MathUtils.clamp(sideProj,-0.88,0.88);
+ const norm=dist/maxDist;
+ const atten=Math.pow(1-norm,1.7);
+ return{dist,atten,pan};
+}
+
+function connectSpatialOrBus(node,bus,pan=0){
+ const dest=bus||audioContext.destination;
+ if(typeof audioContext.createStereoPanner==="function"&&Math.abs(pan)>0.02){
+  const p=audioContext.createStereoPanner();
+  p.pan.setValueAtTime(THREE.MathUtils.clamp(pan,-0.9,0.9),audioContext.currentTime);
+  node.connect(p);
+  p.connect(dest);
+  return p;
+ }
+ node.connect(dest);
+ return null;
+}
+
+function playRickshawBell(wx,wz){
  if(!audioContext||paused||!running)return;
  try{
   const now=audioContext.currentTime;
+  let atten=1.0,pan=0;
+  if(Number.isFinite(wx)&&Number.isFinite(wz)){
+   const sp=computeSpatialPanAndAtten(wx,wz,24);
+   atten=sp.atten;pan=sp.pan;
+   if(atten<=0.03)return;
+  }
+  const bus=audioBuses.traffic||audioContext.destination;
   for(let k=0;k<2;k++){
    const osc=audioContext.createOscillator();
    const gain=audioContext.createGain();
    osc.type="sine";
-   osc.frequency.setValueAtTime(2450,now+k*0.11);
-   gain.gain.setValueAtTime(Math.max(0.002,0.03*sfxVolume),now+k*0.11);
+   osc.frequency.setValueAtTime(2480+k*120,now+k*0.11);
+   gain.gain.setValueAtTime(Math.max(0.001,0.032*sfxVolume*atten),now+k*0.11);
    gain.gain.exponentialRampToValueAtTime(0.0001,now+k*0.11+0.09);
    osc.connect(gain);
-   gain.connect(audioContext.destination);
+   connectSpatialOrBus(gain,bus,pan);
    osc.start(now+k*0.11);
    osc.stop(now+k*0.11+0.1);
   }
@@ -6867,8 +6920,7 @@ function updateTraffic(dt){
        target=Math.min(target,Math.max(0,car.baseSpeed*stopRatio));
       }
       if(phase==="red"&&stopDist<12&&Math.abs(car.z-player.position.z)<42&&Math.random()<0.005){
-       if(car.type==="BUS"||car.type==="CITYBUS")playBusAirHorn();
-       else playTrafficHonk();
+       playVehicleTypeHorn(car.type,car.x,car.worldZPos??car.z);
       }
      }
     }
@@ -6901,7 +6953,7 @@ function updateTraffic(dt){
        car.indicatorRight.visible=blinkPhase250;
        if(!car.isPolice&&Math.abs(car.z-player.position.z)<32&&nowMs-lastHelperCallTime>9500){
         lastHelperCallTime=nowMs;
-        playBusAirHorn();
+        playBusAirHorn(car.x,car.worldZPos??car.z);
         const helperLines=[
          '🚌 হেল্পার: "ও ভাই, জিইসি! ২ নং গেট! বহদ্দারহাট! ডাইনে চাপেন!"',
          '🚌 হেল্পার: "আস্তে চালান ভাই, সামনে জ্যাম আছে!"',
@@ -7137,7 +7189,7 @@ function updateTraffic(dt){
 
   if(car.type==="RICKSHAW"&&!onFlyover&&Math.hypot(player.position.x-car.x,player.position.z-(car.worldZPos??car.z))<14&&performance.now()-lastRickshawBellTime>6500){
    lastRickshawBellTime=performance.now();
-   playRickshawBell();
+   playRickshawBell(car.x,car.worldZPos??car.z);
   }
 
   const sameLevel=!activeBranch&&((newOnFlyover===onFlyover)||Math.abs(playerY-car.y)<1.4);
@@ -7865,17 +7917,33 @@ function playThunderSound(){
  if(!audioContext||!running||paused)return;
  try{
   const now=audioContext.currentTime;
+  const bus=audioBuses.weather||audioContext.destination;
   const osc=audioContext.createOscillator();
   const gain=audioContext.createGain();
   osc.type="sawtooth";
-  osc.frequency.setValueAtTime(62,now);
-  osc.frequency.exponentialRampToValueAtTime(28,now+1.4);
-  gain.gain.setValueAtTime(Math.max(0.01,0.16*sfxVolume),now);
-  gain.gain.exponentialRampToValueAtTime(0.0005,now+1.5);
+  osc.frequency.setValueAtTime(68,now);
+  osc.frequency.exponentialRampToValueAtTime(24,now+1.8);
+  gain.gain.setValueAtTime(Math.max(0.005,0.15*sfxVolume),now);
+  gain.gain.exponentialRampToValueAtTime(0.0004,now+1.9);
   osc.connect(gain);
-  gain.connect(audioContext.destination);
+  gain.connect(bus);
   osc.start(now);
-  osc.stop(now+1.55);
+  osc.stop(now+1.95);
+
+  if(sharedNoiseBuffer){
+   const nSrc=audioContext.createBufferSource();
+   nSrc.buffer=sharedNoiseBuffer;
+   const nFlt=audioContext.createBiquadFilter();
+   nFlt.type="lowpass";
+   nFlt.frequency.setValueAtTime(420,now);
+   nFlt.frequency.exponentialRampToValueAtTime(95,now+2.1);
+   const nGain=audioContext.createGain();
+   nGain.gain.setValueAtTime(Math.max(0.004,0.18*sfxVolume),now);
+   nGain.gain.exponentialRampToValueAtTime(0.0004,now+2.15);
+   nSrc.connect(nFlt);nFlt.connect(nGain);nGain.connect(bus);
+   nSrc.start(now);
+   nSrc.stop(now+2.2);
+  }
  }catch(_){}
 }
 
@@ -8092,10 +8160,23 @@ function updateCamera(dt){
 }
 
 /* =========================================================
-   AUDIO SYSTEM (ENGINE + AMBIENT SYNTH BGM FALLBACK + SFX)
+   PHASE 09 COMPLETE AUDIO ENGINE, MIXER & IMMERSION SYSTEM
    ========================================================= */
 
 let audioContext=null;
+let masterCompressor=null;
+let masterGain=null;
+let audioBuses={
+ engine:null,
+ vehicle:null,
+ environment:null,
+ traffic:null,
+ weather:null,
+ radio:null,
+ ui:null
+};
+let sharedNoiseBuffer=null;
+
 let engineOsc1=null;
 let engineOsc2=null;
 let engineOsc3=null;
@@ -8106,12 +8187,38 @@ let lastThrottleState=false;
 let lastWhooshTime=0;
 let brakeGain=null;
 let rainAudioGain=null;
+let rainAudioFilter=null;
+let stormWindGain=null;
+let tireRollGain=null;
+let tireRollFilter=null;
+let gravelGain=null;
+let gravelFilter=null;
+let wetSprayGain=null;
+let wetSprayFilter=null;
+let windGain=null;
+let windFilter=null;
 let turboOsc=null;
 let turboGain=null;
 let ambienceGain=null;
+let urbanAmbGain=null;
+let urbanAmbFilter=null;
+let forestWindGain=null;
+let forestWindFilter=null;
+let waterAmbGain=null;
+let waterAmbFilter=null;
+let trafficHumGain=null;
+let trafficHumFilter=null;
+let trafficHumPanner=null;
+let policeSirenOsc=null;
+let policeSirenGain=null;
+let policeSirenPanner=null;
 let synthBgmGain=null;
 let synthBgmOscs=[];
+let synthBgmInterval=null;
 let activeHornNodes=null;
+let lastEnvBirdTime=0;
+let lastEnvDistantHornTime=0;
+let currentSurfaceRoadState={onDirt:false,inPuddle:false,onFlyover:false};
 
 const bgmAudio=new Audio();
 bgmAudio.loop=true;
@@ -8124,9 +8231,28 @@ if(CONFIG.BGM_URL){
  bgmUnavailable=true;
 }
 
+function applyAudioMixer(){
+ const muteMult=AUDIO_MIXER.muted?0:1;
+ const masterVal=THREE.MathUtils.clamp(AUDIO_MIXER.master,0,1)*muteMult;
+ if(audioContext&&masterGain){
+  const now=audioContext.currentTime;
+  masterGain.gain.setTargetAtTime(masterVal,now,0.04);
+  if(audioBuses.engine)audioBuses.engine.gain.setTargetAtTime(THREE.MathUtils.clamp(AUDIO_MIXER.engine,0,1),now,0.05);
+  if(audioBuses.vehicle)audioBuses.vehicle.gain.setTargetAtTime(THREE.MathUtils.clamp(AUDIO_MIXER.vehicle,0,1),now,0.05);
+  if(audioBuses.environment)audioBuses.environment.gain.setTargetAtTime(THREE.MathUtils.clamp(AUDIO_MIXER.environment,0,1),now,0.08);
+  if(audioBuses.traffic)audioBuses.traffic.gain.setTargetAtTime(THREE.MathUtils.clamp(AUDIO_MIXER.traffic,0,1),now,0.05);
+  if(audioBuses.weather)audioBuses.weather.gain.setTargetAtTime(THREE.MathUtils.clamp(AUDIO_MIXER.weather,0,1),now,0.08);
+  if(audioBuses.radio)audioBuses.radio.gain.setTargetAtTime(THREE.MathUtils.clamp(AUDIO_MIXER.radio,0,1),now,0.05);
+  if(audioBuses.ui)audioBuses.ui.gain.setTargetAtTime(THREE.MathUtils.clamp(AUDIO_MIXER.ui,0,1),now,0.04);
+ }
+ bgmAudio.volume=THREE.MathUtils.clamp(bgmVolume*masterVal,0,1);
+ radioAudio.volume=THREE.MathUtils.clamp(AUDIO_MIXER.radio*masterVal,0,1);
+}
+
 function updateBGM(){
- bgmAudio.volume=bgmVolume;
- const shouldPlay=running&&!paused&&musicEnabled&&!radioPlaying;
+ const muteMult=AUDIO_MIXER.muted?0:1;
+ bgmAudio.volume=THREE.MathUtils.clamp(bgmVolume*AUDIO_MIXER.master*muteMult,0,1);
+ const shouldPlay=running&&!paused&&musicEnabled&&!radioPlaying&&!document.hidden&&!AUDIO_MIXER.muted;
  if(bgmUnavailable||!bgmAudio.src){
   bgmAudio.pause();
   if(synthBgmGain&&audioContext){
@@ -8156,6 +8282,26 @@ function initAudio(){
  try{
   audioContext=new(window.AudioContext||window.webkitAudioContext)();
 
+  masterCompressor=audioContext.createDynamicsCompressor();
+  masterCompressor.threshold.value=-14;
+  masterCompressor.knee.value=18;
+  masterCompressor.ratio.value=4;
+  masterCompressor.attack.value=0.004;
+  masterCompressor.release.value=0.18;
+
+  masterGain=audioContext.createGain();
+  masterGain.gain.value=AUDIO_MIXER.muted?0:AUDIO_MIXER.master;
+  masterCompressor.connect(masterGain);
+  masterGain.connect(audioContext.destination);
+
+  for(const key of ["engine","vehicle","environment","traffic","weather","radio","ui"]){
+   const b=audioContext.createGain();
+   b.gain.value=AUDIO_MIXER[key]??1.0;
+   b.connect(masterCompressor);
+   audioBuses[key]=b;
+  }
+
+  // Player Multi-Harmonic Engine Synthesizer
   engineOsc1=audioContext.createOscillator();
   engineOsc2=audioContext.createOscillator();
   engineOsc3=audioContext.createOscillator();
@@ -8177,7 +8323,7 @@ function initAudio(){
 
   engineFilter.type="lowpass";
   engineFilter.frequency.value=180;
-  engineFilter.Q.value=2.8;
+  engineFilter.Q.value=2.6;
   engineGain.gain.value=0;
 
   engineOsc1.connect(engineFilter);
@@ -8185,7 +8331,7 @@ function initAudio(){
   engineOsc3.connect(g3);g3.connect(engineFilter);
   engineOscSub.connect(gSub);gSub.connect(engineFilter);
   engineFilter.connect(engineGain);
-  engineGain.connect(audioContext.destination);
+  engineGain.connect(audioBuses.engine);
 
   engineOsc1.start();
   engineOsc2.start();
@@ -8199,7 +8345,7 @@ function initAudio(){
   synthFilter.type="lowpass";
   synthFilter.frequency.value=420;
   synthFilter.connect(synthBgmGain);
-  synthBgmGain.connect(audioContext.destination);
+  synthBgmGain.connect(masterCompressor);
 
   const chordChords=[
    [130.81,164.81,196.00,246.94],
@@ -8216,46 +8362,108 @@ function initAudio(){
    synthBgmOscs.push(osc);
   }
   let chordStep=0;
-  setInterval(()=>{
+  if(synthBgmInterval)clearInterval(synthBgmInterval);
+  synthBgmInterval=setInterval(()=>{
    if(!audioContext||!running||paused||!musicEnabled||radioPlaying||!bgmUnavailable)return;
    chordStep=(chordStep+1)%chordChords.length;
    const ch=chordChords[chordStep];
    synthBgmOscs.forEach((o,i)=>o.frequency.setTargetAtTime(ch[i],audioContext.currentTime,0.6));
   },3600);
 
+  // Shared 2-second white noise buffer reused across all road, weather, and ambience loops
   const bufferSize=audioContext.sampleRate*2;
-  const noiseBuffer=audioContext.createBuffer(1,bufferSize,audioContext.sampleRate);
-  const output=noiseBuffer.getChannelData(0);
+  sharedNoiseBuffer=audioContext.createBuffer(1,bufferSize,audioContext.sampleRate);
+  const output=sharedNoiseBuffer.getChannelData(0);
   for(let i=0;i<bufferSize;i++){
    output[i]=Math.random()*2-1;
   }
 
+  // Brake / Skid Screech Loop
   const brakeNoise=audioContext.createBufferSource();
-  brakeNoise.buffer=noiseBuffer;
+  brakeNoise.buffer=sharedNoiseBuffer;
   brakeNoise.loop=true;
   const brakeFilter=audioContext.createBiquadFilter();
   brakeFilter.type="bandpass";
-  brakeFilter.frequency.value=1100;
-  brakeFilter.Q.value=4;
+  brakeFilter.frequency.value=1120;
+  brakeFilter.Q.value=4.2;
   brakeGain=audioContext.createGain();
   brakeGain.gain.value=0;
   brakeNoise.connect(brakeFilter);
   brakeFilter.connect(brakeGain);
-  brakeGain.connect(audioContext.destination);
+  brakeGain.connect(audioBuses.vehicle);
   brakeNoise.start();
 
+  // Tire Rolling & Asphalt Road Friction Loop
+  const tireSrc=audioContext.createBufferSource();
+  tireSrc.buffer=sharedNoiseBuffer;
+  tireSrc.loop=true;
+  tireRollFilter=audioContext.createBiquadFilter();
+  tireRollFilter.type="bandpass";
+  tireRollFilter.frequency.value=220;
+  tireRollFilter.Q.value=0.8;
+  tireRollGain=audioContext.createGain();
+  tireRollGain.gain.value=0;
+  tireSrc.connect(tireRollFilter);
+  tireRollFilter.connect(tireRollGain);
+  tireRollGain.connect(audioBuses.vehicle);
+  tireSrc.start();
+
+  // Gravel / Rough Shoulder Loop
+  const gravSrc=audioContext.createBufferSource();
+  gravSrc.buffer=sharedNoiseBuffer;
+  gravSrc.loop=true;
+  gravelFilter=audioContext.createBiquadFilter();
+  gravelFilter.type="bandpass";
+  gravelFilter.frequency.value=640;
+  gravelFilter.Q.value=1.5;
+  gravelGain=audioContext.createGain();
+  gravelGain.gain.value=0;
+  gravSrc.connect(gravelFilter);
+  gravelFilter.connect(gravelGain);
+  gravelGain.connect(audioBuses.vehicle);
+  gravSrc.start();
+
+  // Wet-Road Tire Spray Loop
+  const wetSrc=audioContext.createBufferSource();
+  wetSrc.buffer=sharedNoiseBuffer;
+  wetSrc.loop=true;
+  wetSprayFilter=audioContext.createBiquadFilter();
+  wetSprayFilter.type="highpass";
+  wetSprayFilter.frequency.value=1500;
+  wetSprayGain=audioContext.createGain();
+  wetSprayGain.gain.value=0;
+  wetSrc.connect(wetSprayFilter);
+  wetSprayFilter.connect(wetSprayGain);
+  wetSprayGain.connect(audioBuses.vehicle);
+  wetSrc.start();
+
+  // Rain & Storm Wind Loops
   const rainNoise=audioContext.createBufferSource();
-  rainNoise.buffer=noiseBuffer;
+  rainNoise.buffer=sharedNoiseBuffer;
   rainNoise.loop=true;
-  const rainFilter=audioContext.createBiquadFilter();
-  rainFilter.type="lowpass";
-  rainFilter.frequency.value=650;
+  rainAudioFilter=audioContext.createBiquadFilter();
+  rainAudioFilter.type="lowpass";
+  rainAudioFilter.frequency.value=720;
   rainAudioGain=audioContext.createGain();
   rainAudioGain.gain.value=0;
-  rainNoise.connect(rainFilter);
-  rainFilter.connect(rainAudioGain);
-  rainAudioGain.connect(audioContext.destination);
+  rainNoise.connect(rainAudioFilter);
+  rainAudioFilter.connect(rainAudioGain);
+  rainAudioGain.connect(audioBuses.weather);
   rainNoise.start();
+
+  const stormSrc=audioContext.createBufferSource();
+  stormSrc.buffer=sharedNoiseBuffer;
+  stormSrc.loop=true;
+  const stormFlt=audioContext.createBiquadFilter();
+  stormFlt.type="bandpass";
+  stormFlt.frequency.value=320;
+  stormFlt.Q.value=1.4;
+  stormWindGain=audioContext.createGain();
+  stormWindGain.gain.value=0;
+  stormSrc.connect(stormFlt);
+  stormFlt.connect(stormWindGain);
+  stormWindGain.connect(audioBuses.weather);
+  stormSrc.start();
 
   // Turbocharger Whistle Oscillator
   turboOsc=audioContext.createOscillator();
@@ -8264,31 +8472,96 @@ function initAudio(){
   turboOsc.frequency.value=1800;
   turboGain.gain.value=0;
   turboOsc.connect(turboGain);
-  turboGain.connect(audioContext.destination);
+  turboGain.connect(audioBuses.engine);
   turboOsc.start();
 
-  // Subtle City/Hill Ambience Bed
+  // Environmental Ambience Beds (Urban City Murmur, Forest Breeze, Kaptai Lakeside Water)
   const ambSrc=audioContext.createBufferSource();
-  ambSrc.buffer=noiseBuffer;
+  ambSrc.buffer=sharedNoiseBuffer;
   ambSrc.loop=true;
-  const ambFlt=audioContext.createBiquadFilter();
-  ambFlt.type="lowpass";
-  ambFlt.frequency.value=320;
-  ambienceGain=audioContext.createGain();
-  ambienceGain.gain.value=0;
-  ambSrc.connect(ambFlt);
-  ambFlt.connect(ambienceGain);
-  ambienceGain.connect(audioContext.destination);
+  urbanAmbFilter=audioContext.createBiquadFilter();
+  urbanAmbFilter.type="lowpass";
+  urbanAmbFilter.frequency.value=310;
+  urbanAmbGain=audioContext.createGain();
+  urbanAmbGain.gain.value=0;
+  ambienceGain=urbanAmbGain;
+  ambSrc.connect(urbanAmbFilter);
+  urbanAmbFilter.connect(urbanAmbGain);
+  urbanAmbGain.connect(audioBuses.environment);
   ambSrc.start();
 
+  const forSrc=audioContext.createBufferSource();
+  forSrc.buffer=sharedNoiseBuffer;
+  forSrc.loop=true;
+  forestWindFilter=audioContext.createBiquadFilter();
+  forestWindFilter.type="bandpass";
+  forestWindFilter.frequency.value=480;
+  forestWindFilter.Q.value=1.2;
+  forestWindGain=audioContext.createGain();
+  forestWindGain.gain.value=0;
+  forSrc.connect(forestWindFilter);
+  forestWindFilter.connect(forestWindGain);
+  forestWindGain.connect(audioBuses.environment);
+  forSrc.start();
+
+  const watSrc=audioContext.createBufferSource();
+  watSrc.buffer=sharedNoiseBuffer;
+  watSrc.loop=true;
+  waterAmbFilter=audioContext.createBiquadFilter();
+  waterAmbFilter.type="lowpass";
+  waterAmbFilter.frequency.value=560;
+  waterAmbGain=audioContext.createGain();
+  waterAmbGain.gain.value=0;
+  watSrc.connect(waterAmbFilter);
+  waterAmbFilter.connect(waterAmbGain);
+  waterAmbGain.connect(audioBuses.environment);
+  watSrc.start();
+
+  // High-Speed Wind Rush Loop
   const wSrc=audioContext.createBufferSource();
-  wSrc.buffer=noiseBuffer;wSrc.loop=true;
-  const wFlt=audioContext.createBiquadFilter();
-  wFlt.type="bandpass";wFlt.frequency.value=520;wFlt.Q.value=0.9;
-  window._windGain=audioContext.createGain();
-  window._windGain.gain.value=0;
-  wSrc.connect(wFlt);wFlt.connect(window._windGain);window._windGain.connect(audioContext.destination);
+  wSrc.buffer=sharedNoiseBuffer;wSrc.loop=true;
+  windFilter=audioContext.createBiquadFilter();
+  windFilter.type="bandpass";windFilter.frequency.value=520;windFilter.Q.value=0.9;
+  windGain=audioContext.createGain();
+  windGain.gain.value=0;
+  wSrc.connect(windFilter);windFilter.connect(windGain);windGain.connect(audioBuses.vehicle);
   wSrc.start();
+
+  // Pooled Spatialized Nearest-Traffic Rumble Node
+  const thSrc=audioContext.createBufferSource();
+  thSrc.buffer=sharedNoiseBuffer;thSrc.loop=true;
+  trafficHumFilter=audioContext.createBiquadFilter();
+  trafficHumFilter.type="lowpass";trafficHumFilter.frequency.value=220;
+  trafficHumGain=audioContext.createGain();
+  trafficHumGain.gain.value=0;
+  thSrc.connect(trafficHumFilter);
+  trafficHumFilter.connect(trafficHumGain);
+  if(typeof audioContext.createStereoPanner==="function"){
+   trafficHumPanner=audioContext.createStereoPanner();
+   trafficHumGain.connect(trafficHumPanner);
+   trafficHumPanner.connect(audioBuses.traffic);
+  }else{
+   trafficHumGain.connect(audioBuses.traffic);
+  }
+  thSrc.start();
+
+  // Pooled Spatialized Police Pursuit Siren Node
+  policeSirenOsc=audioContext.createOscillator();
+  policeSirenOsc.type="triangle";
+  policeSirenOsc.frequency.value=720;
+  policeSirenGain=audioContext.createGain();
+  policeSirenGain.gain.value=0;
+  policeSirenOsc.connect(policeSirenGain);
+  if(typeof audioContext.createStereoPanner==="function"){
+   policeSirenPanner=audioContext.createStereoPanner();
+   policeSirenGain.connect(policeSirenPanner);
+   policeSirenPanner.connect(audioBuses.traffic);
+  }else{
+   policeSirenGain.connect(audioBuses.traffic);
+  }
+  policeSirenOsc.start();
+
+  applyAudioMixer();
  }catch(e){
   console.warn("Audio unavailable",e);
  }
@@ -8297,74 +8570,314 @@ function initAudio(){
 function engineOn(){
  initAudio();
  if(audioContext?.state==="suspended"){
-  audioContext.resume();
+  audioContext.resume().catch(()=>{});
  }
  updateBGM();
+}
+
+function silenceContinuousAudio(){
+ if(!audioContext)return;
+ const now=audioContext.currentTime;
+ if(engineGain)engineGain.gain.setTargetAtTime(0,now,0.06);
+ if(brakeGain)brakeGain.gain.setTargetAtTime(0,now,0.06);
+ if(tireRollGain)tireRollGain.gain.setTargetAtTime(0,now,0.06);
+ if(gravelGain)gravelGain.gain.setTargetAtTime(0,now,0.06);
+ if(wetSprayGain)wetSprayGain.gain.setTargetAtTime(0,now,0.06);
+ if(rainAudioGain)rainAudioGain.gain.setTargetAtTime(0,now,0.08);
+ if(stormWindGain)stormWindGain.gain.setTargetAtTime(0,now,0.08);
+ if(turboGain)turboGain.gain.setTargetAtTime(0,now,0.06);
+ if(urbanAmbGain)urbanAmbGain.gain.setTargetAtTime(0,now,0.08);
+ if(forestWindGain)forestWindGain.gain.setTargetAtTime(0,now,0.08);
+ if(waterAmbGain)waterAmbGain.gain.setTargetAtTime(0,now,0.08);
+ if(windGain)windGain.gain.setTargetAtTime(0,now,0.06);
+ if(trafficHumGain)trafficHumGain.gain.setTargetAtTime(0,now,0.06);
+ if(policeSirenGain)policeSirenGain.gain.setTargetAtTime(0,now,0.06);
+}
+
+function playEngineStartSound(){
+ if(!audioContext||paused||!running)return;
+ try{
+  const now=audioContext.currentTime;
+  const vType=vehicles[selectedVehicle]?.type||"car";
+  if(vType==="ebike_rick"){
+   const osc=audioContext.createOscillator();
+   const g=audioContext.createGain();
+   osc.type="sine";
+   osc.frequency.setValueAtTime(340,now);
+   osc.frequency.exponentialRampToValueAtTime(680,now+0.25);
+   g.gain.setValueAtTime(Math.max(0.002,0.03*sfxVolume),now);
+   g.gain.exponentialRampToValueAtTime(0.0002,now+0.28);
+   osc.connect(g);g.connect(audioBuses.engine||audioContext.destination);
+   osc.start(now);osc.stop(now+0.3);
+   return;
+  }
+  const osc=audioContext.createOscillator();
+  const flt=audioContext.createBiquadFilter();
+  const g=audioContext.createGain();
+  osc.type="sawtooth";
+  const base=vType==="bike"?75:(vType==="coach"||vType==="covered_van"?32:46);
+  osc.frequency.setValueAtTime(base*0.7,now);
+  osc.frequency.linearRampToValueAtTime(base*1.65,now+0.36);
+  osc.frequency.exponentialRampToValueAtTime(base,now+0.68);
+  flt.type="lowpass";flt.frequency.value=320;
+  g.gain.setValueAtTime(Math.max(0.003,0.045*sfxVolume),now);
+  g.gain.exponentialRampToValueAtTime(0.0005,now+0.72);
+  osc.connect(flt);flt.connect(g);g.connect(audioBuses.engine||audioContext.destination);
+  osc.start(now);osc.stop(now+0.74);
+ }catch(_){}
+}
+
+function playGearShiftSound(isUp=true,isSelector=false){
+ if(!audioContext||!running||paused)return;
+ try{
+  const now=audioContext.currentTime;
+  const osc=audioContext.createOscillator();
+  const g=audioContext.createGain();
+  osc.type="triangle";
+  osc.frequency.setValueAtTime(isSelector?190:(isUp?260:175),now);
+  osc.frequency.exponentialRampToValueAtTime(75,now+0.075);
+  g.gain.setValueAtTime(Math.max(0.002,0.038*sfxVolume),now);
+  g.gain.exponentialRampToValueAtTime(0.0002,now+0.085);
+  osc.connect(g);g.connect(audioBuses.vehicle||audioContext.destination);
+  osc.start(now);osc.stop(now+0.09);
+ }catch(_){}
+}
+
+function playHandbrakeSound(engaged=true){
+ if(!audioContext||!running||paused)return;
+ try{
+  const now=audioContext.currentTime;
+  const steps=engaged?3:1;
+  for(let k=0;k<steps;k++){
+   const osc=audioContext.createOscillator();
+   const g=audioContext.createGain();
+   osc.type="square";
+   osc.frequency.setValueAtTime(engaged?(480+k*95):320,now+k*0.032);
+   g.gain.setValueAtTime(Math.max(0.002,0.022*sfxVolume),now+k*0.032);
+   g.gain.exponentialRampToValueAtTime(0.0002,now+k*0.032+0.028);
+   osc.connect(g);g.connect(audioBuses.vehicle||audioContext.destination);
+   osc.start(now+k*0.032);osc.stop(now+k*0.032+0.03);
+  }
+ }catch(_){}
+}
+
+function playBirdChirp(){
+ if(!audioContext||!running||paused)return;
+ try{
+  const now=audioContext.currentTime;
+  const osc=audioContext.createOscillator();
+  const g=audioContext.createGain();
+  const f0=2100+Math.random()*900;
+  osc.type="sine";
+  osc.frequency.setValueAtTime(f0,now);
+  osc.frequency.exponentialRampToValueAtTime(f0*1.32,now+0.06);
+  osc.frequency.exponentialRampToValueAtTime(f0*0.92,now+0.13);
+  g.gain.setValueAtTime(0.0005,now);
+  g.gain.linearRampToValueAtTime(Math.max(0.002,0.014*sfxVolume),now+0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001,now+0.15);
+  osc.connect(g);
+  connectSpatialOrBus(g,audioBuses.environment||audioContext.destination,(Math.random()-0.5)*1.4);
+  osc.start(now);osc.stop(now+0.16);
+ }catch(_){}
 }
 
 function updateEngine(){
  if(!audioContext||!engineOsc1)return;
 
+ const now=audioContext.currentTime;
+ const active=running&&!paused&&!photoMode;
  const tune=vehicleTunes[selectedVehicle]||{turbo:0};
  const vTypeAudio=vehicles[selectedVehicle]?.type||"car";
  const absSpeed=Math.abs(speed);
- const gearSpan=vTypeAudio==="bike"?28:(vTypeAudio==="coach"||vTypeAudio==="covered_van"?32:36);
- const gearProgress=(absSpeed%gearSpan)/gearSpan;
- const typePitch=vTypeAudio==="bike"?1.55:(vTypeAudio==="cng"||vTypeAudio==="ebike_rick"?1.32:(vTypeAudio==="coach"||vTypeAudio==="covered_van"||vTypeAudio==="minibus"?0.68:1.0));
- const baseFreq=(38+gearProgress*48+(absSpeed*0.22)+(nitroActive?35:0)+(tune.turbo*3))*typePitch;
+ const engineAlive=active&&fuel>0&&damage<100&&engineStallTimer<=0;
 
- engineOsc1.frequency.setTargetAtTime(baseFreq,audioContext.currentTime,.06);
- engineOsc2.frequency.setTargetAtTime(baseFreq*2.01,audioContext.currentTime,.06);
- if(engineOsc3)engineOsc3.frequency.setTargetAtTime(baseFreq*3.02,audioContext.currentTime,.06);
- if(engineOscSub)engineOscSub.frequency.setTargetAtTime(baseFreq*0.5,audioContext.currentTime,.06);
+ // 1. Realistic Player Engine Sound driven by actual engineRPM, gear, throttleInput, and vehicle type
+ const rpmNorm=THREE.MathUtils.clamp((engineRPM-700)/7100,0,1);
+ const isElectric=(vTypeAudio==="ebike_rick");
+ const typePitch=vTypeAudio==="bike"?1.48:(vTypeAudio==="cng"?1.28:(vTypeAudio==="leguna"?1.12:(vTypeAudio==="coach"||vTypeAudio==="covered_van"||vTypeAudio==="minibus"||vTypeAudio==="truck"?0.66:1.0)));
+ const loadBoost=throttleInput*7.5+(nitroActive?18:0)+(tune.turbo*2.2);
+ const baseFreq=isElectric
+  ?(110+absSpeed*7.5)
+  :((34+rpmNorm*74+loadBoost)*typePitch);
+
+ if(isElectric){
+  engineOsc1.type="sine";
+  engineOsc2.type="sine";
+ }else{
+  engineOsc1.type="sawtooth";
+  engineOsc2.type="triangle";
+ }
+
+ engineOsc1.frequency.setTargetAtTime(baseFreq,now,0.055);
+ engineOsc2.frequency.setTargetAtTime(baseFreq*(isElectric?2.0:2.01),now,0.055);
+ if(engineOsc3)engineOsc3.frequency.setTargetAtTime(baseFreq*(isElectric?3.0:3.02),now,0.055);
+ if(engineOscSub)engineOscSub.frequency.setTargetAtTime(baseFreq*0.5,now,0.055);
 
  // Exhaust crackle/pop on off-throttle decel in Sport+/Drift
  if(lastThrottleState&&!accelerator&&absSpeed>65&&(driveMode==="sport"||driveMode==="drift")){
   playExhaustPop();
  }
  lastThrottleState=accelerator;
- engineFilter.frequency.setTargetAtTime(
-  130+absSpeed*3.5+(accelerator?95:0)+(nitroActive?60:0)+(tune.turbo*25),
-  audioContext.currentTime,.1
- );
 
- const targetVol=running&&!paused&&!photoMode?
-  (0.025+Math.min(absSpeed/180,1)*0.032)*sfxVolume:0;
+ const filterCutoff=isElectric
+  ?(280+absSpeed*9)
+  :(115+rpmNorm*340+throttleInput*145+(nitroActive?85:0)+(tune.turbo*28));
+ engineFilter.frequency.setTargetAtTime(filterCutoff,now,0.08);
+ engineFilter.Q.setTargetAtTime(vTypeAudio==="cng"?4.2:2.5,now,0.1);
 
- engineGain.gain.setTargetAtTime(targetVol,audioContext.currentTime,.12);
+ const idleLevel=isElectric?0.004:0.019;
+ const loadLevel=throttleInput*(isElectric?0.016:0.022)+(rpmNorm*0.020);
+ const targetVol=engineAlive?(idleLevel+loadLevel)*sfxVolume:0;
+ engineGain.gain.setTargetAtTime(targetVol,now,0.09);
 
- const isDrifting=driveMode==="drift"&&Math.abs(smoothSteer)>0.5&&absSpeed>45;
- const isScreeching=running&&!paused&&!photoMode&&((braking||handbrake)&&absSpeed>22||isDrifting);
- brakeGain.gain.setTargetAtTime(isScreeching?0.02*sfxVolume:0,audioContext.currentTime,.08);
+ // 2. Vehicle Movement, Tire Rolling, Gravel, Wet Spray, Brake/Skid & Wind Audio
+ const speedNorm=Math.min(1,absSpeed/170);
+ const isWetWeather=(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm");
+ const isStormWeather=(weather==="heavy_rain"||weather==="thunderstorm");
 
- const isRaining=running&&!paused&&(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm");
- const rainTarget=isRaining?((weather==="heavy_rain"||weather==="thunderstorm")?0.024:0.012)*sfxVolume:0;
- rainAudioGain.gain.setTargetAtTime(rainTarget,audioContext.currentTime,.25);
+ if(tireRollGain&&tireRollFilter){
+  const rollOn=active&&absSpeed>2.5&&!currentSurfaceRoadState.onDirt;
+  const wearNoise=1+(tireWear/100)*0.35;
+  tireRollFilter.frequency.setTargetAtTime(160+absSpeed*3.4,now,0.12);
+  tireRollGain.gain.setTargetAtTime(rollOn?(0.004+speedNorm*0.022)*wearNoise*sfxVolume:0,now,0.10);
+ }
+ if(gravelGain&&gravelFilter){
+  const gravOn=active&&absSpeed>2.5&&currentSurfaceRoadState.onDirt;
+  gravelFilter.frequency.setTargetAtTime(480+absSpeed*4.2,now,0.10);
+  gravelGain.gain.setTargetAtTime(gravOn?(0.010+speedNorm*0.028)*sfxVolume:0,now,0.08);
+ }
+ if(wetSprayGain&&wetSprayFilter){
+  const wetOn=active&&absSpeed>8&&(currentSurfaceRoadState.inPuddle||(isWetWeather&&!currentSurfaceRoadState.onFlyover));
+  const puddleMult=currentSurfaceRoadState.inPuddle?1.65:(isStormWeather?1.25:0.85);
+  wetSprayFilter.frequency.setTargetAtTime(1250+absSpeed*6.5,now,0.12);
+  wetSprayGain.gain.setTargetAtTime(wetOn?Math.min(0.042,(0.005+speedNorm*0.024)*puddleMult)*sfxVolume:0,now,0.10);
+ }
+
+ const isDrifting=driveMode==="drift"&&Math.abs(smoothSteer)>0.45&&absSpeed>38;
+ const isScreeching=active&&((braking||handbrake)&&absSpeed>22||isDrifting);
+ if(brakeGain)brakeGain.gain.setTargetAtTime(isScreeching?0.022*sfxVolume:0,now,0.07);
 
  if(turboOsc&&turboGain){
   const hasTurbo=(tune.turbo>0)||nitroActive;
-  const spool=(running&&!paused&&hasTurbo&&accelerator&&absSpeed>35)?Math.min(1,(absSpeed-30)/130):0;
-  turboOsc.frequency.setTargetAtTime(1600+spool*2600+(nitroActive?700:0),audioContext.currentTime,0.08);
-  turboGain.gain.setTargetAtTime(spool*0.009*sfxVolume,audioContext.currentTime,0.1);
+  const spool=(engineAlive&&hasTurbo&&accelerator&&absSpeed>32)?Math.min(1,(absSpeed-30)/130):0;
+  turboOsc.frequency.setTargetAtTime(1600+spool*2600+(nitroActive?700:0),now,0.08);
+  turboGain.gain.setTargetAtTime(spool*0.009*sfxVolume,now,0.1);
  }
- if(ambienceGain){
-  const ambTarget=(running&&!paused&&!photoMode)?0.008*sfxVolume:0;
-  ambienceGain.gain.setTargetAtTime(ambTarget,audioContext.currentTime,0.4);
+
+ if(windGain&&windFilter){
+  const elevWind=playerY>20?1.25:1.0;
+  const windRatio=(active&&absSpeed>55)?Math.pow(Math.min(1,(absSpeed-55)/135),1.4):0;
+  windFilter.frequency.setTargetAtTime(360+absSpeed*3.6,now,0.15);
+  windGain.gain.setTargetAtTime(windRatio*0.026*elevWind*sfxVolume,now,0.16);
  }
- if(window._windGain){
-  const windRatio=(running&&!paused&&!photoMode&&absSpeed>80)?Math.min(1,(absSpeed-80)/110):0;
-  window._windGain.gain.setTargetAtTime(windRatio*0.022*sfxVolume,audioContext.currentTime,0.18);
+
+ // 3. Weather Audio (Light Rain, Heavy Rain, Storm Wind)
+ if(rainAudioGain&&rainAudioFilter){
+  let rainTarget=0;
+  let rainCutoff=700;
+  if(running&&!paused){
+   if(weather==="rain"){rainTarget=0.016;rainCutoff=820;}
+   else if(weather==="heavy_rain"){rainTarget=0.030;rainCutoff=1050;}
+   else if(weather==="thunderstorm"){rainTarget=0.036;rainCutoff=1200;}
+  }
+  rainAudioFilter.frequency.setTargetAtTime(rainCutoff,now,0.25);
+  rainAudioGain.gain.setTargetAtTime(rainTarget*sfxVolume,now,0.25);
  }
- if(running&&!paused&&gear==="R"&&!parked&&speed<-1.5&&performance.now()-lastReverseBeepTime>750){
-  lastReverseBeepTime=performance.now();
+ if(stormWindGain){
+  let stormTarget=0;
+  if(running&&!paused){
+   if(weather==="thunderstorm")stormTarget=0.022;
+   else if(weather==="heavy_rain")stormTarget=0.014;
+   else if(weather==="overcast"||weather==="cloudy"||weather==="fog")stormTarget=0.004;
+  }
+  stormWindGain.gain.setTargetAtTime(stormTarget*sfxVolume,now,0.35);
+ }
+
+ // 4. Context-Aware Bangladesh Environmental Audio (Chattogram City vs Suburban vs Kaptai/Rangamati)
+ const areaNow=getArea(distance);
+ const isMountainOrForest=(areaNow.zone==="kaptai"||areaNow.zone==="rangamati"||activeBranch?.theme==="crb"||activeBranch?.theme==="foys"||activeBranch?.theme==="kaptai_dam");
+ const isLakeside=(distance>=65000||activeBranch?.theme==="foys"||activeBranch?.theme==="kaptai_dam"||activeBranch?.theme==="beach");
+ const isSuburban=(areaNow.zone==="oxygen"||areaNow.zone==="hathazari"||areaNow.zone==="raozan");
+ const urbanWeight=isMountainOrForest?0.05:(isSuburban?0.42:1.0);
+ const forestWeight=isMountainOrForest?1.0:(isSuburban?0.45:0.08);
+ const waterWeight=isLakeside?1.0:0.0;
+
+ if(urbanAmbGain){
+  const uTarget=active?(0.011*urbanWeight*(areaNow.density||0.8)*sfxVolume):0;
+  urbanAmbGain.gain.setTargetAtTime(uTarget,now,0.55);
+ }
+ if(forestWindGain){
+  const fTarget=active?(0.012*forestWeight*sfxVolume):0;
+  forestWindGain.gain.setTargetAtTime(fTarget,now,0.55);
+ }
+ if(waterAmbGain){
+  const wTarget=active?(0.010*waterWeight*sfxVolume):0;
+  waterAmbGain.gain.setTargetAtTime(wTarget,now,0.55);
+ }
+
+ // Occasional subtle birds in Rangamati/Kaptai/CRB & distant horns in Chattogram City
+ const nowMs=performance.now();
+ if(active&&isMountainOrForest&&!isStormWeather&&timeOfDay!=="night"&&nowMs-lastEnvBirdTime>5200){
+  lastEnvBirdTime=nowMs+Math.random()*3500;
+  if(Math.random()<0.65)playBirdChirp();
+ }
+ if(active&&urbanWeight>0.6&&nowMs-lastEnvDistantHornTime>6800){
+  lastEnvDistantHornTime=nowMs+Math.random()*4200;
+  if(Math.random()<0.45)playDistantCityHorn();
+ }
+
+ // 5. Pooled Spatialized Traffic Rumble & Police Pursuit Siren
+ if(trafficHumGain){
+  let nearestD2=Infinity,nearestCar=null;
+  for(let i=0;i<traffic.length;i++){
+   const c=traffic[i];
+   if(!c||!c.group.visible)continue;
+   const dx=c.x-player.position.x;
+   const dz=(c.worldZPos??c.z)-player.position.z;
+   const d2=dx*dx+dz*dz;
+   if(d2<nearestD2){nearestD2=d2;nearestCar=c;}
+  }
+  if(active&&nearestCar&&nearestD2<3025){
+   const sp=computeSpatialPanAndAtten(nearestCar.x,nearestCar.worldZPos??nearestCar.z,55);
+   const heavyBoost=(nearestCar.type==="BUS"||nearestCar.type==="CITYBUS"||nearestCar.type==="TRUCK"||nearestCar.type==="CONTAINER")?1.45:1.0;
+   trafficHumGain.gain.setTargetAtTime(sp.atten*0.018*heavyBoost*sfxVolume,now,0.1);
+   if(trafficHumPanner)trafficHumPanner.pan.setTargetAtTime(sp.pan,now,0.08);
+  }else{
+   trafficHumGain.gain.setTargetAtTime(0,now,0.12);
+  }
+ }
+
+ if(policeSirenGain&&policeSirenOsc){
+  let nearestPolice=null,nearestPD2=Infinity;
+  for(let i=0;i<pursuitUnits.length;i++){
+   const pu=pursuitUnits[i];
+   if(!pu||!pu.group.visible)continue;
+   const dx=pu.x-player.position.x;
+   const dz=(pu.worldZPos??pu.z)-player.position.z;
+   const d2=dx*dx+dz*dz;
+   if(d2<nearestPD2){nearestPD2=d2;nearestPolice=pu;}
+  }
+  if(active&&nearestPolice&&nearestPD2<19600){
+   const sp=computeSpatialPanAndAtten(nearestPolice.x,nearestPolice.worldZPos??nearestPolice.z,140);
+   const wail=860+Math.sin(nowMs*0.0075)*210;
+   policeSirenOsc.frequency.setTargetAtTime(wail,now,0.04);
+   policeSirenGain.gain.setTargetAtTime(sp.atten*0.032*sfxVolume,now,0.08);
+   if(policeSirenPanner)policeSirenPanner.pan.setTargetAtTime(sp.pan,now,0.08);
+  }else{
+   policeSirenGain.gain.setTargetAtTime(0,now,0.1);
+  }
+ }
+
+ // 6. Reverse Gear Warning Beep
+ if(active&&gear==="R"&&!parked&&speed<-1.5&&nowMs-lastReverseBeepTime>750){
+  lastReverseBeepTime=nowMs;
   try{
-   const now=audioContext.currentTime;
    const osc=audioContext.createOscillator();
    const g=audioContext.createGain();
    osc.type="sine";osc.frequency.setValueAtTime(1180,now);
    g.gain.setValueAtTime(Math.max(0.001,0.022*sfxVolume),now);
    g.gain.exponentialRampToValueAtTime(0.0002,now+0.16);
-   osc.connect(g);g.connect(audioContext.destination);
+   osc.connect(g);g.connect(audioBuses.vehicle||audioContext.destination);
    osc.start(now);osc.stop(now+0.17);
   }catch(_){}
  }
@@ -8373,9 +8886,10 @@ function updateEngine(){
 function startHorn(){
  initAudio();
  if(!audioContext||activeHornNodes)return;
- if(audioContext.state==="suspended")audioContext.resume();
+ if(audioContext.state==="suspended")audioContext.resume().catch(()=>{});
 
  const now=audioContext.currentTime;
+ const vType=vehicles[selectedVehicle]?.type||"car";
  const osc1=audioContext.createOscillator();
  const osc2=audioContext.createOscillator();
  const filter=audioContext.createBiquadFilter();
@@ -8383,8 +8897,20 @@ function startHorn(){
 
  osc1.type="sawtooth";
  osc2.type="sawtooth";
- osc1.frequency.setValueAtTime(410,now);
- osc2.frequency.setValueAtTime(515,now);
+ if(vType==="coach"||vType==="covered_van"||vType==="minibus"||vType==="truck"){
+  osc1.frequency.setValueAtTime(195,now);
+  osc2.frequency.setValueAtTime(246,now);
+ }else if(vType==="bike"){
+  osc1.type="square";osc2.type="triangle";
+  osc1.frequency.setValueAtTime(620,now);
+  osc2.frequency.setValueAtTime(624,now);
+ }else if(vType==="cng"||vType==="ebike_rick"){
+  osc1.frequency.setValueAtTime(510,now);
+  osc2.frequency.setValueAtTime(640,now);
+ }else{
+  osc1.frequency.setValueAtTime(410,now);
+  osc2.frequency.setValueAtTime(515,now);
+ }
 
  filter.type="lowpass";
  filter.frequency.setValueAtTime(1400,now);
@@ -8395,7 +8921,7 @@ function startHorn(){
  osc1.connect(filter);
  osc2.connect(filter);
  filter.connect(gain);
- gain.connect(audioContext.destination);
+ gain.connect(audioBuses.vehicle||audioContext.destination);
 
  osc1.start(now);
  osc2.start(now);
@@ -8419,16 +8945,22 @@ function stopHorn(){
 }
 
 let lastTrafficHonkTime=0;
-function playBusAirHorn(){
+function playBusAirHorn(wx,wz){
  if(!audioContext||paused||!running)return;
  if(performance.now()-lastTrafficHonkTime<1800)return;
  lastTrafficHonkTime=performance.now();
  try{
   const now=audioContext.currentTime;
+  let atten=1.0,pan=0;
+  if(Number.isFinite(wx)&&Number.isFinite(wz)){
+   const sp=computeSpatialPanAndAtten(wx,wz,65);
+   atten=sp.atten;pan=sp.pan;
+   if(atten<=0.03)return;
+  }
   const gain=audioContext.createGain();
-  gain.gain.setValueAtTime(Math.max(0.004,0.08*sfxVolume),now);
+  gain.gain.setValueAtTime(Math.max(0.003,0.075*sfxVolume*atten),now);
   gain.gain.exponentialRampToValueAtTime(0.0005,now+0.55);
-  gain.connect(audioContext.destination);
+  connectSpatialOrBus(gain,audioBuses.traffic||audioContext.destination,pan);
   for(const freq of [185,233,277]){
    const osc=audioContext.createOscillator();
    osc.type="sawtooth";
@@ -8440,22 +8972,60 @@ function playBusAirHorn(){
  }catch(_){}
 }
 
-function playTrafficHonk(){
+function playTrafficHonk(wx,wz,f1=440){
  if(!audioContext||paused||!running)return;
- if(performance.now()-lastTrafficHonkTime<1400)return;
+ if(performance.now()-lastTrafficHonkTime<1350)return;
  lastTrafficHonkTime=performance.now();
  try{
   const now=audioContext.currentTime;
+  let atten=1.0,pan=0;
+  if(Number.isFinite(wx)&&Number.isFinite(wz)){
+   const sp=computeSpatialPanAndAtten(wx,wz,55);
+   atten=sp.atten;pan=sp.pan;
+   if(atten<=0.03)return;
+  }
   const osc=audioContext.createOscillator();
   const gain=audioContext.createGain();
   osc.type="triangle";
-  osc.frequency.setValueAtTime(440,now);
-  gain.gain.setValueAtTime(Math.max(0.003,0.045*sfxVolume),now);
+  osc.frequency.setValueAtTime(f1,now);
+  gain.gain.setValueAtTime(Math.max(0.002,0.045*sfxVolume*atten),now);
   gain.gain.exponentialRampToValueAtTime(0.0005,now+0.22);
   osc.connect(gain);
-  gain.connect(audioContext.destination);
+  connectSpatialOrBus(gain,audioBuses.traffic||audioContext.destination,pan);
   osc.start(now);
   osc.stop(now+0.24);
+ }catch(_){}
+}
+
+function playVehicleTypeHorn(vType,wx,wz){
+ if(vType==="BUS"||vType==="CITYBUS"||vType==="TRUCK"||vType==="CONTAINER"){
+  playBusAirHorn(wx,wz);
+ }else if(vType==="RICKSHAW"){
+  playRickshawBell(wx,wz);
+ }else if(vType==="CNG"||vType==="TOMTOM"||vType==="LEGUNA"){
+  playTrafficHonk(wx,wz,540);
+ }else if(vType==="BIKE"){
+  playTrafficHonk(wx,wz,660);
+ }else{
+  playTrafficHonk(wx,wz,440);
+ }
+}
+
+function playDistantCityHorn(){
+ if(!audioContext||paused||!running)return;
+ try{
+  const now=audioContext.currentTime;
+  const osc=audioContext.createOscillator();
+  const flt=audioContext.createBiquadFilter();
+  const gain=audioContext.createGain();
+  osc.type="triangle";
+  osc.frequency.setValueAtTime(Math.random()>0.5?520:390,now);
+  flt.type="lowpass";flt.frequency.value=850;
+  gain.gain.setValueAtTime(Math.max(0.001,0.012*sfxVolume),now);
+  gain.gain.exponentialRampToValueAtTime(0.0001,now+0.18);
+  osc.connect(flt);flt.connect(gain);
+  connectSpatialOrBus(gain,audioBuses.environment||audioContext.destination,(Math.random()-0.5)*1.5);
+  osc.start(now);osc.stop(now+0.19);
  }catch(_){}
 }
 
@@ -8472,7 +9042,7 @@ function playPoliceChirp(){
  gain.gain.setValueAtTime(Math.max(0.005,0.06*sfxVolume),now);
  gain.gain.exponentialRampToValueAtTime(0.0001,now+0.32);
  osc.connect(gain);
- gain.connect(audioContext.destination);
+ gain.connect(audioBuses.traffic||audioContext.destination);
  osc.start(now);
  osc.stop(now+0.34);
 }
@@ -8495,7 +9065,7 @@ function playSplashSound(){
   const g=audioContext.createGain();
   g.gain.setValueAtTime(Math.max(0.004,0.09*sfxVolume),now);
   g.gain.exponentialRampToValueAtTime(0.0005,now+0.18);
-  src.connect(flt);flt.connect(g);g.connect(audioContext.destination);
+  src.connect(flt);flt.connect(g);g.connect(audioBuses.vehicle||audioContext.destination);
   src.start(now);
  }catch(_){}
 }
@@ -8513,7 +9083,7 @@ function playBumpThump(){
   gain.gain.setValueAtTime(Math.max(0.005,0.12*sfxVolume),now);
   gain.gain.exponentialRampToValueAtTime(0.0005,now+0.15);
   osc.connect(gain);
-  gain.connect(audioContext.destination);
+  gain.connect(audioBuses.vehicle||audioContext.destination);
   osc.start(now);
   osc.stop(now+0.16);
  }catch(_){}
@@ -8531,7 +9101,7 @@ function playExhaustPop(){
    osc.frequency.exponentialRampToValueAtTime(34,now+k*0.09+0.07);
    gain.gain.setValueAtTime(Math.max(0.002,0.04*sfxVolume),now+k*0.09);
    gain.gain.exponentialRampToValueAtTime(0.0001,now+k*0.09+0.08);
-   osc.connect(gain);gain.connect(audioContext.destination);
+   osc.connect(gain);gain.connect(audioBuses.engine||audioContext.destination);
    osc.start(now+k*0.09);osc.stop(now+k*0.09+0.085);
   }
  }catch(_){}
@@ -8559,7 +9129,7 @@ function playPassingWhoosh(relSpeed){
   flt.frequency.exponentialRampToValueAtTime(180,now+dur);
   const g=audioContext.createGain();
   g.gain.setValueAtTime(Math.min(0.11,0.0009*relSpeed)*sfxVolume,now);
-  src.connect(flt);flt.connect(g);g.connect(audioContext.destination);
+  src.connect(flt);flt.connect(g);g.connect(audioBuses.traffic||audioContext.destination);
   src.start(now);
  }catch(_){}
 }
@@ -8580,7 +9150,7 @@ function playCrashSound(isMajor=false){
  gain.gain.exponentialRampToValueAtTime(0.001,now+(isMajor?0.4:0.28));
 
  osc.connect(gain);
- gain.connect(audioContext.destination);
+ gain.connect(audioBuses.vehicle||audioContext.destination);
  osc.start(now);
  osc.stop(now+0.42);
 }
@@ -8597,7 +9167,7 @@ function playTickSound(high=true){
  gain.gain.exponentialRampToValueAtTime(0.0001,now+0.025);
 
  osc.connect(gain);
- gain.connect(audioContext.destination);
+ gain.connect(audioBuses.ui||audioContext.destination);
  osc.start(now);
  osc.stop(now+0.03);
 }
@@ -8668,6 +9238,9 @@ function updatePlayerStep(dt,isFinalStep){
    }
   }
  }
+ currentSurfaceRoadState.onDirt=onDirtShoulder;
+ currentSurfaceRoadState.inPuddle=inPuddle;
+ currentSurfaceRoadState.onFlyover=onFlyover;
  let targetSurfaceGrip=1.0;
  if(inPuddle)targetSurfaceGrip=0.48;
  else if(onDirtShoulder)targetSurfaceGrip=(driveMode==="offroad")?0.78:0.62;
@@ -8716,11 +9289,11 @@ function updatePlayerStep(dt,isFinalStep){
     if(autoGear<6&&absSpd>(UPSHIFT_KMH[autoGear]+throttleShiftBoost)){
      autoGear++;
      shiftCooldown=0.52;
-     playTickSound(true);
+     playGearShiftSound(true,false);
     }else if(autoGear>1&&absSpd<DOWNSHIFT_KMH[autoGear]){
      autoGear--;
      shiftCooldown=0.42;
-     playTickSound(false);
+     playGearShiftSound(false,false);
     }
    }
   }
@@ -9970,6 +10543,7 @@ function startGame(){
  if(!missionState.initialized||missionState.finished){
   startMission(activeMissionIndex);
  }
+ playEngineStartSound();
  updateEngine();
  updateBGM();
 }
@@ -9979,6 +10553,11 @@ function pauseGame(){
  paused=true;
  resetControls();
  $("pauseOverlay").classList.remove("hidden");
+ if(radioPlaying){
+  radioWasPlayingBeforePause=true;
+  radioAudio.pause();
+ }
+ silenceContinuousAudio();
  updateEngine();
  updateBGM();
 }
@@ -9989,6 +10568,13 @@ function resumeGame(){
  $("pauseOverlay").classList.add("hidden");
  $("resultOverlay").classList.add("hidden");
  engineOn();
+ if(radioWasPlayingBeforePause&&radioPlaying){
+  radioWasPlayingBeforePause=false;
+  const st=RADIO_STATIONS[currentRadioIndex];
+  if(st&&st.url&&radioAudio.src&&!failedRadioStations.has(currentRadioIndex)){
+   radioAudio.play().catch(()=>{});
+  }
+ }
  updateEngine();
  updateBGM();
 }
@@ -10005,11 +10591,19 @@ function returnHome(){
  clearTraffic();
  clearParticles();
  stopRadioFallback();
+ radioAudio.pause();
+ radioAudio.removeAttribute("src");
+ radioPlaying=false;
+ radioWasPlayingBeforePause=false;
+ if($("radioBtn"))$("radioBtn").classList.remove("active");
+ if($("radioPanel"))$("radioPanel").classList.add("hidden");
+ setRadioStatus("Ready • Tap PLAY to tune in");
  running=false;
  paused=false;
  photoMode=false;
  $("photoModeBar").classList.add("hidden");
  resetControls();
+ silenceContinuousAudio();
 
  $("pauseOverlay").classList.add("hidden");
  $("resultOverlay").classList.add("hidden");
@@ -10440,8 +11034,9 @@ function saveSettings(){
  }
  updateGearButtons();
   applySteerControlUI();
- sfxVolume=Number($("sfxVolume").value)/100;
- bgmVolume=Number($("bgmVolume").value)/100;
+ sfxVolume=THREE.MathUtils.clamp(Number($("sfxVolume").value)/100,0,1);
+ bgmVolume=THREE.MathUtils.clamp(Number($("bgmVolume").value)/100,0,1);
+ applyAudioMixer();
 
  if(steerAssist==="tilt"&&typeof DeviceOrientationEvent!=="undefined"&&typeof DeviceOrientationEvent.requestPermission==="function"){
   DeviceOrientationEvent.requestPermission().catch(()=>{});
@@ -10680,7 +11275,20 @@ function safePauseOnHide(){
 }
 window.addEventListener("blur",safePauseOnHide);
 document.addEventListener("visibilitychange",()=>{
- if(document.hidden)safePauseOnHide();
+ if(document.hidden){
+  safePauseOnHide();
+  silenceContinuousAudio();
+  bgmAudio.pause();
+  radioAudio.pause();
+  if(audioContext&&audioContext.state==="running"){
+   audioContext.suspend().catch(()=>{});
+  }
+ }else{
+  if(audioContext&&audioContext.state==="suspended"&&running&&!paused){
+   audioContext.resume().catch(()=>{});
+  }
+  updateBGM();
+ }
 });
 
 /* =========================================================
@@ -10922,7 +11530,7 @@ $("handbrakeBtn").addEventListener("click",()=>{
  toggleHandbrake=!toggleHandbrake;
  syncCombinedPedals();
  if(navigator.vibrate)navigator.vibrate(12);
- playTickSound(handbrake);
+ playHandbrakeSound(handbrake);
  showToast(handbrake?"HANDBRAKE ENGAGED":"HANDBRAKE RELEASED");
 });
 
@@ -11018,7 +11626,7 @@ function shiftManualGear(delta){
  manualGear=clampInt(manualGear+delta,1,6);
  autoGear=manualGear;
  shiftCooldown=0.25;
- playTickSound(delta>0);
+ playGearShiftSound(delta>0,false);
  showToast("GEAR M"+manualGear);
 }
 
@@ -11044,7 +11652,7 @@ function setGear(newGear){
  $("parkBtn").classList.toggle("active",parked);
  updateGearButtons();
  if(navigator.vibrate)navigator.vibrate(10);
- playTickSound(true);
+ playGearShiftSound(true,true);
 }
 
 $("parkGearBtn").addEventListener("click",()=>setGear("P"));
@@ -12153,13 +12761,33 @@ function createRailwaySystem(){
  worldRailGroup.add(railwayTrainGroup);
 }
 
+function playRailwayBell(distMeters){
+ if(!audioContext||paused||!running)return;
+ try{
+  const now=audioContext.currentTime;
+  const atten=THREE.MathUtils.clamp(1-(distMeters/180),0.12,1.0);
+  const bus=audioBuses.traffic||audioContext.destination;
+  for(const freq of [1320,1980]){
+   const osc=audioContext.createOscillator();
+   const g=audioContext.createGain();
+   osc.type="sine";
+   osc.frequency.setValueAtTime(freq,now);
+   g.gain.setValueAtTime(Math.max(0.001,0.032*sfxVolume*atten),now);
+   g.gain.exponentialRampToValueAtTime(0.0002,now+0.38);
+   osc.connect(g);g.connect(bus);
+   osc.start(now);osc.stop(now+0.4);
+  }
+ }catch(_){}
+}
+
 function playRailwayHorn(){
  try{
   if(!audioContext){playTickSound(true);return;}
+  const bus=audioBuses.traffic||audioContext.destination;
   const gain=audioContext.createGain();
-  gain.gain.setValueAtTime(Math.max(.001,sfxVolume*.18),audioContext.currentTime);
+  gain.gain.setValueAtTime(Math.max(.001,sfxVolume*.16),audioContext.currentTime);
   gain.gain.exponentialRampToValueAtTime(.001,audioContext.currentTime+1.25);
-  gain.connect(audioContext.destination);
+  gain.connect(bus);
   for(const freq of [110,146.8]){
    const osc=audioContext.createOscillator();
    osc.type="sawtooth";osc.frequency.value=freq;
@@ -12204,7 +12832,10 @@ function updateRailwaySystem(dt){
  a.timer+=dt;
  if(a.state==="warning"||a.state==="lowering"){
   railwayBellClock+=dt;
-  if(railwayBellClock>=1.1){railwayBellClock=0;playTickSound(true);}
+  if(railwayBellClock>=0.95){
+   railwayBellClock=0;
+   playRailwayBell(Math.abs(c.meters-distance));
+  }
  }else railwayBellClock=0;
  const warningOn=Math.floor(now/360)%2===0;
  for(const signal of c.signals){
@@ -12418,7 +13049,7 @@ function updateAmbulanceDoppler(dist,approachDir,ambSpeed){
   osc.frequency.setValueAtTime(880*shift,now+0.25);
   gain.gain.setValueAtTime(vol,now);
   gain.gain.exponentialRampToValueAtTime(0.0005,now+0.55);
-  osc.connect(gain);gain.connect(audioContext.destination);
+  osc.connect(gain);gain.connect(audioBuses.traffic||audioContext.destination);
   osc.start(now);osc.stop(now+0.56);
  }catch(_){}
 }
@@ -12727,11 +13358,11 @@ function startRadioFallback(stationName,idx){
    osc.type="triangle";
    osc.frequency.setValueAtTime(notes[radioFallbackStep%notes.length],now);
    radioFallbackStep++;
-   const vol=Math.max(0.005,(radioAudio.volume||0.65)*0.055);
+   const vol=Math.max(0.003,(AUDIO_MIXER.radio||0.65)*0.055);
    gain.gain.setValueAtTime(vol,now);
    gain.gain.exponentialRampToValueAtTime(0.0005,now+0.42);
    osc.connect(gain);
-   gain.connect(audioContext.destination);
+   gain.connect(audioBuses.radio||audioContext.destination);
    osc.start(now);
    osc.stop(now+0.44);
   }catch(_){}
@@ -12764,34 +13395,48 @@ if($("radioCloseBtn")){
   $("radioPanel").classList.add("hidden");
  });
 }
-if($("radioVolSlider")){
- $("radioVolSlider").addEventListener("input",e=>{
-  radioAudio.volume=Number(e.target.value)/100;
+function tuneRadioStation(idx){
+ const st=RADIO_STATIONS[idx];
+ if(!st)return;
+ stopRadioFallback();
+ radioAudio.pause();
+ radioWasPlayingBeforePause=false;
+ currentRadioIndex=idx;
+ applyAudioMixer();
+ if(!navigator.onLine||!st.verified||!st.url||failedRadioStations.has(idx)){
+  startRadioFallback(st.name,idx);
+  return;
+ }
+ radioAudio.src=st.url;
+ setRadioStatus(`Connecting ${st.name}...`);
+ radioAudio.play().then(()=>{
+  radioPlaying=true;
+  $("radioBtn").classList.add("active");
+  updateBGM();
+  setRadioStatus(`Playing: ${st.name}`);
+ }).catch(()=>{
+  failedRadioStations.add(idx);
+  startRadioFallback(st.name,idx);
  });
- radioAudio.volume=0.65;
+}
+if($("radioVolSlider")){
+ $("radioVolSlider").value=Math.round(AUDIO_MIXER.radio*100);
+ $("radioVolSlider").addEventListener("input",e=>{
+  AUDIO_MIXER.radio=THREE.MathUtils.clamp(Number(e.target.value)/100,0,1);
+  applyAudioMixer();
+ });
+ radioAudio.volume=AUDIO_MIXER.radio;
+}
+if($("radioStationSelect")){
+ $("radioStationSelect").addEventListener("change",e=>{
+  if(radioPlaying){
+   tuneRadioStation(Number(e.target.value)||0);
+  }
+ });
 }
 if($("radioPlayBtn")){
  $("radioPlayBtn").addEventListener("click",()=>{
-  const idx=Number($("radioStationSelect").value)||0;
-  const st=RADIO_STATIONS[idx];
-  stopRadioFallback();
-  radioAudio.pause();
-  currentRadioIndex=idx;
-  if(!navigator.onLine||!st.verified||!st.url||failedRadioStations.has(idx)){
-   startRadioFallback(st.name,idx);
-   return;
-  }
-  radioAudio.src=st.url;
-  setRadioStatus(`Connecting ${st.name}...`);
-  radioAudio.play().then(()=>{
-   radioPlaying=true;
-   $("radioBtn").classList.add("active");
-   updateBGM();
-   setRadioStatus(`Playing: ${st.name}`);
-  }).catch(()=>{
-   failedRadioStations.add(idx);
-   startRadioFallback(st.name,idx);
-  });
+  tuneRadioStation(Number($("radioStationSelect").value)||0);
  });
 }
 if($("radioStopBtn")){
