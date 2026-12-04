@@ -4493,7 +4493,7 @@ function createGiantBillboard(parent,x,y,z,angle,seed,isRooftop=false){
 }
 
 /* ANIMATED BANGLADESHI PEDESTRIANS ON SIDEWALKS (CACHED MATERIALS) */
-function createPedestrian(parent,x,y,z,angle,seed){
+function createPedestrian(parent,x,y,z,angle,seed,meta={}){
  const group=new THREE.Group();
  const skinMat=pedSkinMats[Math.floor(seeded(seed)*pedSkinMats.length)];
  const shirtMat=pedOutfitMats[Math.floor(seeded(seed+3)*pedOutfitMats.length)];
@@ -4512,17 +4512,27 @@ function createPedestrian(parent,x,y,z,angle,seed){
   group.add(umb);
  }
 
+ const walkDir=seeded(seed+5)>.5?1:-1;
  group.position.set(x,y,z);
- group.rotation.y=angle+(seeded(seed+5)>.5?0:Math.PI);
+ group.rotation.y=angle+(walkDir>0?0:Math.PI);
  parent.add(group);
 
  animatedPedestrians.push({
   group,legL,legR,
   phase:seeded(seed)*Math.PI*2,
-  walkSpeed:(seeded(seed+9)>.35?1.15:0),
+  walkSpeed:(seeded(seed+9)>.30?(0.95+seeded(seed+15)*0.45):0),
+  walkDir,
   baseX:x,
   baseZ:z,
-  roadAngle:angle
+  baseY:y,
+  roadAngle:angle,
+  side:meta.side||1,
+  worldM:meta.worldM||0,
+  roadW:meta.roadW||26,
+  canCross:Boolean(meta.canCross),
+  crossState:"sidewalk",
+  crossOffset:0,
+  crossSigM:meta.crossSigM||0
  });
 }
 
@@ -5726,9 +5736,27 @@ function createRoadChunk(index){
     }
 
     const maxPeds=graphicsQuality==="low"?0:graphicsQuality==="medium"?10:22;
-    if(animatedPedestrians.length<maxPeds&&i%2===0&&seeded(index*13+i+side)>.42){
+    const pedDistToPlayer=Math.abs(worldZ-player.position.z);
+    if(animatedPedestrians.length<maxPeds&&pedDistToPlayer>12&&i%2===0&&seeded(index*13+i+side)>.42){
      const pPos=placeAt(rWidth/2+1.7,0.12);
-     createPedestrian(group,pPos.x,pPos.y,pPos.z,f.angle,index*19+i);
+     let nearCrossSig=0;
+     for(const jm of JUNCTION_METERS){
+      if(Math.abs(worldM-jm)<38){nearCrossSig=jm;break;}
+     }
+     if(!nearCrossSig){
+      const modM=Math.round(worldM/1100)*1100+5;
+      if(modM>350&&Math.abs(worldM-modM)<38)nearCrossSig=modM;
+     }
+     const dupPed=animatedPedestrians.some(ep=>ep.group.parent===group&&Math.hypot(ep.baseX-pPos.x,ep.baseZ-pPos.z)<2.2);
+     if(!dupPed){
+      createPedestrian(group,pPos.x,pPos.y,pPos.z,f.angle,index*19+i,{
+       side,
+       worldM,
+       roadW:rWidth,
+       canCross:nearCrossSig>0&&seeded(index*29+i+side)>0.45,
+       crossSigM:nearCrossSig
+      });
+     }
     }
    }
   }
@@ -6021,23 +6049,89 @@ function updateWorld(){
  }
 }
 
+function isCrossingClearForPed(pedWorldM,pedWorldZ){
+ if(Math.abs(pedWorldZ-player.position.z)<26&&Math.abs(speed)>6&&!onFlyover)return false;
+ const bucket=Math.floor(pedWorldZ/50);
+ for(let bk=bucket-1;bk<=bucket+1;bk++){
+  const list=trafficBuckets.get(bk);
+  if(!list)continue;
+  for(const car of list){
+   if(!car.group.visible||car.onFlyover)continue;
+   const dz=(car.worldZPos??car.z)-pedWorldZ;
+   if(Math.abs(dz)<24&&car.speed>3.5)return false;
+  }
+ }
+ return true;
+}
+
 function updatePedestrians(dt){
- for(const ped of animatedPedestrians){
-  if(ped.walkSpeed<=0)continue;
-  const pz=ped.group.parent?ped.group.parent.position.z+ped.group.position.z:ped.group.position.z;
-  const nearPlayer=Math.abs(pz-worldZ)<22&&Math.abs(speed)>12;
-  if(nearPlayer){
+ for(let i=0;i<animatedPedestrians.length;i++){
+  const ped=animatedPedestrians[i];
+  const parentZ=ped.group.parent?ped.group.parent.position.z:0;
+  const pz=parentZ+ped.group.position.z;
+  const px=ped.group.position.x;
+  const distToPlayerZ=Math.abs(pz-worldZ);
+  if(distToPlayerZ>135)continue;
+
+  const distToPlayer=Math.hypot(px-player.position.x,pz-player.position.z);
+  const playerThreat=distToPlayer<14&&Math.abs(speed)>10&&!onFlyover;
+
+  if(ped.canCross&&ped.crossSigM>0){
+   const sigPhase=getTrafficSignalPhase(ped.crossSigM);
+   const crossSpan=ped.roadW+3.4;
+   const pedWorldZ=-ped.crossSigM;
+   if(ped.crossState==="sidewalk"){
+    if(sigPhase==="red"&&isCrossingClearForPed(ped.crossSigM,pedWorldZ)){
+     ped.crossState="crossing";
+     ped.crossOffset=0;
+    }
+   }else if(ped.crossState==="crossing"){
+    const clearNow=isCrossingClearForPed(ped.crossSigM,pedWorldZ);
+    const speedMult=clearNow?1.45:(ped.crossOffset>crossSpan*0.35&&ped.crossOffset<crossSpan*0.85?2.1:0);
+    if(speedMult>0){
+     ped.crossOffset+=ped.walkSpeed*speedMult*dt;
+     ped.phase+=dt*7.5;
+     const swing=Math.sin(ped.phase)*0.42;
+     ped.legL.rotation.x=swing;
+     ped.legR.rotation.x=-swing;
+     const dirToOther=-ped.side;
+     const rx=Math.cos(ped.roadAngle||0),rz=-Math.sin(ped.roadAngle||0);
+     ped.group.position.x=ped.baseX+rx*dirToOther*ped.crossOffset;
+     ped.group.position.z=ped.baseZ+rz*dirToOther*ped.crossOffset;
+     ped.group.rotation.y=(ped.roadAngle||0)+(dirToOther>0?Math.PI/2:-Math.PI/2);
+     if(ped.crossOffset>=crossSpan){
+      ped.crossState="done";
+      ped.legL.rotation.x=0;
+      ped.legR.rotation.x=0;
+     }
+     continue;
+    }else{
+     ped.legL.rotation.x=0;
+     ped.legR.rotation.x=0;
+     continue;
+    }
+   }
+  }
+
+  if(ped.walkSpeed<=0||playerThreat){
    ped.legL.rotation.x=0;
    ped.legR.rotation.x=0;
+   if(playerThreat){
+    const awayAngle=Math.atan2(px-player.position.x,pz-player.position.z);
+    ped.group.rotation.y=awayAngle;
+   }
    continue;
   }
-  ped.phase+=dt*6.5;
-  const swing=Math.sin(ped.phase)*0.38;
+
+  ped.phase+=dt*5.8*ped.walkSpeed;
+  const swing=Math.sin(ped.phase)*0.36;
   ped.legL.rotation.x=swing;
   ped.legR.rotation.x=-swing;
-  const walkOff=Math.sin(ped.phase*0.18)*6.5;
+  const walkOff=Math.sin(ped.phase*0.16)*4.8;
   ped.group.position.x=ped.baseX-Math.sin(ped.roadAngle||0)*walkOff;
   ped.group.position.z=ped.baseZ-Math.cos(ped.roadAngle||0)*walkOff;
+  const dirSign=Math.cos(ped.phase*0.16)>=0?1:-1;
+  ped.group.rotation.y=(ped.roadAngle||0)+(dirSign>0?0:Math.PI);
  }
 }
 
@@ -6236,29 +6330,26 @@ function createTrafficVehicle(type,laneOffset,z,direction=1,useFlyover=false){
  group.position.set(worldX,y,worldZPos);
  scene.add(group);
 
- const baseSpeed=
-  type==="RICKSHAW"||type==="TOMTOM"?4.5+Math.random()*2.5:
-  type==="LEGUNA"?9.5+Math.random()*5.0:
-  type==="BUS"||type==="CITYBUS"?6.5+Math.random()*5.5:
-  type==="TRUCK"||type==="CONTAINER"?6.0+Math.random()*5.0:
-  type==="CNG"?8.5+Math.random()*6.5:
-  type==="AMBULANCE"?17.5+Math.random()*4.0:
-  type==="BIKE"?14.0+Math.random()*9.0:
-  10.0+Math.random()*12.0;
+ const beh=TRAFFIC_BEHAVIORS[type]||TRAFFIC_BEHAVIORS.CAR;
+ const baseSpeed=beh.minSpd+Math.random()*(beh.maxSpd-beh.minSpd);
 
  return{
   group,type,
   laneOffset,
   targetLaneOffset:laneOffset,
+  homeLaneOffset:laneOffset,
   x:worldX,y,z,worldZPos,
   direction,
   useFlyover,
   onFlyover:onDeck,
+  wrongWayMarket:false,
   suddenStopTimer:0,
-  suddenStopCooldown:8+Math.random()*12,
+  suddenStopCooldown:10+Math.random()*14,
   speed:baseSpeed,
   baseSpeed,width:w,length:l,
-  overtakeTimer:Math.random()*8,
+  overtakeTimer:0,
+  overtakeCooldown:2+Math.random()*5,
+  isOvertaking:false,
   passedByPlayer:false,
   indicatorLeft,
   indicatorRight,
@@ -6268,26 +6359,59 @@ function createTrafficVehicle(type,laneOffset,z,direction=1,useFlyover=false){
  };
 }
 
+const TRAFFIC_BEHAVIORS={
+ CNG:      {minSpd:8.2, maxSpd:13.8, accelRate:3.2, brakeRate:5.4, laneRate:2.6, minGap:4.5, headway:1.15, canOvertake:true,  prefLane:"any",   curvePenalty:0.45},
+ RICKSHAW: {minSpd:4.2, maxSpd:6.6,  accelRate:1.4, brakeRate:4.6, laneRate:1.3, minGap:4.0, headway:1.10, canOvertake:false, prefLane:"outer", curvePenalty:0.25},
+ TOMTOM:   {minSpd:4.8, maxSpd:7.4,  accelRate:1.6, brakeRate:4.6, laneRate:1.4, minGap:4.2, headway:1.10, canOvertake:false, prefLane:"outer", curvePenalty:0.30},
+ BUS:      {minSpd:7.2, maxSpd:12.2, accelRate:1.35,brakeRate:3.1, laneRate:1.15,minGap:7.5, headway:1.55, canOvertake:false, prefLane:"outer", curvePenalty:0.65},
+ CITYBUS:  {minSpd:6.8, maxSpd:11.4, accelRate:1.30,brakeRate:3.1, laneRate:1.15,minGap:7.5, headway:1.55, canOvertake:false, prefLane:"outer", curvePenalty:0.65},
+ LEGUNA:   {minSpd:9.2, maxSpd:14.2, accelRate:2.3, brakeRate:4.5, laneRate:1.95,minGap:5.2, headway:1.25, canOvertake:true,  prefLane:"any",   curvePenalty:0.50},
+ TRUCK:    {minSpd:6.2, maxSpd:10.6, accelRate:1.05,brakeRate:2.6, laneRate:1.05,minGap:8.0, headway:1.65, canOvertake:false, prefLane:"outer", curvePenalty:0.70},
+ CONTAINER:{minSpd:5.8, maxSpd:9.6,  accelRate:0.95,brakeRate:2.4, laneRate:0.95,minGap:9.0, headway:1.75, canOvertake:false, prefLane:"outer", curvePenalty:0.75},
+ PICKUP:   {minSpd:9.5, maxSpd:15.2, accelRate:2.4, brakeRate:4.8, laneRate:2.0, minGap:5.5, headway:1.25, canOvertake:true,  prefLane:"any",   curvePenalty:0.45},
+ CAR:      {minSpd:11.0,maxSpd:19.5, accelRate:3.0, brakeRate:5.6, laneRate:2.2, minGap:5.5, headway:1.25, canOvertake:true,  prefLane:"inner", curvePenalty:0.40},
+ MICROBUS: {minSpd:10.5,maxSpd:17.5, accelRate:2.6, brakeRate:5.0, laneRate:2.0, minGap:5.8, headway:1.30, canOvertake:true,  prefLane:"inner", curvePenalty:0.45},
+ BIKE:     {minSpd:13.0,maxSpd:21.5, accelRate:4.2, brakeRate:6.2, laneRate:3.1, minGap:4.0, headway:1.00, canOvertake:true,  prefLane:"any",   curvePenalty:0.35},
+ AMBULANCE:{minSpd:16.5,maxSpd:22.5, accelRate:3.5, brakeRate:5.8, laneRate:2.5, minGap:6.0, headway:1.15, canOvertake:true,  prefLane:"inner", curvePenalty:0.40}
+};
+
+const LANES_FLY_OUT=Object.freeze([-2.5]);
+const LANES_FLY_IN=Object.freeze([2.5]);
+const LANES_NARROW_OUT=Object.freeze([-4.8,-7.4]);
+const LANES_NARROW_IN=Object.freeze([4.8,7.4]);
+const LANES_WIDE_OUT=Object.freeze([-6.2,-9.6]);
+const LANES_WIDE_IN=Object.freeze([6.2,9.6]);
+
 function getTrafficLanes(direction,useFlyover=false,meters=0){
  if(useFlyover&&getFlyoverDeckY(meters)>0.1){
-  return direction===-1?[-2.5]:[2.5];
+  return direction===-1?LANES_FLY_OUT:LANES_FLY_IN;
  }
  const rw=getZoneRoadWidth(meters);
  if(rw<=22){
-  return direction===-1?[-4.8,-7.4]:[4.8,7.4];
+  return direction===-1?LANES_NARROW_OUT:LANES_NARROW_IN;
  }
- return direction===-1?[-6.2,-9.6]:[6.2,9.6];
+ return direction===-1?LANES_WIDE_OUT:LANES_WIDE_IN;
+}
+
+function pickPreferredLane(type,direction,useFlyover,meters){
+ const lanes=getTrafficLanes(direction,useFlyover,meters);
+ if(lanes.length===1)return lanes[0];
+ const beh=TRAFFIC_BEHAVIORS[type]||TRAFFIC_BEHAVIORS.CAR;
+ if(beh.prefLane==="outer")return lanes[lanes.length-1];
+ if(beh.prefLane==="inner")return Math.random()<0.78?lanes[0]:lanes[lanes.length-1];
+ return lanes[Math.floor(Math.random()*lanes.length)];
 }
 
 function isSpawnClear(laneOffset,z,minDist=24){
  const ang=getRoadTangentAngle(z);
- const worldX=getRoadCenterX(z)+laneOffset*Math.cos(ang);
- const worldZPos=z-laneOffset*Math.sin(ang);
- if(Math.hypot(player.position.x-worldX,player.position.z-worldZPos)<minDist+15)return false;
- for(const other of traffic){
+ const wx=getRoadCenterX(z)+laneOffset*Math.cos(ang);
+ const wz=z-laneOffset*Math.sin(ang);
+ if(Math.hypot(player.position.x-wx,player.position.z-wz)<minDist+16)return false;
+ for(let i=0;i<traffic.length;i++){
+  const other=traffic[i];
   const ox=other.x??getRoadCenterX(other.z);
   const oz=other.worldZPos??other.z;
-  if(Math.hypot(ox-worldX,oz-worldZPos)<minDist&&Math.abs(other.laneOffset-laneOffset)<2.6)return false;
+  if(Math.hypot(ox-wx,oz-wz)<minDist&&Math.abs(other.laneOffset-laneOffset)<2.8)return false;
  }
  return true;
 }
@@ -6300,21 +6424,29 @@ function getPlayerTravelDir(){
 function createTraffic(){
  clearTraffic();
  const travelDir=getPlayerTravelDir();
+ let cursorOffset=65;
 
  for(let i=0;i<CONFIG.TRAFFIC_COUNT;i++){
   const type=trafficTypes[Math.floor(Math.random()*trafficTypes.length)];
   let direction=Math.random()>.42?-1:1;
-  const useFlyover=(i%4===0)&&type!=="RICKSHAW"&&type!=="BUS"&&type!=="LEGUNA";
-  const z=player.position.z+travelDir*(80+i*55+Math.random()*30);
-  if(z>-20)continue;
+  const useFlyover=(i%4===0)&&type!=="RICKSHAW"&&type!=="BUS"&&type!=="CITYBUS"&&type!=="LEGUNA"&&type!=="TRUCK"&&type!=="CONTAINER";
+  // Natural Bangladesh traffic clustering: platoons + open highway gaps
+  const clusterStep=(i%4===0)?(65+Math.random()*75):(26+Math.random()*32);
+  cursorOffset+=clusterStep;
+  let z=player.position.z+travelDir*cursorOffset;
+  if(travelDir===1&&z>-25){
+   z=-35-(i*34+Math.random()*25);
+  }
+  if(z>-25)continue;
   const m=Math.max(0,-z);
-  const wrongWayMarket=(type==="RICKSHAW"||type==="BIKE")&&!useFlyover&&m<35000&&Math.random()<0.14;
+  const wrongWayMarket=(type==="RICKSHAW"||type==="BIKE")&&!useFlyover&&m<34000&&Math.random()<0.10;
   if(wrongWayMarket)direction=1;
-  const lanes=wrongWayMarket?[-9.8]:getTrafficLanes(direction,useFlyover,m);
-  const lane=lanes[Math.floor(Math.random()*lanes.length)];
+  const lane=wrongWayMarket?-10.6:pickPreferredLane(type,direction,useFlyover,m);
 
   if(isSpawnClear(lane,z,20)){
-   traffic.push(createTrafficVehicle(type,lane,z,direction,useFlyover));
+   const v=createTrafficVehicle(type,lane,z,direction,useFlyover);
+   v.wrongWayMarket=wrongWayMarket;
+   traffic.push(v);
   }
  }
 }
@@ -6368,6 +6500,42 @@ function playRickshawBell(){
 }
 
 const trafficBuckets=new Map();
+function isLaneSafeForChange(car,targetLane,carOnFlyover,carMeters){
+ if(carOnFlyover)return false;
+ const rw=getZoneRoadWidth(carMeters);
+ if(rw<23&&!car.isPolice)return false;
+ // Never cross center divider
+ if(!car.wrongWayMarket&&Math.sign(targetLane)!==Math.sign(car.direction))return false;
+ // Avoid construction blocked lanes
+ for(let ci=0;ci<constructionZones.length;ci++){
+  const cz=constructionZones[ci];
+  if(carMeters>=cz.startM-50&&carMeters<=cz.endM+25){
+   if((cz.blockedSide===1&&targetLane>4.5)||(cz.blockedSide===-1&&targetLane<-4.5))return false;
+  }
+ }
+ // Avoid player vehicle
+ if(carOnFlyover===onFlyover&&Math.abs(roadOffset-targetLane)<(car.width*0.5+playerVehicleDims.halfW+1.2)){
+  if(Math.abs(car.z-player.position.z)<24)return false;
+ }
+ // Check nearby traffic in target lane (both directions for safety)
+ const carBucket=Math.floor(car.z/50);
+ for(let bk=carBucket-1;bk<=carBucket+1;bk++){
+  const bucketList=trafficBuckets.get(bk);
+  if(!bucketList)continue;
+  for(let j=0;j<bucketList.length;j++){
+   const other=bucketList[j];
+   if(other===car||!other.group.visible)continue;
+   const otherOnFlyover=Boolean(other.onFlyover&&getFlyoverDeckY(Math.max(0,-other.z))>0.05);
+   if(otherOnFlyover!==carOnFlyover)continue;
+   if(Math.abs(other.laneOffset-targetLane)<(car.width+other.width)*0.5+0.9){
+    const dz=(car.z-other.z)*(-car.direction);
+    if(dz>-18&&dz<34)return false;
+   }
+  }
+ }
+ return true;
+}
+
 function updateTraffic(dt){
  updateTrafficSignals();
  const travelDir=getPlayerTravelDir();
@@ -6378,8 +6546,9 @@ function updateTraffic(dt){
  const activeLimit=Math.min(qualityCap,Math.max(8,Math.round(CONFIG.TRAFFIC_COUNT*(area.density||0.85)*densityMult)));
 
  trafficBuckets.clear();
- for(let i=0;i<Math.min(activeLimit,traffic.length);i++){
+ for(let i=0;i<traffic.length;i++){
   const c=traffic[i];
+  if(i>=activeLimit&&!c.isPolice)continue;
   const b=Math.floor(c.z/50);
   let arr=trafficBuckets.get(b);
   if(!arr){arr=[];trafficBuckets.set(b,arr);}
@@ -6387,6 +6556,10 @@ function updateTraffic(dt){
  }
  const playerHalfW=playerVehicleDims.halfW;
  const playerHalfL=playerVehicleDims.halfL;
+ const nowMs=performance.now();
+ const blinkPhase250=Math.floor(nowMs/250)%2===0;
+ const blinkPhase220=Math.floor(nowMs/220)%2===0;
+ const playerSpdMs=Math.abs(speed)/3.6;
 
  for(let idx=0;idx<traffic.length;idx++){
   const car=traffic[idx];
@@ -6396,52 +6569,99 @@ function updateTraffic(dt){
   }
   car.group.visible=true;
 
+  const beh=TRAFFIC_BEHAVIORS[car.type]||TRAFFIC_BEHAVIORS.CAR;
   let target=car.baseSpeed;
   const carMeters=Math.max(0,-car.z);
   const fZoneCar=getFlyoverZone(carMeters);
   const deckYCar=getFlyoverDeckY(carMeters);
 
-  // Only allow flyover vehicles to enter [-2.5, 2.5] near the ramp entrance (startM to startM + 40m)
+  // Flyover entry/exit discipline
   if(car.useFlyover){
    if(!car.onFlyover&&fZoneCar&&carMeters>=fZoneCar.startM&&carMeters<=fZoneCar.startM+40&&Math.abs(car.laneOffset)<4.5){
     car.onFlyover=true;
+    car.isOvertaking=false;
     car.targetLaneOffset=getTrafficLanes(car.direction,true,carMeters)[0];
+    car.homeLaneOffset=car.targetLaneOffset;
    }else if(car.onFlyover&&deckYCar<=0.05){
     car.onFlyover=false;
-    car.targetLaneOffset=getTrafficLanes(car.direction,false,carMeters)[0];
+    car.targetLaneOffset=pickPreferredLane(car.type,car.direction,false,carMeters);
+    car.homeLaneOffset=car.targetLaneOffset;
    }
   }
   const carOnFlyover=Boolean(car.onFlyover&&deckYCar>0.05);
   if(carOnFlyover&&Math.abs(car.targetLaneOffset)>3.5){
    car.targetLaneOffset=getTrafficLanes(car.direction,true,carMeters)[0];
-  }else if(!carOnFlyover&&Math.abs(car.targetLaneOffset)<4.0){
-   car.targetLaneOffset=getTrafficLanes(car.direction,false,carMeters)[0];
+  }else if(!carOnFlyover&&!car.wrongWayMarket&&Math.abs(car.targetLaneOffset)<4.0){
+   car.targetLaneOffset=pickPreferredLane(car.type,car.direction,false,carMeters);
+   car.homeLaneOffset=car.targetLaneOffset;
   }
 
-  for(const cp of policeCheckpoints){
-   if(Math.abs(carMeters-cp.meters)<45)target=Math.min(target,9.5);
+  // Road curvature speed adaptation
+  const curCarAngle=getRoadTangentAngle(car.z);
+  const aheadAngle=getRoadTangentAngle(car.z+car.direction*24);
+  let angleDiff=Math.abs(aheadAngle-curCarAngle);
+  if(angleDiff>Math.PI)angleDiff=Math.PI*2-angleDiff;
+  if(angleDiff>0.04){
+   const curveSlow=THREE.MathUtils.clamp(1-angleDiff*beh.curvePenalty*2.2,0.52,1.0);
+   target*=curveSlow;
   }
-  for(const tp of tollPlazas){
-   if(Math.abs(carMeters-tp.meters)<40)target=Math.min(target,6.0);
+
+  // Checkpoints & Toll Plazas
+  for(let ci=0;ci<policeCheckpoints.length;ci++){
+   if(Math.abs(carMeters-policeCheckpoints[ci].meters)<45)target=Math.min(target,9.0);
   }
+  for(let ti=0;ti<tollPlazas.length;ti++){
+   if(Math.abs(carMeters-tollPlazas[ti].meters)<42)target=Math.min(target,5.8);
+  }
+
+  // Construction zone lane avoidance
+  if(!carOnFlyover&&!car.isPolice&&!car.wrongWayMarket){
+   for(let czIdx=0;czIdx<constructionZones.length;czIdx++){
+    const cz=constructionZones[czIdx];
+    if(carMeters>=cz.startM-55&&carMeters<=cz.endM+10){
+     const blocked=(cz.blockedSide===1&&car.targetLaneOffset>4.5)||(cz.blockedSide===-1&&car.targetLaneOffset<-4.5);
+     if(blocked){
+      const lanes=getTrafficLanes(car.direction,false,carMeters);
+      const openLane=lanes.find(l=>(cz.blockedSide===1?l<4.5:l>-4.5))||lanes[0];
+      car.targetLaneOffset=openLane;
+      target=Math.min(target,8.5);
+     }
+    }
+   }
+  }
+
+  // Railway crossing & Traffic signal intelligence
+  let nearSignalZone=false;
   if(!carOnFlyover&&!car.isPolice){
    if(railwayActive&&railwayActive.state!=="idle"&&railwayActive.state!=="clearing"){
     const rcM=railwayActive.crossing.meters;
     const rcGap=(car.direction===-1)?(rcM-11-carMeters):(carMeters-(rcM+11));
-    if(rcGap>0&&rcGap<48){
-     target=Math.min(target,rcGap<12?0:4.0);
-     if(rcGap<14)car.speed=Math.max(0,car.speed-18*dt);
+    if(rcGap>0&&rcGap<52){
+     nearSignalZone=true;
+     if(rcGap<9.5){
+      target=0;
+     }else{
+      const stopRatio=THREE.MathUtils.clamp((rcGap-9.5)/42.5,0,1);
+      target=Math.min(target,car.baseSpeed*stopRatio);
+     }
     }
    }
-   for(const sig of trafficSignals){
+   for(let si=0;si<trafficSignals.length;si++){
+    const sig=trafficSignals[si];
+    const stopDist=(car.direction===-1)?(sig.worldMeters-17-carMeters):(carMeters-(sig.worldMeters+17));
+    if(stopDist>-6&&stopDist<52)nearSignalZone=true;
     const phase=getTrafficSignalPhase(sig.worldMeters);
-    if(phase==="red"||phase==="amber"){
-     // Stop line is ~17m before intersection center in direction of travel
-     const stopDist=(car.direction===-1)?(sig.worldMeters-17-carMeters):(carMeters-(sig.worldMeters+17));
-     if(stopDist>0&&stopDist<38){
-      target=Math.min(target,stopDist<10?0:3.5);
-      if(stopDist<12)car.speed=Math.max(0,car.speed-16*dt);
-      if(phase==="red"&&stopDist<12&&Math.abs(car.z-player.position.z)<42&&Math.random()<0.008){
+    if((phase==="red"||phase==="amber")&&stopDist>0&&stopDist<46){
+     const safeStopNeeded=(car.speed*car.speed)/Math.max(6,beh.brakeRate*2.4);
+     const shouldStopOnAmber=(phase==="red")||(stopDist>7.5&&safeStopNeeded<stopDist*1.15);
+     if(shouldStopOnAmber){
+      if(stopDist<4.0){
+       target=0;
+      }else{
+       const stopRatio=THREE.MathUtils.clamp((stopDist-4.0)/40.0,0,1);
+       target=Math.min(target,Math.max(0,car.baseSpeed*stopRatio));
+      }
+      if(phase==="red"&&stopDist<12&&Math.abs(car.z-player.position.z)<42&&Math.random()<0.005){
        if(car.type==="BUS"||car.type==="CITYBUS")playBusAirHorn();
        else playTrafficHonk();
       }
@@ -6451,31 +6671,31 @@ function updateTraffic(dt){
   }
 
   // Realistic CNG & TomTom sudden stops near markets/bus stops with hazard flash
+  let hazardFlash=false;
   if((car.type==="CNG"||car.type==="TOMTOM")&&!carOnFlyover&&(area.style==="market"||area.style==="junction")){
    car.suddenStopCooldown-=dt;
    if(car.suddenStopTimer>0){
     car.suddenStopTimer-=dt;
     target=0;
-    const hBlink=Math.floor(performance.now()/220)%2===0;
-    car.indicatorLeft.visible=hBlink;
-    car.indicatorRight.visible=hBlink;
+    hazardFlash=true;
    }else if(car.suddenStopCooldown<=0){
-    car.suddenStopTimer=2.2+Math.random()*2.0;
+    car.suddenStopTimer=2.0+Math.random()*2.0;
     car.suddenStopCooldown=14+Math.random()*14;
    }
   }
 
   if((car.type==="BUS"||car.type==="CITYBUS"||car.type==="LEGUNA")&&!carOnFlyover){
-   for(const bsm of BUS_STOP_METERS){
+   for(let bi=0;bi<BUS_STOP_METERS.length;bi++){
+    const bsm=BUS_STOP_METERS[bi];
     if(Math.abs(carMeters-bsm)<14){
      const bState=busStopTimers.get(car)||{wait:0,doneAt:-1};
      if(bState.doneAt!==bsm){
       bState.wait+=dt;
       if(bState.wait<3.5){
        target=0;
-       car.indicatorRight.visible=Math.floor(performance.now()/280)%2===0;
-       if(!car.isPolice&&Math.abs(car.z-player.position.z)<32&&performance.now()-lastHelperCallTime>9500){
-        lastHelperCallTime=performance.now();
+       car.indicatorRight.visible=blinkPhase250;
+       if(!car.isPolice&&Math.abs(car.z-player.position.z)<32&&nowMs-lastHelperCallTime>9500){
+        lastHelperCallTime=nowMs;
         playBusAirHorn();
         const helperLines=[
          '🚌 হেল্পার: "ও ভাই, জিইসি! ২ নং গেট! বহদ্দারহাট! ডাইনে চাপেন!"',
@@ -6493,51 +6713,125 @@ function updateTraffic(dt){
    }
   }
 
+  // Lightweight IDM-style Car Following & Queue Stability
+  let leadVehicle=null;
+  let leadAheadDist=Infinity;
   const carBucket=Math.floor(car.z/50);
   for(let bk=carBucket-1;bk<=carBucket+1;bk++){
    const bucketList=trafficBuckets.get(bk);
    if(!bucketList)continue;
-   for(const other of bucketList){
+   for(let j=0;j<bucketList.length;j++){
+    const other=bucketList[j];
     if(other===car||!other.group.visible)continue;
-   const otherOnFlyover=other.useFlyover&&getFlyoverDeckY(Math.max(0,-other.z))>0.1;
-   if(otherOnFlyover!==carOnFlyover)continue;
+    const otherOnFlyover=Boolean(other.onFlyover&&getFlyoverDeckY(Math.max(0,-other.z))>0.05);
+    if(otherOnFlyover!==carOnFlyover)continue;
 
-   if(other.direction===car.direction&&Math.abs(other.laneOffset-car.laneOffset)<2.2){
-    const aheadDist=(car.z-other.z)*(-car.direction);
-    const safeGap=(car.length+other.length)*0.5+6.5;
-    if(aheadDist>0&&aheadDist<safeGap+14){
-     target=Math.min(target,Math.max(0,other.speed*0.72));
-     if(aheadDist<safeGap){
-      car.speed=Math.min(car.speed,other.speed*0.45);
+    const latSep=Math.abs(other.laneOffset-car.laneOffset);
+    const combHalfW=(car.width+other.width)*0.5+0.45;
+    if(other.direction===car.direction&&latSep<combHalfW){
+     const bumperGap=(car.z-other.z)*(-car.direction)-(car.length+other.length)*0.5;
+     if(bumperGap>0&&bumperGap<leadAheadDist){
+      leadAheadDist=bumperGap;
+      leadVehicle=other;
      }
-     const minBumperGap=(car.length+other.length)*0.5+1.8;
-     if(aheadDist<minBumperGap){
-      car.speed=Math.min(car.speed,0);
-      car.z=other.z+car.direction*minBumperGap;
+    }else if(other.direction!==car.direction&&latSep<combHalfW&&car.wrongWayMarket){
+     // Wrong-way rickshaw/bike cautiously yields/slows for oncoming lane traffic
+     const headGap=(car.z-other.z)*(-car.direction)-(car.length+other.length)*0.5;
+     if(headGap>0&&headGap<16){
+      target=Math.min(target,1.5);
      }
     }
    }
+  }
+
+  if(leadVehicle){
+   const desiredGap=beh.minGap+car.speed*beh.headway;
+   if(leadAheadDist<desiredGap*1.75){
+    if(leadAheadDist<=1.8){
+     target=0;
+    }else{
+     const followRatio=THREE.MathUtils.clamp((leadAheadDist-1.8)/Math.max(1.2,desiredGap-1.8),0,1);
+     const matchSpeed=leadVehicle.speed*followRatio+Math.max(0,followRatio-0.65)*(car.baseSpeed-leadVehicle.speed)*0.6;
+     target=Math.min(target,Math.max(0,matchSpeed));
+    }
+    if(leadAheadDist<0.9){
+     car.speed=0;
+     car.z=leadVehicle.z+car.direction*((car.length+leadVehicle.length)*0.5+0.95);
+    }
    }
   }
 
-  const pAng=getRoadTangentAngle(car.z);
+  // Player-Aware Traffic Reactions (braking, queue matching, no rear-ending)
   const pDz=player.position.z-(car.worldZPos??car.z);
   const pDx=player.position.x-car.x;
-  const longGap=(pDx*Math.sin(pAng)+pDz*Math.cos(pAng))*car.direction;
-  if(carOnFlyover===onFlyover&&longGap>0&&longGap<22&&Math.abs(roadOffset-car.laneOffset)<2.4){
-   target=Math.min(target,Math.max(0,Math.abs(speed)/3.6*0.75));
+  const longGap=(pDx*Math.sin(curCarAngle)+pDz*Math.cos(curCarAngle))*car.direction-(car.length*0.5+playerHalfL);
+  if(carOnFlyover===onFlyover&&!activeBranch&&longGap>0&&longGap<30&&Math.abs(roadOffset-car.laneOffset)<(car.width*0.5+playerHalfW+0.55)){
+   const pDesired=beh.minGap+car.speed*beh.headway;
+   if(longGap<pDesired*1.5){
+    if(longGap<=2.2){
+     target=0;
+    }else{
+     const pRatio=THREE.MathUtils.clamp((longGap-2.2)/Math.max(1.2,pDesired-2.2),0,1);
+     const pTravelSame=(car.direction===travelDir);
+     const pEffectiveSpd=pTravelSame?playerSpdMs:0;
+     target=Math.min(target,pEffectiveSpd*pRatio);
+    }
+   }
   }
 
-  car.overtakeTimer-=dt;
-  const isSwitching=Math.abs(car.laneOffset-car.targetLaneOffset)>0.1;
+  // Controlled Overtaking & Smooth Return-to-Lane AI
+  if(car.overtakeCooldown>0)car.overtakeCooldown-=dt;
+  if(car.isOvertaking){
+   car.overtakeTimer-=dt;
+   // Abort unsafe overtaking if target lane became occupied mid-change
+   if(Math.abs(car.laneOffset-car.targetLaneOffset)>0.6&&!isLaneSafeForChange(car,car.targetLaneOffset,carOnFlyover,carMeters)){
+    car.targetLaneOffset=car.homeLaneOffset;
+    car.isOvertaking=false;
+    car.overtakeCooldown=8+Math.random()*5;
+   }else if(car.overtakeTimer<=0){
+    if(isLaneSafeForChange(car,car.homeLaneOffset,carOnFlyover,carMeters)){
+     car.targetLaneOffset=car.homeLaneOffset;
+     car.isOvertaking=false;
+     car.overtakeCooldown=10+Math.random()*6;
+    }else{
+     car.overtakeTimer=2.5;
+    }
+   }
+  }else if(
+   beh.canOvertake&&
+   !carOnFlyover&&
+   !car.wrongWayMarket&&
+   !nearSignalZone&&
+   car.suddenStopTimer<=0&&
+   car.overtakeCooldown<=0&&
+   angleDiff<0.10&&
+   !isIntersectionAt(carMeters)&&
+   leadVehicle&&
+   leadVehicle.speed<car.baseSpeed*0.84&&
+   leadAheadDist<28
+  ){
+   const lanes=getTrafficLanes(car.direction,false,carMeters);
+   const altLane=lanes.find(l=>Math.abs(l-car.laneOffset)>1.5);
+   if(altLane!==undefined&&isLaneSafeForChange(car,altLane,carOnFlyover,carMeters)){
+    car.homeLaneOffset=car.laneOffset;
+    car.targetLaneOffset=altLane;
+    car.isOvertaking=true;
+    car.overtakeTimer=6.5+Math.random()*3.0;
+   }else{
+    car.overtakeCooldown=3.5+Math.random()*2.5;
+   }
+  }
 
-  if(isSwitching){
-   const blinkOn=Math.floor(performance.now()/250)%2===0;
+  const isSwitching=Math.abs(car.laneOffset-car.targetLaneOffset)>0.15;
+  if(hazardFlash){
+   car.indicatorLeft.visible=blinkPhase220;
+   car.indicatorRight.visible=blinkPhase220;
+  }else if(isSwitching){
    if(car.targetLaneOffset>car.laneOffset){
-    car.indicatorRight.visible=blinkOn;
+    car.indicatorRight.visible=blinkPhase250;
     car.indicatorLeft.visible=false;
    }else{
-    car.indicatorLeft.visible=blinkOn;
+    car.indicatorLeft.visible=blinkPhase250;
     car.indicatorRight.visible=false;
    }
   }else{
@@ -6545,25 +6839,25 @@ function updateTraffic(dt){
    car.indicatorRight.visible=false;
   }
 
-  if(car.overtakeTimer<=0&&!["RICKSHAW","TOMTOM","BUS","CITYBUS","CONTAINER"].includes(car.type)&&!carOnFlyover){
-   const lanes=getTrafficLanes(car.direction,false,carMeters);
-   const altLane=lanes.find(l=>Math.abs(l-car.targetLaneOffset)>1.5);
-   if(altLane!==undefined&&isSpawnClear(altLane,car.z,22)){
-    car.targetLaneOffset=altLane;
-    car.overtakeTimer=8+Math.random()*7;
-   }else{
-    car.overtakeTimer=4+Math.random()*4;
-   }
-  }
+  const rate=(target<car.speed)?beh.brakeRate:beh.accelRate;
+  car.speed=THREE.MathUtils.lerp(car.speed,target,Math.min(1,dt*rate));
+  if(car.speed<0.05&&target===0)car.speed=0;
 
-  const curCarAngle=getRoadTangentAngle(car.z);
-  const accelLerp=(target<car.speed)?Math.min(1,dt*4.8):Math.min(1,dt*2.4);
-  car.speed=THREE.MathUtils.lerp(car.speed,target,accelLerp);
   car.z+=car.speed*dt*car.direction*Math.cos(curCarAngle);
   const prevLane=car.laneOffset;
-  car.laneOffset=THREE.MathUtils.lerp(car.laneOffset,car.targetLaneOffset,Math.min(1,dt*2.2));
-  const rwClamp=getZoneRoadWidth(Math.max(0,-car.z))*0.5-car.width*0.5-0.5;
-  car.laneOffset=THREE.MathUtils.clamp(car.laneOffset,-rwClamp,rwClamp);
+  car.laneOffset=THREE.MathUtils.lerp(car.laneOffset,car.targetLaneOffset,Math.min(1,dt*beh.laneRate));
+  const rwHalf=getZoneRoadWidth(Math.max(0,-car.z))*0.5;
+  const outerBound=rwHalf-car.width*0.5-0.45;
+  if(carOnFlyover){
+   const fSign=car.direction===-1?-1:1;
+   car.laneOffset=fSign>0?THREE.MathUtils.clamp(car.laneOffset,1.3,4.1):THREE.MathUtils.clamp(car.laneOffset,-4.1,-1.3);
+  }else if(!car.wrongWayMarket){
+   const dSign=car.direction===-1?-1:1;
+   const innerBound=1.45+car.width*0.5;
+   car.laneOffset=dSign>0?THREE.MathUtils.clamp(car.laneOffset,innerBound,outerBound):THREE.MathUtils.clamp(car.laneOffset,-outerBound,-innerBound);
+  }else{
+   car.laneOffset=THREE.MathUtils.clamp(car.laneOffset,-outerBound,-1.5);
+  }
   car.laneVel=(car.laneOffset-prevLane)/Math.max(0.001,dt);
 
   const carZWorld=car.worldZPos??car.z;
@@ -6574,8 +6868,8 @@ function updateTraffic(dt){
    if(speed>75&&lateralGap<6.5){
     playPassingWhoosh(Math.abs(speed)+(car.direction===1?car.speed*3.6:0));
    }
-   if(speed>90&&lateralGap>1.2&&lateralGap<5.5&&performance.now()-lastOvertakeRewardTime>1800){
-    lastOvertakeRewardTime=performance.now();
+   if(speed>90&&lateralGap>1.2&&lateralGap<5.5&&nowMs-lastOvertakeRewardTime>1800){
+    lastOvertakeRewardTime=nowMs;
     const bonus=driveMode==="drift"?85:50;
     coins+=bonus;
     updateStats();
@@ -6585,19 +6879,22 @@ function updateTraffic(dt){
 
   const aheadZ=(car.z-player.position.z)*travelDir;
   if(!car.isPolice&&(aheadZ<-110||aheadZ>1650)){
-   let newZ=player.position.z+travelDir*(650+Math.random()*950);
-   if(travelDir===1&&newZ>-30){
-    newZ=player.position.z<-160?(player.position.z+Math.min(Math.abs(player.position.z)-30,140+Math.random()*420)):-30;
+   let newZ=player.position.z+travelDir*(580+Math.random()*980);
+   if(travelDir===1&&newZ>-25){
+    const backSpan=Math.abs(player.position.z)-25;
+    newZ=backSpan>80?(player.position.z+Math.min(backSpan,90+Math.random()*Math.max(40,backSpan-90))):(-28-Math.random()*280);
    }
-   if(newZ<=-30){
+   if(newZ<=-25){
     const newM=Math.max(0,-newZ);
-    const lanes=getTrafficLanes(car.direction,car.useFlyover,newM);
-    const newLane=lanes[Math.floor(Math.random()*lanes.length)];
+    const newLane=car.wrongWayMarket?-10.6:pickPreferredLane(car.type,car.direction,car.useFlyover,newM);
     if(isSpawnClear(newLane,newZ,26)){
      car.z=newZ;
      car.onFlyover=false;
+     car.isOvertaking=false;
+     car.overtakeCooldown=3+Math.random()*5;
      car.laneOffset=newLane;
      car.targetLaneOffset=newLane;
+     car.homeLaneOffset=newLane;
      car.speed=car.baseSpeed;
      car.suddenStopTimer=0;
      car.passedByPlayer=false;
@@ -6887,16 +7184,26 @@ function triggerHornReaction(){
  },500);
 
  showToast("HORN ACTIVATED • TRAFFIC CLEARING");
+ const travelDir=getPlayerTravelDir();
 
- for(const car of traffic){
-  const distZ=car.z-player.position.z;
-  const carOnFlyover=car.useFlyover&&getFlyoverDeckY(Math.max(0,-car.z))>0.1;
-  if(carOnFlyover===onFlyover&&distZ<0&&distZ>-38&&Math.abs(car.laneOffset-roadOffset)<3.5){
-   car.speed=Math.max(car.speed,18);
-   const lanes=getTrafficLanes(car.direction,carOnFlyover,Math.max(0,-car.z));
-   const freeLane=lanes.find(l=>Math.abs(l-car.targetLaneOffset)>1.5);
-   if(freeLane!==undefined){
-    car.targetLaneOffset=freeLane;
+ for(let i=0;i<traffic.length;i++){
+  const car=traffic[i];
+  if(!car.group.visible)continue;
+  const distZ=(car.z-player.position.z)*travelDir;
+  const carM=Math.max(0,-car.z);
+  const carOnFlyover=Boolean(car.onFlyover&&getFlyoverDeckY(carM)>0.05);
+  if(carOnFlyover===onFlyover&&distZ>0&&distZ<42&&Math.abs(car.laneOffset-roadOffset)<3.5){
+   const beh=TRAFFIC_BEHAVIORS[car.type]||TRAFFIC_BEHAVIORS.CAR;
+   if(car.direction===travelDir){
+    car.speed=Math.min(beh.maxSpd,Math.max(car.speed,car.baseSpeed*1.12));
+   }
+   if(!carOnFlyover&&!car.wrongWayMarket){
+    const lanes=getTrafficLanes(car.direction,false,carM);
+    const freeLane=lanes.find(l=>Math.abs(l-car.targetLaneOffset)>1.5);
+    if(freeLane!==undefined&&isLaneSafeForChange(car,freeLane,carOnFlyover,carM)){
+     car.targetLaneOffset=freeLane;
+     car.overtakeCooldown=6;
+    }
    }
   }
  }
@@ -11837,7 +12144,11 @@ function updateCrossTraffic(dt){
  const canCross=(phase==="red");
  const f=getRoadFrame(nearSig.worldMeters);
  for(const ct of crossTrafficPool){
-  if(canCross||Math.abs(ct.lat)<14){
+  const enteringEdge=(!canCross&&Math.abs(ct.lat)>=14&&Math.abs(ct.lat)<=18);
+  const wxTest=f.cx+f.rightX*ct.lat;
+  const wzTest=f.z+f.rightZ*ct.lat;
+  const playerBlocking=!onFlyover&&Math.hypot(player.position.x-wxTest,player.position.z-wzTest)<7.5;
+  if(!enteringEdge&&!playerBlocking&&(canCross||Math.abs(ct.lat)<14)){
    ct.lat+=ct.dir*ct.spd*dt;
    if(ct.lat>42)ct.lat=-42;
    if(ct.lat<-42)ct.lat=42;
