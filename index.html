@@ -1,4 +1,4 @@
-```html
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1895,12 +1895,13 @@ function projectToBranch(branch,wx,wz,hintM){
  const p0=getBranchWorldPos(branch,bestM);
  const ang0=getBranchTangentAngle(branch,bestM);
  const tx=-Math.sin(ang0),tz=-Math.cos(ang0);
- bestM=THREE.MathUtils.clamp(bestM+(wx-p0.x)*tx+(wz-p0.z)*tz,branch.entryM,branch.exitM);
+ const rawM=bestM+(wx-p0.x)*tx+(wz-p0.z)*tz;
+ bestM=THREE.MathUtils.clamp(rawM,branch.entryM,branch.exitM);
  const p=getBranchWorldPos(branch,bestM);
  const ang=getBranchTangentAngle(branch,bestM);
  const rx=Math.cos(ang),rz=-Math.sin(ang);
  const offset=(wx-p.x)*rx+(wz-p.z)*rz;
- return{m:bestM,roadOffset:offset,angle:ang,pos:p};
+ return{m:bestM,rawM,roadOffset:offset,angle:ang,pos:p};
 }
 
 function getRoadFrame(meters){
@@ -5670,7 +5671,7 @@ function buildContinuousRoadGeometry(startM,endM,chunkCenter,steps,roadMat,isMou
   const cOut=halfW+curbW;
   let openLeftCurb=false,openRightCurb=false;
   for(const br of BRANCH_ROUTES){
-   const inMouth=(m>=br.entryM-16&&m<=br.entryM+95)||(m>=br.exitM-95&&m<=br.exitM+16);
+   const inMouth=(m>=br.entryM-16&&m<=br.entryM+115)||(m>=br.exitM-115&&m<=br.exitM+28);
    if(inMouth){
     if(br.side<0)openLeftCurb=true;
     else openRightCurb=true;
@@ -6352,8 +6353,11 @@ function createRoadChunk(index){
      group.add(lp);
     }
    }
-   if(br.entryM-90>=startM&&br.entryM-90<endM){
-    createBengaliRoadsideBoard(group,br.entryM-90,center,`↰ ${br.bn}`,br.side);
+   if(br.entryM-110>=startM&&br.entryM-110<endM){
+    createBranchDirectionalBillboard(group,br,br.entryM-110,center);
+   }
+   if(br.entryM-15>=startM&&br.entryM-15<endM){
+    createBengaliRoadsideBoard(group,br.entryM-15,center,`↰ ${br.bn} | ↑ মূল সড়ক`,br.side);
    }
   }
  }
@@ -9630,9 +9634,10 @@ function updatePlayerStep(dt,isFinalStep){
  let mainOffset=roadOffset;
  let branchProj=null;
 
- if(!onFlyover&&prevBranch&&distance>=prevBranch.entryM-6&&distance<=prevBranch.exitM+6){
+ if(!onFlyover&&prevBranch){
   const bp=projectToBranch(prevBranch,worldX,worldZ,distance);
-  if(bp.m>=prevBranch.entryM&&bp.m<=prevBranch.exitM&&Math.abs(bp.roadOffset)<9.5){
+  const nearEntryReturn=(bp.rawM<prevBranch.entryM+135)&&(bp.roadOffset*(-prevBranch.side)>4.8);
+  if(bp.rawM>=prevBranch.entryM-4&&bp.rawM<=prevBranch.exitM+1.5&&Math.abs(bp.roadOffset)<7.8&&!nearEntryReturn){
    activeBranch=prevBranch;
    branchProj=bp;
    distance=bp.m;
@@ -9646,24 +9651,25 @@ function updatePlayerStep(dt,isFinalStep){
   distance=proj.m;
   mainFrame=proj.frame;
   mainOffset=proj.roadOffset;
+  const mainHalfW=getZoneRoadWidth(distance)*0.5;
   if(!onFlyover){
    for(const br of BRANCH_ROUTES){
-    if(distance>=br.entryM-12&&distance<=br.exitM+12){
+    if(distance>=br.entryM-12&&distance<=br.entryM+180){
      if(distance<=br.entryM+95&&branchSteerPrompted!==br.id){
       branchSteerPrompted=br.id;
-      showToast(`↰ ${br.name} AHEAD • STEER ${br.side<0?"LEFT":"RIGHT"} TO ENTER`);
+      showToast(`↰ ${br.name} (${br.bn}) • STEER ${br.side<0?"LEFT":"RIGHT"} OR STAY STRAIGHT`);
      }
-     const brLat=getBranchLateralOffset(br,THREE.MathUtils.clamp(distance,br.entryM,br.exitM));
-     const distToBranch=Math.abs(mainOffset-brLat);
-     if(distToBranch<5.8&&Math.abs(brLat)>2.0&&(mainOffset*br.side>2.5)){
-      activeBranch=br;
-      roadOffset=THREE.MathUtils.clamp(mainOffset-brLat,-5.5,5.5);
-      if(prevBranch!==br){
+     if(prevBranch!==br&&distance>=br.entryM+25){
+      const brLat=getBranchLateralOffset(br,THREE.MathUtils.clamp(distance,br.entryM,br.exitM));
+      const distToBranch=Math.abs(mainOffset-brLat);
+      if(Math.abs(brLat)>mainHalfW+0.2&&(mainOffset*br.side)>(mainHalfW-0.8)&&distToBranch<6.2){
+       activeBranch=br;
+       roadOffset=THREE.MathUtils.clamp(mainOffset-brLat,-5.5,5.5);
        if(turnSignal===br.side){coins+=75;showToast(`✅ ENTERED ${br.name} • +75 BDT SIGNAL BONUS`);}
        else showToast(`🛣️ ENTERED ${br.name}`);
        updateStats();
+       break;
       }
-      break;
      }
     }
    }
@@ -9671,7 +9677,7 @@ function updatePlayerStep(dt,isFinalStep){
   if(!activeBranch){
    if(prevBranch){
     showToast(`🛣️ REJOINED MAIN HIGHWAY FROM ${prevBranch.name}`);
-    const maxSafeMain=getZoneRoadWidth(distance)*0.5-0.4;
+    const maxSafeMain=mainHalfW-0.4;
     mainOffset=THREE.MathUtils.clamp(mainOffset,-maxSafeMain,maxSafeMain);
    }
    roadOffset=mainOffset;
@@ -9830,7 +9836,16 @@ function updatePlayerStep(dt,isFinalStep){
   carDirt=Math.min(100,carDirt+1.8*dt);
   if(Math.random()<0.15)spawnImpactParticles(player.position.x,player.position.z,1,false);
  }
- const leftLimit=activeRoadW/2+0.65+leftExtra;
+ let branchMouthExtra=0;
+ if(!activeBranch&&!onFlyover){
+  for(const br of BRANCH_ROUTES){
+   if((distance>=br.entryM-12&&distance<=br.entryM+180)||(distance>=br.exitM-120&&distance<=br.exitM+20)){
+    const brLat=getBranchLateralOffset(br,THREE.MathUtils.clamp(distance,br.entryM,br.exitM));
+    branchMouthExtra=Math.max(branchMouthExtra,Math.abs(brLat)+5.8-activeRoadW/2);
+   }
+  }
+ }
+ const leftLimit=activeRoadW/2+0.65+leftExtra+branchMouthExtra;
  const roadLimit=activeRoadW/2+0.65;
  if(roadOffset>roadLimit){
   roadOffset=roadLimit;
@@ -10463,7 +10478,7 @@ function drawMap(){
  // Traffic Blips
  for(const car of traffic){
   if(!car.group.visible)continue;
-  const dz=car.z-baseZ;
+  const dz=(car.worldZPos??car.z)-baseZ;
   if(Math.abs(dz)>115)continue;
 
   const dx=car.x-baseRoadX;
@@ -11777,9 +11792,10 @@ $("refuelBtn").addEventListener("click",()=>{
 });
 
 $("resetCarBtn").addEventListener("click",()=>{
+ const keepBranch=activeBranch&&distance<activeBranch.exitM-20?activeBranch:null;
  relocatePlayerTo(distance,{
-  roadOffset:activeBranch?-2.0:(onFlyover?-2.2:-6.8),
-  branch:activeBranch,
+  roadOffset:keepBranch?-2.0:(onFlyover?-2.2:-6.8),
+  branch:keepBranch,
   onFlyoverDeck:onFlyover,
   rebuildChunks:false,
   respawnTraffic:false
@@ -12450,6 +12466,93 @@ function createPetrolStation3D(ps,parent,chunkCenter){
  g.position.set(pf.cx+pf.rightX*pLat,pf.y,(pf.z-chunkCenter)+pf.rightZ*pLat);
  g.rotation.y=pf.angle+Math.PI;
  parent.add(g);
+}
+
+function createBranchDirectionalBillboard(parent,br,meters,chunkCenter){
+ const f=getRoadFrame(meters),lz=f.z-chunkCenter;
+ const rw=getZoneRoadWidth(meters);
+ const lat=br.side*(rw/2+6.2);
+ const key="branch-dir-bb:"+br.id;
+ const tex=getCachedCanvasTexture(key,1024,512,(ctx)=>{
+  const grad=ctx.createLinearGradient(0,0,1024,512);
+  grad.addColorStop(0,"#0a3320");
+  grad.addColorStop(1,"#135235");
+  ctx.fillStyle=grad;
+  ctx.fillRect(0,0,1024,512);
+
+  ctx.strokeStyle="#e5c15d";
+  ctx.lineWidth=14;
+  ctx.strokeRect(12,12,1000,488);
+
+  // Top header ribbon
+  ctx.fillStyle="#d4af37";
+  ctx.fillRect(18,18,988,68);
+  ctx.fillStyle="#08140e";
+  ctx.font="900 32px 'Noto Sans Bengali',sans-serif";
+  ctx.textAlign="center";
+  ctx.textBaseline="middle";
+  ctx.fillText("সড়ক ও জনপথ বিভাগ • শাখা সড়ক নির্দেশিকা (BRANCH ROUTE)",512,52);
+
+  // Left turn arrow + Bengali destination
+  ctx.fillStyle="#7ee0a3";
+  ctx.font="900 88px Arial,sans-serif";
+  ctx.textAlign="left";
+  ctx.fillText(br.side<0?"↰":"↱",48,192);
+
+  ctx.fillStyle="#ffffff";
+  ctx.font="900 58px 'Noto Sans Bengali',sans-serif";
+  ctx.fillText(br.bn,150,180);
+
+  ctx.fillStyle="#f2d477";
+  ctx.font="bold 34px Arial,sans-serif";
+  ctx.fillText(`${br.name} • EXIT IN 110M`,150,248);
+
+  // Divider line
+  ctx.strokeStyle="rgba(255,255,255,0.28)";
+  ctx.lineWidth=3;
+  ctx.beginPath();ctx.moveTo(46,306);ctx.lineTo(978,306);ctx.stroke();
+
+  // Bottom choice strip
+  ctx.fillStyle="#e2e8f0";
+  ctx.font="700 30px 'Noto Sans Bengali',sans-serif";
+  ctx.textAlign="center";
+  ctx.fillText("↑ সোজা: মূল মহাসড়ক (MAIN HIGHWAY)   |   ↰ বামে: শাখা সড়ক (OPTIONAL)",512,360);
+
+  ctx.fillStyle="rgba(0,0,0,0.42)";
+  ctx.fillRect(18,412,988,82);
+  ctx.fillStyle="#ffd166";
+  ctx.font="700 26px 'Noto Sans Bengali',sans-serif";
+  ctx.fillText("আপনার পছন্দমতো যেকোনো সড়ক দিয়ে যেতে পারবেন • CHATTOGRAM ROADS",512,453);
+ });
+
+ const group=new THREE.Group();
+ const boardW=11.0,boardH=5.4,legH=5.8;
+ for(const px of [-3.4,3.4]){
+  addBox(group,0.75,0.45,0.75,M.flyoverConcrete,px,0.22,0);
+  addCylinder(group,0.22,legH,M.steel,px,legH*0.5,0);
+ }
+ addBox(group,boardW*0.72,0.24,0.24,M.steel,0,legH*0.65,0);
+ addBox(group,boardW+0.4,boardH+0.4,0.34,M.steel,0,legH+boardH*0.48,0);
+
+ const mat=getCachedCanvasMaterial(key,tex);
+ const frontFace=new THREE.Mesh(billboardRoofGeo,mat);
+ frontFace.scale.set(boardW/11.5,boardH/5.6,1);
+ frontFace.position.set(0,legH+boardH*0.48,0.20);
+ group.add(frontFace);
+
+ const backFace=new THREE.Mesh(billboardRoofGeo,mat);
+ backFace.scale.set(boardW/11.5,boardH/5.6,1);
+ backFace.rotation.y=Math.PI;
+ backFace.position.set(0,legH+boardH*0.48,-0.20);
+ group.add(backFace);
+
+ // Top floodlight hood
+ addBox(group,boardW*0.88,0.14,0.48,M.black,0,legH+boardH+0.28,0.30,false);
+ addBox(group,boardW*0.80,0.07,0.16,M.streetLampBulb,0,legH+boardH+0.20,0.48,false);
+
+ group.position.set(f.cx+f.rightX*lat,f.y,lz+f.rightZ*lat);
+ group.rotation.y=f.angle-(br.side*0.24);
+ parent.add(group);
 }
 
 function createBengaliRoadsideBoard(parent,meters,chunkCenter,label,side=1){
@@ -14133,5 +14236,4 @@ if($("rangamatiFreeRoamBtn")){
 boot();
 </script>
 </body>
-</html>
-```
+ </html>
