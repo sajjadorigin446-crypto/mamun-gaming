@@ -3172,8 +3172,8 @@ bounceLight.position.set(0,14,100);
 scene.add(bounceLight);
 
 const streetPointLightPool=[];
-for(let i=0;i<4;i++){
- const pl=new THREE.PointLight(0xffcb78,0,34,1.65);
+for(let i=0;i<8;i++){
+ const pl=new THREE.PointLight(0xffd284,0,62,1.25);
  pl.castShadow=false;
  pl.visible=false;
  scene.add(pl);
@@ -3424,18 +3424,17 @@ function createOrganicTerrainTexture(hexA,hexB){
 
 function createHeadlightBeamTexture(){
  const canvas=document.createElement("canvas");
- canvas.width=128;
+ canvas.width=256;
  canvas.height=256;
  const ctx=canvas.getContext("2d");
 
- const gradY=ctx.createLinearGradient(0,256,0,0);
- gradY.addColorStop(0,"rgba(255,252,235,0.88)");
- gradY.addColorStop(0.28,"rgba(255,248,215,0.45)");
- gradY.addColorStop(0.68,"rgba(255,244,195,0.14)");
- gradY.addColorStop(1,"rgba(255,240,180,0.0)");
-
- ctx.fillStyle=gradY;
- ctx.fillRect(0,0,128,256);
+ const rad=ctx.createRadialGradient(128,220,6,128,128,124);
+ rad.addColorStop(0,"rgba(255,249,230,0.82)");
+ rad.addColorStop(0.32,"rgba(255,244,210,0.42)");
+ rad.addColorStop(0.68,"rgba(255,238,195,0.12)");
+ rad.addColorStop(1,"rgba(255,232,180,0.0)");
+ ctx.fillStyle=rad;
+ ctx.fillRect(0,0,256,256);
 
  const tex=new THREE.CanvasTexture(canvas);
  tex.colorSpace=THREE.SRGBColorSpace;
@@ -4284,32 +4283,34 @@ function buildDriver(){
 }
 
 function syncHeadlightVisuals(){
- const beamMult=highBeam?1.65:1.0;
- const darkFactor=Math.max(streetLightFactor,timeOfDay==="night"?1:(timeOfDay==="evening"?0.45:0.12));
- const weatherBoost=(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm"||weather==="fog")?1.25:1.0;
- const spotIntensity=headlights?((10+darkFactor*18)*beamMult*weatherBoost):0;
- const coneOpacity=headlights?((0.10+darkFactor*0.28)*(highBeam?1.35:1.0)):0;
+ const beamMult=highBeam?1.45:1.0;
+ const darkFactor=Math.max(streetLightFactor,timeOfDay==="night"?1:(timeOfDay==="evening"?0.55:0.12));
+ const weatherBoost=(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm"||weather==="fog")?1.22:1.0;
+ const spotIntensity=headlights?((16+darkFactor*26)*beamMult*weatherBoost):0;
+ const groundThrowOpacity=headlights?((0.08+darkFactor*0.24)*(highBeam?1.25:1.0)):0;
 
  for(let i=0;i<headLamps.length;i++){
   const spot=headLamps[i];
   spot.intensity=spotIntensity;
-  spot.distance=highBeam?210:145;
-  spot.angle=highBeam?0.58:0.48;
-  spot.target.position.set(spot.position.x*1.08,0,highBeam?-76:-50);
+  spot.distance=highBeam?220:125;
+  spot.angle=highBeam?0.52:0.64;
+  spot.penumbra=0.92;
+  spot.decay=1.22;
+  spot.target.position.set(spot.position.x*1.12,highBeam?-0.2:-0.45,highBeam?-95:-42);
   spot.target.updateMatrixWorld();
 
   if(headlightCones[i]){
-   headlightCones[i].visible=headlights;
-   headlightCones[i].scale.set(highBeam?1.20:1,1,highBeam?1.32:1);
-   headlightCones[i].material.opacity=Math.min(0.55,coneOpacity);
+   headlightCones[i].visible=headlights&&(darkFactor>0.15||weather==="fog");
+   headlightCones[i].scale.set(highBeam?1.30:1.0,highBeam?1.55:1.0,1);
+   headlightCones[i].material.opacity=Math.min(0.34,groundThrowOpacity);
   }
   if(headlightBulbs[i]){
    headlightBulbs[i].material=headlights?M.headLampOn:M.headLampOff;
   }
   if(headlightGlows[i]){
    headlightGlows[i].visible=headlights;
-   headlightGlows[i].scale.setScalar(highBeam?2.05:1.45);
-   headlightGlows[i].material.opacity=highBeam?0.68:0.45;
+   headlightGlows[i].scale.setScalar(highBeam?0.82:0.56);
+   headlightGlows[i].material.opacity=highBeam?0.50:0.32;
   }
  }
  if($("lightBtn")){
@@ -4357,9 +4358,7 @@ function setupVehicleLights(){
   vehicleBody.add(spot.target);
   headLamps.push(spot);
 
-  const coneGeo=new THREE.ConeGeometry(2.4,36,20,1,true);
-  coneGeo.translate(0,-18,0);
-  coneGeo.rotateX(Math.PI/2);
+  const coneGeo=new THREE.PlaneGeometry(5.6,28);
   const coneMat=new THREE.MeshBasicMaterial({
    map:beamTexture,
    color:0xfff6d6,
@@ -4367,21 +4366,23 @@ function setupVehicleLights(){
    opacity:0.0,
    blending:THREE.AdditiveBlending,
    depthWrite:false,
-   side:THREE.FrontSide
+   polygonOffset:true,
+   polygonOffsetFactor:-3,
+   polygonOffsetUnits:-3
   });
   const coneMesh=new THREE.Mesh(coneGeo,coneMat);
-  coneMesh.position.set(x,lightY-0.04,-(hl+0.05));
-  coneMesh.rotation.x=-0.035;
+  coneMesh.rotation.x=-Math.PI/2;
+  coneMesh.position.set(x*0.92,0.06,-(hl+14.2));
   coneMesh.visible=false;
   vehicleBody.add(coneMesh);
   headlightCones.push(coneMesh);
 
   const gSprite=new THREE.Sprite(new THREE.SpriteMaterial({
-   map:glowSpriteTex,color:0xfff4d4,transparent:true,opacity:0.5,
+   map:glowSpriteTex,color:0xfff4d4,transparent:true,opacity:0.35,
    blending:THREE.AdditiveBlending,depthWrite:false
   }));
   gSprite.position.set(x,lightY,-(hl+0.10));
-  gSprite.scale.setScalar(hw<0.55?1.1:1.55);
+  gSprite.scale.setScalar(hw<0.55?0.48:0.62);
   gSprite.visible=false;
   vehicleBody.add(gSprite);
   headlightGlows.push(gSprite);
@@ -5554,6 +5555,11 @@ function createPoliceCheckpoint3D(cp,parent,chunkCenter){
   const redBeacon=addBox(pCar,.45,.16,.22,M.policeBeaconRed,.42,1.76,-.1);
   policeCarLights.push({blue:blueBeacon,red:redBeacon});
 
+  for(const wx of [-0.96,0.96])for(const wz of [-1.38,1.38]){
+   const pw=new THREE.Mesh(cylGeo,rubber);
+   pw.scale.set(0.36,0.18,0.36);pw.rotation.z=Math.PI/2;pw.position.set(wx,0.36,wz);
+   pCar.add(pw);
+  }
   pCar.position.set(side*10.4,0,2.5);
   pCar.rotation.y=side*0.26;
   group.add(pCar);
@@ -5610,12 +5616,14 @@ function createTollPlaza3D(tp,parent,chunkCenter){
   ctx.fillStyle="#ffffff";ctx.font="700 36px 'Noto Sans Bengali',sans-serif";
   ctx.fillText(`টোল প্রদান করুন • ফাস্ট-ট্যাগ ও ক্যাশ (${tp.fee} টাকা)`,640,145);
  });
- const signFace=new THREE.Mesh(
-  new THREE.PlaneGeometry(28.2,1.6),
-  getCachedCanvasMaterial("toll-plaza:"+tp.id,tex)
- );
+ const tollSignMat=getCachedCanvasMaterial("toll-plaza:"+tp.id,tex);
+ const tollSignGeo=new THREE.PlaneGeometry(28.2,1.6);
+ const signFace=new THREE.Mesh(tollSignGeo,tollSignMat);
  signFace.position.set(0,6.3,3.94);
- group.add(signFace);
+ const signFaceBack=new THREE.Mesh(tollSignGeo,tollSignMat);
+ signFaceBack.rotation.y=Math.PI;
+ signFaceBack.position.set(0,6.3,-3.94);
+ group.add(signFace,signFaceBack);
 
  const islandXs=[-12.5,-4.5,4.5,12.5];
  for(const ix of islandXs){
@@ -5660,13 +5668,15 @@ function createSpeedTrap3D(st,parent,chunkCenter){
   ctx.fillText("সর্বোচ্চ গতি সীমা",256,78);
   ctx.fillStyle="#d94343";ctx.font="bold 86px Arial";ctx.fillText(`${st.limitKmh} KM/H`,256,182);
  });
- const board=new THREE.Mesh(
-  new THREE.PlaneGeometry(2.6,1.3),
-  getCachedCanvasMaterial("speed-trap:"+st.id,tex)
- );
- board.position.set(-13.8,3.4,0);
+ const boardMat=getCachedCanvasMaterial("speed-trap:"+st.id,tex);
+ const boardGeo=new THREE.PlaneGeometry(2.6,1.3);
+ const board=new THREE.Mesh(boardGeo,boardMat);
+ board.position.set(-13.8,3.4,0.03);
+ const boardBack=new THREE.Mesh(boardGeo,boardMat);
+ boardBack.rotation.y=Math.PI;
+ boardBack.position.set(-13.8,3.4,-0.03);
  addCylinder(group,.14,3.4,M.black,-13.8,1.7,0);
- group.add(board);
+ group.add(board,boardBack);
 
  group.position.set(roadX,baseY,worldZ-chunkCenter);
  group.rotation.y=roadAngle;
@@ -7312,20 +7322,27 @@ function createTrafficVehicle(type,laneOffset,z,direction=1,useFlyover=false){
  }
 
  const radius=(type==="BUS"||type==="CITYBUS"||type==="TRUCK"||type==="CONTAINER")?.54:.35;
- const wheelCount=(type==="BUS"||type==="CITYBUS"||type==="TRUCK"||type==="CONTAINER")?6:4;
+ const isThreeWheeler=(type==="CNG"||type==="RICKSHAW"||type==="TOMTOM");
+ const isTwoWheeler=(type==="BIKE");
+ const wheelCount=(type==="BUS"||type==="CITYBUS"||type==="TRUCK"||type==="CONTAINER")?6:(isThreeWheeler?3:(isTwoWheeler?2:4));
  const trafWheels=[];
 
  for(let i=0;i<wheelCount;i++){
   const wheel=new THREE.Mesh(cylGeo,rubber);
   wheel.scale.set(radius,.18,radius);
   wheel.rotation.z=Math.PI/2;
-  wheel.position.set(
-   (i%2===0?-1:1)*w*.52,
-   radius,
-   wheelCount===6?
-    -l*.35+Math.floor(i/2)*l*.35:
-    (i<2?-1:1)*l*.32
-  );
+  let wx=(i%2===0?-1:1)*w*.52;
+  let wz=(i<2?-1:1)*l*.32;
+  if(wheelCount===6){
+   wz=-l*.35+Math.floor(i/2)*l*.35;
+  }else if(isThreeWheeler){
+   wx=(i===0)?0:((i===1?-1:1)*w*.48);
+   wz=(i===0)?-l*.36:l*.34;
+  }else if(isTwoWheeler){
+   wx=0;
+   wz=(i===0)?-l*.36:l*.36;
+  }
+  wheel.position.set(wx,radius,wz);
   group.add(wheel);
   trafWheels.push(wheel);
  }
@@ -7344,15 +7361,15 @@ function createTrafficVehicle(type,laneOffset,z,direction=1,useFlyover=false){
   trafBrakeLamps.push(tLamp);
   addBox(group,type==="BIKE"?.2:.32,.22,.09,M.trafficHead,side*w*.34,h*.62,-l/2-.05);
   if(type!=="RICKSHAW"){
-   const cGeo=new THREE.ConeGeometry(1.1,12,10,1,true);
-   cGeo.translate(0,-6,0);
-   cGeo.rotateX(Math.PI/2);
+   const cGeo=new THREE.PlaneGeometry(2.6,12.5);
    const cMat=new THREE.MeshBasicMaterial({
-    map:beamTexture,color:0xfff4cc,transparent:true,opacity:0.18,
-    blending:THREE.AdditiveBlending,depthWrite:false
+    map:beamTexture,color:0xfff4cc,transparent:true,opacity:0.20,
+    blending:THREE.AdditiveBlending,depthWrite:false,
+    polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3
    });
    const cMesh=new THREE.Mesh(cGeo,cMat);
-   cMesh.position.set(side*w*.32,h*.55,-l/2-.1);
+   cMesh.rotation.x=-Math.PI/2;
+   cMesh.position.set(side*w*.30,0.055,-l/2-6.4);
    cMesh.visible=(timeOfDay==="night"||timeOfDay==="evening");
    group.add(cMesh);
    trafHeadCones.push(cMesh);
@@ -8530,12 +8547,12 @@ function updateStreetAndBuildingLights(factor){
  const rainBoost=(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm")?0.12:0;
  const f=THREE.MathUtils.clamp(streetLightFactor+rainBoost*streetLightFactor,0,1);
 
- M.streetLampBulb.emissiveIntensity=f*1.85;
- M.lamp.emissiveIntensity=0.45+f*1.45;
- M.streetPool.opacity=f*0.64;
- M.shopSignGlow.emissiveIntensity=f*1.15;
+ M.streetLampBulb.emissiveIntensity=f*3.2;
+ M.lamp.emissiveIntensity=0.55+f*2.4;
+ M.streetPool.opacity=f*0.78;
+ M.shopSignGlow.emissiveIntensity=f*1.65;
 
- const winGlow=f*1.05;
+ const winGlow=f*1.35;
  M.building1.emissiveIntensity=winGlow;
  M.building2.emissiveIntensity=winGlow;
  M.building3.emissiveIntensity=winGlow;
@@ -8679,8 +8696,8 @@ function applyEnvironment(autoLights=false){
  scene.fog.color.copy(scene.background);
 
  if(typeof bloomPass!=="undefined"){
-  const allowBloom=(graphicsQuality==="ultra"||graphicsQuality==="high");
-  const maxBloom=graphicsQuality==="ultra"?0.16:0.10;
+  const allowBloom=(graphicsQuality!=="low");
+  const maxBloom=graphicsQuality==="ultra"?0.28:(graphicsQuality==="high"?0.20:0.12);
   bloomPass.strength=!allowBloom?0.0:(targetStreetFactor*maxBloom);
  }
 
@@ -8898,6 +8915,9 @@ function getOverheadCeilingY(meters,baseY){
  let ceilingY=Infinity;
  if(!onFlyover&&getFlyoverDeckY(meters)>1.2){
   ceilingY=Math.min(ceilingY,baseY+getFlyoverDeckY(meters)-1.15);
+ }
+ if(!onExpresswayViaduct&&getExpresswayDeckY(meters)>1.2&&Math.abs(roadOffset+getZoneRoadWidth(meters)*0.5+11.5)<6.0){
+  ceilingY=Math.min(ceilingY,baseY+getExpresswayDeckY(meters)-1.15);
  }
  if(isInKarnaphuliTunnel(meters)){
   ceilingY=Math.min(ceilingY,baseY+4.8);
@@ -11430,8 +11450,8 @@ function applyGraphics(){
  sun.shadow.camera.top=bound;sun.shadow.camera.bottom=-bound;
  sun.shadow.camera.updateProjectionMatrix();
 
- const allowBloom=(graphicsQuality==="ultra"||graphicsQuality==="high");
- const maxBloom=graphicsQuality==="ultra"?0.16:0.10;
+ const allowBloom=(graphicsQuality!=="low");
+ const maxBloom=graphicsQuality==="ultra"?0.28:(graphicsQuality==="high"?0.20:0.12);
  bloomPass.strength=!allowBloom?0.0:(streetLightFactor*maxBloom);
  bloomPass.threshold=0.96;
  createRain();
@@ -13354,8 +13374,7 @@ function createKaptaiLandmark(parent,startM,endM,chunkCenter){
   addCylinder(fStall,0.3,0.35,M.yellow,-1.0,1.15,0.3);
   addCylinder(fStall,0.3,0.35,M.green,0.0,1.15,0.3);
   addCylinder(fStall,0.3,0.35,M.trainRed,1.0,1.15,0.3);
-  fStall.position.set(f.cx+f.rightX*(rw/2+3.8),f.y,localZ+34+f.rightZ*(rw/2+3.8));
-  fStall.rotation.y=f.angle-Math.PI/2;
+  placeAtRoadNormal(fStall,midM+34,chunkCenter,rw/2+3.8,0,-Math.PI/2);
   parent.add(fStall);
  }
 
@@ -13545,21 +13564,15 @@ function placeAtRoadNormal(obj,meters,chunkCenter,latOffset,dy=0,rotOffset=0){
 }
 
 function createChattogramLandmarks(parent,startM,endM,chunkCenter){
- // New Market Circular Roundabout Vibe & Hawker Umbrellas (260m)
- if(260>=startM&&260<endM){
-  const rw=getZoneRoadWidth(260);
-  const nm=new THREE.Group();
-  addCylinder(nm,4.2,0.7,M.buildingTerra,0,0.35,0);
-  addCylinder(nm,1.2,4.2,M.white,0,2.1,0);
-  addSphere(nm,1.5,1.5,1.5,M.gold,0,4.5,0);
-  placeAtRoadNormal(nm,260,chunkCenter,rw/2+9.5);
-  parent.add(nm);
+ // New Market Hawker Umbrellas (210m)
+ if(210>=startM&&210<endM){
+  const rw=getZoneRoadWidth(210);
   for(let h=0;h<3;h++){
    const umb=new THREE.Group();
    addCylinder(umb,0.06,2.2,M.steel,0,1.1,0);
    const top=new THREE.Mesh(coneGeo,h%2===0?M.trainRed:M.tarpBlue);
    top.scale.set(1.25,0.45,1.25);top.position.set(0,2.25,0);umb.add(top);
-   placeAtRoadNormal(umb,260-18+h*16,chunkCenter,-rw/2-2.8);
+   placeAtRoadNormal(umb,210-18+h*16,chunkCenter,-rw/2-2.8);
    parent.add(umb);
   }
  }
@@ -13678,19 +13691,7 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
   parent.add(swTower);
   createBengaliRoadsideBoard(parent,16750,chunkCenter,"বহদ্দারহাট বাস টার্মিনাল ও স্বাধীনতা কমপ্লেক্স");
  }
- // Shah Amanat (3rd Karnaphuli) Cable-Stayed Bridge Monument (~17,900m near Kalurghat branch)
- if(17900>=startM&&17900<endM){
-  const saBridge=new THREE.Group();
-  for(const pz of [-14,14]){
-   addBox(saBridge,1.2,16,1.2,M.white,0,8,pz);
-   for(let c=1;c<=3;c++){
-    const cable=addBox(saBridge,0.08,13,0.08,M.steel,0,8,pz+(pz<0?c*2.4:-c*2.4));
-    cable.rotation.x=(pz<0?-0.52:0.52);
-   }
-  }
-  placeAtRoadNormal(saBridge,17900,chunkCenter,getZoneRoadWidth(17900)/2+28);
-  parent.add(saBridge);
- }
+
  // Agrabad World Trade Center & Jamburi Park (~3,950m)
  if(3950>=startM&&3950<endM){
   const wtc=new THREE.Group();
@@ -13832,8 +13833,8 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
   createBengaliRoadsideBoard(parent,56000,chunkCenter,"বেতবুনিয়া ভূ-উপগ্রহ কেন্দ্র");
  }
 
- // Anderkilla Shahi Mosque (1,550m) & Jamiatul Falah Mosque (8,650m)
- for(const mm of [1550,8650]){
+ // Anderkilla Shahi Mosque (1,550m)
+ for(const mm of [1550]){
   if(mm<startM||mm>=endM)continue;
   const mosque=new THREE.Group();
   addBox(mosque,16,7.5,14,M.white,0,3.75,0);
@@ -13890,16 +13891,7 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
   parent.add(crb);
  }
 
- // WASA Circle Roundabout Fountain (8,780m)
- if(8780>=startM&&8780<endM){
-  const ftn=new THREE.Group();
-  addCylinder(ftn,5.2,0.7,M.flyoverConcrete,0,0.35,0);
-  addCylinder(ftn,4.6,0.2,M.lake,0,0.72,0);
-  addCylinder(ftn,1.4,2.4,M.white,0,1.4,0);
-  addCylinder(ftn,0.45,3.2,M.lamp,0,2.8,0);
-  placeAtRoadNormal(ftn,8780,chunkCenter,getZoneRoadWidth(8780)/2+11);
-  parent.add(ftn);
- }
+
 
  // Glowing Sanmar / GEC Glass Towers at Night (10,450m)
  if(10450>=startM&&10450<endM){
@@ -14555,7 +14547,7 @@ function updatePassengerSystem(){
 }
 
 function updatePooledStreetLights(){
- const activeLights=graphicsQuality==="low"?0:(graphicsQuality==="medium"?2:4);
+ const activeLights=graphicsQuality==="low"?2:(graphicsQuality==="medium"?4:8);
  if(activeLights===0||streetLightFactor<=0.02||streetLightAnchors.length===0){
   for(const pl of streetPointLightPool){
    pl.intensity=0;
@@ -14564,8 +14556,8 @@ function updatePooledStreetLights(){
   return;
  }
  const px=player.position.x,pz=player.position.z;
- const best=[null,null,null,null];
- const bestD=[Infinity,Infinity,Infinity,Infinity];
+ const best=new Array(activeLights).fill(null);
+ const bestD=new Array(activeLights).fill(Infinity);
  for(let i=0;i<streetLightAnchors.length;i++){
   const a=streetLightAnchors[i];
   const dx=a.x-px,dz=a.z-pz;
@@ -14586,9 +14578,9 @@ function updatePooledStreetLights(){
   const pl=streetPointLightPool[k];
   const a=k<activeLights?best[k]:null;
   if(a){
-   const distFade=THREE.MathUtils.clamp(1-Math.sqrt(bestD[k])/65,0,1);
+   const distFade=THREE.MathUtils.clamp(1-Math.sqrt(bestD[k])/68,0,1);
    pl.position.set(a.x,a.y,a.z);
-   pl.intensity=streetLightFactor*6.8*rainBoost*distFade;
+   pl.intensity=streetLightFactor*28.0*rainBoost*distFade;
    pl.visible=pl.intensity>0.05;
   }else{
    pl.intensity=0;
@@ -14730,8 +14722,8 @@ function updateAutoEnvironment(dt){
 
  updateStreetAndBuildingLights(streetF);
  if(typeof bloomPass!=="undefined"){
-  const allowBloom=(graphicsQuality==="ultra"||graphicsQuality==="high");
-  const maxBloom=graphicsQuality==="ultra"?0.16:0.10;
+  const allowBloom=(graphicsQuality!=="low");
+  const maxBloom=graphicsQuality==="ultra"?0.28:(graphicsQuality==="high"?0.20:0.12);
   bloomPass.strength=!allowBloom?0.0:(streetF*maxBloom);
  }
 
@@ -17601,7 +17593,9 @@ function createKalurghatSteelTrussBridge(parent, startM, endM, chunkCenter) {
   addBox(g, rw + 2.0, 0.45, 0.45, M.steel, 0, 6.8, z);
  }
 
- placeAtRoadNormal(g, midM, chunkCenter, 0);
+ const kalBr = BRANCH_ROUTES.find(b => b.id === "branch_kalurghat");
+ const kalLat = kalBr ? getBranchLateralOffset(kalBr, midM) : (rw * 0.5 + 34);
+ placeAtRoadNormal(g, midM, chunkCenter, Math.max(rw * 0.5 + 22, kalLat));
  parent.add(g);
  createBengaliRoadsideBoard(parent, 17380, chunkCenter, "কালুরঘাট ঐতিহাসিক রেল-সড়ক সেতু", 1);
 }
@@ -17669,9 +17663,17 @@ function createRuralSolarStreetlights(parent, startM, endM, chunkCenter) {
   addBox(pole, 1.1, 0.10, 0.10, M.steel, -side * 0.5, 4.8, 0);
   addBox(pole, 0.36, 0.12, 0.22, M.streetLampBulb, -side * 0.95, 4.72, 0, false);
 
-  pole.position.set(f.cx + f.rightX * (side * (rw / 2 + 1.4)), f.y, lz + f.rightZ * (side * (rw / 2 + 1.4)));
+  const sx = f.cx + f.rightX * (side * (rw / 2 + 1.4));
+  const sz = lz + f.rightZ * (side * (rw / 2 + 1.4));
+  pole.position.set(sx, f.y, sz);
   pole.rotation.y = f.angle;
   parent.add(pole);
+  streetLightAnchors.push({
+   group: pole,
+   x: f.cx + f.rightX * (side * (rw / 2 + 0.5)),
+   y: f.y + 4.5,
+   z: f.z + f.rightZ * (side * (rw / 2 + 0.5))
+  });
  }
 }
 
@@ -17749,6 +17751,11 @@ function updateChattogramDynamicEvents(dt) {
   const g = new THREE.Group();
   addBox(g, 2.4, 2.2, 7.6, M.brickWall, 0, 1.35, 0);
   addBox(g, 2.2, 0.9, 6.2, M.glass, 0, 1.85, -0.2);
+  for(const wx of [-1.2,1.2])for(const wz of [-2.4,2.4]){
+   const sw=new THREE.Mesh(cylGeo,rubber);
+   sw.scale.set(0.48,0.22,0.48);sw.rotation.z=Math.PI/2;sw.position.set(wx,0.48,wz);
+   g.add(sw);
+  }
   addBox(g, 0.9, 0.8, 0.12, M.amber, 0, 0.55, 5.8);
   const bL = addBox(g, 0.22, 0.18, 0.12, M.amber, -0.95, 0.95, 3.85);
   const bR = addBox(g, 0.22, 0.18, 0.12, M.amber, 0.95, 0.95, 3.85);
@@ -17810,6 +17817,11 @@ function updateChattogramDynamicEvents(dt) {
   const pR = addBox(esc, 0.42, 0.18, 0.22, M.policeBeaconRed, 0.42, 1.76, -0.1);
   addBox(esc, 2.15, 1.05, 4.9, M.black, 0, 0.85, 9.5);
   addBox(esc, 1.90, 0.72, 2.6, M.glass, 0, 1.68, 9.4);
+  for(const wx of [-0.98,0.98])for(const wz of [-1.45,1.45,8.0,11.0]){
+   const vw=new THREE.Mesh(cylGeo,rubber);
+   vw.scale.set(0.38,0.18,0.38);vw.rotation.z=Math.PI/2;vw.position.set(wx,0.38,wz);
+   esc.add(vw);
+  }
 
   const wx = f.cx + f.rightX * convoyLat;
   const wz = f.z + f.rightZ * convoyLat;
@@ -18616,16 +18628,28 @@ function createExpresswayUpgrades(parent, startM, endM, chunkCenter) {
    const deckY = f.y + getFlyoverDeckY(m);
    const lz = f.z - chunkCenter;
 
-   // Twin-Arm Expressway LED Pole in Center Median of Flyover
+   // Sleek Single-Arm Expressway LED Poles mounted on the OUTER PARAPET RAILING (never in middle of road!)
+   const sideSign = (Math.round(m / 36) % 2 === 0) ? 1 : -1;
+   const edgeLat = sideSign * (CONFIG.FLYOVER_WIDTH * 0.5 - 0.24);
    const pole = new THREE.Group();
-   addCylinder(pole, 0.12, 5.4, M.steel, 0, 2.7, 0);
-   for (const s of [-1, 1]) {
-    addBox(pole, 1.8, 0.10, 0.12, M.steel, s * 0.9, 5.35, 0, false);
-    addBox(pole, 0.55, 0.14, 0.28, M.streetLampBulb, s * 1.55, 5.26, 0, false);
-   }
-   pole.position.set(f.cx, deckY, lz);
+   addCylinder(pole, 0.10, 5.2, M.steel, 0, 2.6, 0, false);
+   addBox(pole, 1.9, 0.09, 0.10, M.steel, -sideSign * 0.85, 5.15, 0, false);
+   addBox(pole, 0.58, 0.12, 0.28, M.streetLampBulb, -sideSign * 1.55, 5.06, 0, false);
+   const fPool = new THREE.Mesh(streetPoolGeo, M.streetPool);
+   fPool.rotation.x = -Math.PI / 2;
+   fPool.position.set(-sideSign * 2.8, 0.035, 0);
+   fPool.visible = streetLightFactor > 0.02;
+   pole.add(fPool);
+   streetLightPools.push(fPool);
+   pole.position.set(f.cx + f.rightX * edgeLat, deckY, lz + f.rightZ * edgeLat);
    pole.rotation.y = f.angle;
    parent.add(pole);
+   streetLightAnchors.push({
+    group: pole,
+    x: f.cx + f.rightX * (edgeLat - sideSign * 1.6),
+    y: deckY + 4.7,
+    z: f.z + f.rightZ * (edgeLat - sideSign * 1.6)
+   });
 
    // Acoustic Sound-Barrier Panels along residential flyover stretches
    for (const s of [-1, 1]) {
@@ -18822,7 +18846,7 @@ function createBahaddarhatFlyoverLoops(parent, startM, endM, chunkCenter) {
   );
   face.position.set(0, 11.4, 0.20);
   g.add(face);
-  g.position.set(f.cx, f.y + getFlyoverDeckY(item.m), lz);
+  g.position.set(f.cx, f.y + getFlyoverDeckY(16620), lz);
   g.rotation.y = f.angle;
   parent.add(g);
  }
@@ -18851,11 +18875,26 @@ function createElevatedExpresswayViaduct(parent, startM, endM, chunkCenter) {
   };
   if (prevPt) {
    createElevatedRampSegment(parent, prevPt, pt, 8.8, deckMat, M.flyoverConcrete);
-   if (Math.round(m) % 64 === 0) {
+   if (Math.round(m) % 56 === 0) {
     addCylinder(parent, 0.78, 8.2, M.flyoverPillar, pt.x, f.y + 4.1, pt.z);
     addBox(parent, 7.6, 0.55, 1.5, M.flyoverConcrete, pt.x, f.y + 8.1, pt.z);
-    addBox(parent, 0.45, 0.16, 0.25, M.streetLampBulb, pt.x, f.y + 12.2, pt.z, false);
-    addCylinder(parent, 0.10, 3.6, M.steel, pt.x, f.y + 10.4, pt.z);
+    const expPoleSide = (Math.round(m / 56) % 2 === 0) ? 1 : -1;
+    const expEdgeLat = expPoleSide * 4.05;
+    const epX = pt.x + f.rightX * expEdgeLat;
+    const epZ = pt.z + f.rightZ * expEdgeLat;
+    const expLamp = new THREE.Group();
+    addCylinder(expLamp, 0.10, 4.4, M.steel, 0, 2.2, 0, false);
+    addBox(expLamp, 1.6, 0.09, 0.10, M.steel, -expPoleSide * 0.75, 4.35, 0, false);
+    addBox(expLamp, 0.52, 0.12, 0.24, M.streetLampBulb, -expPoleSide * 1.35, 4.26, 0, false);
+    expLamp.position.set(epX, pt.y, epZ);
+    expLamp.rotation.y = f.angle;
+    parent.add(expLamp);
+    streetLightAnchors.push({
+     group: expLamp,
+     x: epX - f.rightX * (expPoleSide * 1.4),
+     y: pt.y + 4.0,
+     z: (f.z + f.rightZ * (lat + expEdgeLat - expPoleSide * 1.4))
+    });
    }
   }
   prevPt = pt;
@@ -18864,10 +18903,13 @@ function createElevatedExpresswayViaduct(parent, startM, endM, chunkCenter) {
  if (4450 >= startM && 4450 < endM) {
   const f = getRoadFrame(4450);
   const rw = getZoneRoadWidth(4450);
-  const lat = -(rw * 0.5 + 11.5);
+  const lat = getExpresswayLateralCenter(4450, rw);
+  const deckH = getExpresswayDeckY(4450);
   const toll = new THREE.Group();
-  addBox(toll, 10.5, 1.8, 3.2, M.policeBlue, 0, 13.5, 0);
-  addBox(toll, 10.8, 0.25, 3.4, M.gold, 0, 14.5, 0);
+  addCylinder(toll, 0.22, 5.2, M.steel, -4.4, deckH + 2.6, 0, false);
+  addCylinder(toll, 0.22, 5.2, M.steel, 4.4, deckH + 2.6, 0, false);
+  addBox(toll, 10.5, 1.8, 3.2, M.policeBlue, 0, deckH + 5.2, 0);
+  addBox(toll, 10.8, 0.25, 3.4, M.gold, 0, deckH + 6.2, 0);
   const tex = getCachedCanvasTexture("elevated-expressway-gantry", 1024, 180, (ctx) => {
    ctx.fillStyle = "#0f2957"; ctx.fillRect(0, 0, 1024, 180);
    ctx.strokeStyle = "#f2d477"; ctx.lineWidth = 10; ctx.strokeRect(6, 6, 1012, 168);
@@ -18880,7 +18922,7 @@ function createElevatedExpresswayViaduct(parent, startM, endM, chunkCenter) {
    new THREE.PlaneGeometry(10.0, 1.6),
    getCachedCanvasMaterial("elevated-expressway-gantry", tex)
   );
-  face.position.set(0, 13.5, 1.65);
+  face.position.set(0, deckH + 5.2, 1.65);
   toll.add(face);
   toll.position.set(f.cx + f.rightX * lat, f.y, (f.z - chunkCenter) + f.rightZ * lat);
   toll.rotation.y = f.angle;
@@ -20246,8 +20288,7 @@ function createUrbanPedestrianCrosswalkPoles(parent, startM, endM, chunkCenter) 
    addCylinder(pole, 0.08, 3.0, M.black, 0, 1.5, 0, false);
    addBox(pole, 0.48, 0.48, 0.08, M.policeBlue, 0, 2.8, 0, false);
    addBox(pole, 0.32, 0.32, 0.10, M.white, 0, 2.8, 0.02, false);
-   pole.position.set(f.cx + f.rightX * (side * (rw * 0.5 + 1.4)), f.y, lz + f.rightZ * (side * (rw * 0.5 + 1.4)) - 15);
-   pole.rotation.y = f.angle;
+   placeAtRoadNormal(pole, jm + 15, chunkCenter, side * (rw * 0.5 + 1.4));
    parent.add(pole);
   }
  }
@@ -21044,8 +21085,7 @@ function createRailwaySignalGantries(parent, startM, endM, chunkCenter) {
   addBox(cabin, 2.2, 1.1, 0.15, M.glass, 0, 2.0, 1.65);
   addBox(cabin, 0.25, 0.25, 0.25, M.streetLampBulb, 0, 3.0, 1.85, false);
 
-  cabin.position.set(f.cx + f.rightX * (rw * 0.5 + 5.8), f.y, lz + f.rightZ * (rw * 0.5 + 5.8) - 4.5);
-  cabin.rotation.y = f.angle - Math.PI * 0.25;
+  placeAtRoadNormal(cabin, rc.meters + 4.5, chunkCenter, rw * 0.5 + 5.8, 0, -Math.PI * 0.25);
   parent.add(cabin);
 
   // Trackside Semaphore Signal Mast
@@ -21055,8 +21095,7 @@ function createRailwaySignalGantries(parent, startM, endM, chunkCenter) {
   addBox(mast, 0.24, 0.24, 0.38, M.signalGreen, 0, 6.5, 0.04, false);
   addBox(mast, 0.24, 0.24, 0.38, M.red, 0, 5.9, 0.04, false);
 
-  mast.position.set(f.cx - f.rightX * (rw * 0.5 + 14), f.y, lz - f.rightZ * (rw * 0.5 + 14) + 3.2);
-  mast.rotation.y = f.angle + Math.PI * 0.5;
+  placeAtRoadNormal(mast, rc.meters - 3.2, chunkCenter, -(rw * 0.5 + 14), 0, Math.PI * 0.5);
   parent.add(mast);
  }
 }
@@ -22003,8 +22042,7 @@ function createFuelPriceTotems(parent, startM, endM, chunkCenter) {
   face.position.set(0, 2.7, 0.25);
   totem.add(face);
 
-  totem.position.set(f.cx - f.rightX * (rw * 0.5 + 3.2), f.y, lz - f.rightZ * (rw * 0.5 + 3.2) + 9.5);
-  totem.rotation.y = f.angle;
+  placeAtRoadNormal(totem, ps.meters - 9.5, chunkCenter, -(rw * 0.5 + 3.2));
   parent.add(totem);
  }
 }
