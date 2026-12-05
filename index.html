@@ -2247,20 +2247,40 @@ function projectToHighway(wx,wz,hintM){
 }
 
 function isClearOfRoadCorridor(worldX,worldZ,minClearance){
- for(let dz=-64;dz<=64;dz+=12){
+ for(let dz=-64;dz<=64;dz+=5){
   const checkZ=worldZ+dz;
   const checkM=Math.max(0,-checkZ);
   const rcx=getRoadCenterX(checkZ);
   const rw=getZoneRoadWidth(checkM)*0.5;
   const d=Math.hypot(worldX-rcx,dz);
   if(d<rw+minClearance)return false;
+  if(checkM>=3680&&checkM<=7120){
+   const ef=getRoadFrame(checkM);
+   const erw=getZoneRoadWidth(checkM);
+   const elat=getExpresswayLateralCenter(checkM,erw);
+   const ex=ef.cx+ef.rightX*elat;
+   const ez=ef.z+ef.rightZ*elat;
+   if(Math.hypot(worldX-ex,worldZ-ez)<5.4+minClearance)return false;
+  }
+  if(typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"){
+   for(const lp of DRIVABLE_FLYOVER_LOOPS){
+    if(checkM>=lp.mStart-20&&checkM<=lp.mEnd+20){
+     const lt=THREE.MathUtils.clamp((checkM-lp.mStart)/Math.max(1,lp.mEnd-lp.mStart),0,1);
+     const lf=getRoadFrame(checkM);
+     const llat=lp.latFn(lt);
+     const lx=lf.cx+lf.rightX*llat;
+     const lz=lf.z+lf.rightZ*llat;
+     if(Math.hypot(worldX-lx,worldZ-lz)<(lp.width*0.5+1.2)+minClearance)return false;
+    }
+   }
+  }
   for(const br of BRANCH_ROUTES){
    if(checkM>=br.entryM-20&&checkM<=br.exitM+20){
     const bf=getRoadFrame(checkM);
     const lat=getBranchLateralOffset(br,checkM);
     const bx=bf.cx+bf.rightX*lat;
     const bz=bf.z+bf.rightZ*lat;
-    if(Math.hypot(worldX-bx,worldZ-bz)<6.2+minClearance)return false;
+    if(Math.hypot(worldX-bx,worldZ-bz)<6.8+minClearance)return false;
    }
   }
  }
@@ -2459,7 +2479,7 @@ let totalTollsPaid=0;
 
 let vehicleTunes=vehicles.map(v=>({turbo:0,tires:0,brakes:0,nitroTank:0,paintHex:v.color,neonHex:0,rimStyle:"chrome"}));
 let underglowLight=null;
-let autoResScaling=true;
+let autoResScaling=false;
 let activeBranch=null;
 let branchSteerPrompted=null;
 let carDirt=0;
@@ -2971,17 +2991,17 @@ renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=0.98;
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.setPixelRatio(Math.min(devicePixelRatio,2.0));
 renderer.setSize(innerWidth,innerHeight);
 
 const composer=new EffectComposer(renderer);
 const renderPass=new RenderPass(scene,camera);
-const bloomPass=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.0,0.28,0.96);
+const bloomPass=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.0,0.18,0.985);
 const outputPass=new OutputPass();
 composer.addPass(renderPass);
 composer.addPass(bloomPass);
 composer.addPass(outputPass);
-composer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+composer.setPixelRatio(Math.min(devicePixelRatio,2.0));
 composer.setSize(innerWidth,innerHeight);
 function syncRendererResolution(dprCap=1.5){
  const targetDpr=Math.max(0.65,Math.min(devicePixelRatio||1,dprCap));
@@ -3056,7 +3076,7 @@ let mirrorRenderTick=0;
 let glbReflectiveMats=[];
 function renderOnce(){
  if(renderer&&scene&&camera){
-  const cubeInterval=graphicsQuality==="ultra"?24:36;
+  const cubeInterval=graphicsQuality==="ultra"?60:90;
   if((graphicsQuality==="ultra"||graphicsQuality==="high")&&running&&!paused&&cameraMode!==0){
    cubeCamTick=(cubeCamTick+1)%cubeInterval;
    if(cubeCamTick===1){
@@ -5693,13 +5713,15 @@ function createSign(loc,parent,worldMeters,chunkCenter){
  const baseRoadY=getBaseRoadY(worldMeters);
  const deckY=getFlyoverDeckY(worldMeters);
  const baseY=baseRoadY+(deckY>0.5?deckY:0);
+ const signSpan=(deckY>0.5)?14.5:(getZoneRoadWidth(worldMeters)+2.4);
+ const pillarX=signSpan*0.5-0.4;
 
- addBox(group,14.5,2.9,.32,M.green,0,baseY+7.4,0);
- addBox(group,14.7,.14,.36,M.gold,0,baseY+8.9,0);
- addBox(group,14.7,.14,.36,M.gold,0,baseY+5.9,0);
+ addBox(group,signSpan,2.9,.32,M.green,0,baseY+7.4,0);
+ addBox(group,signSpan+.2,.14,.36,M.gold,0,baseY+8.9,0);
+ addBox(group,signSpan+.2,.14,.36,M.gold,0,baseY+5.9,0);
 
- addBox(group,.32,5.8,.32,M.black,-6.8,baseY+2.9,0);
- addBox(group,.32,5.8,.32,M.black,6.8,baseY+2.9,0);
+ addBox(group,.32,5.8,.32,M.black,-pillarX,baseY+2.9,0);
+ addBox(group,.32,5.8,.32,M.black,pillarX,baseY+2.9,0);
 
  const texture=getCachedCanvasTexture("destination-sign:"+loc.name+":"+(loc.bn||""),1280,320,(ctx)=>{
   ctx.fillStyle="#10472d";ctx.fillRect(0,0,1280,320);
@@ -5824,10 +5846,14 @@ function createRealisticIntersection(parent,worldMeters,chunkCenter){
  }
  trafficSignals.push(sigRecord);
 
- addBox(group,16,14,16,M.building1,-28,baseRoadY+7,-26);
- addBox(group,16,16,16,M.building2,28,baseRoadY+8,-26);
- addBox(group,16,12,16,M.building3,-28,baseRoadY+6,26);
- addBox(group,16,15,16,M.building1,28,baseRoadY+7.5,26);
+ const cosA=Math.cos(roadAngle),sinA=Math.sin(roadAngle);
+ for(const [bx,bz,bh,bmat] of [[-28,-26,14,M.building1],[28,-26,16,M.building2],[-28,26,12,M.building3],[28,26,15,M.building1]]){
+  const wx=roadX+bx*cosA+bz*sinA;
+  const wz=worldZ-bx*sinA+bz*cosA;
+  if(isClearOfRoadCorridor(wx,wz,9.5)){
+   addBox(group,16,bh,16,bmat,bx,baseRoadY+bh*0.5,bz);
+  }
+ }
 
  group.position.set(roadX,0,worldZ-chunkCenter);
  group.rotation.y=roadAngle;
@@ -6777,7 +6803,7 @@ function createRoadChunk(index){
     const bbRWidth=getZoneRoadWidth(bbWorldM);
     const bbx=bf.cx+bf.rightX*(side*(bbRWidth/2+6.2));
     const bbz=(bf.z-center)+bf.rightZ*(side*(bbRWidth/2+6.2));
-    if(isClearOfRoadCorridor(bbx,center+bbz,4.5)){
+    if(isClearOfRoadCorridor(bbx,center+bbz,7.5)){
      createGiantBillboard(group,bbx,bf.y,bbz,bf.angle-side*0.32,index*43+side,false);
     }
    }
@@ -8654,7 +8680,7 @@ function applyEnvironment(autoLights=false){
 
  if(typeof bloomPass!=="undefined"){
   const allowBloom=(graphicsQuality==="ultra"||graphicsQuality==="high");
-  const maxBloom=graphicsQuality==="ultra"?0.34:0.22;
+  const maxBloom=graphicsQuality==="ultra"?0.16:0.10;
   bloomPass.strength=!allowBloom?0.0:(targetStreetFactor*maxBloom);
  }
 
@@ -11375,10 +11401,10 @@ function drawMap(){
 
 function applyGraphics(){
  const scales={
-  low:.65,
-  medium:.85,
-  high:1.1,
-  ultra:1.5
+  low:.85,
+  medium:1.15,
+  high:1.5,
+  ultra:2.0
  };
 
  const shadowsOn=graphicsQuality!=="low";
@@ -11405,7 +11431,7 @@ function applyGraphics(){
  sun.shadow.camera.updateProjectionMatrix();
 
  const allowBloom=(graphicsQuality==="ultra"||graphicsQuality==="high");
- const maxBloom=graphicsQuality==="ultra"?0.34:0.22;
+ const maxBloom=graphicsQuality==="ultra"?0.16:0.10;
  bloomPass.strength=!allowBloom?0.0:(streetLightFactor*maxBloom);
  bloomPass.threshold=0.96;
  createRain();
@@ -13587,7 +13613,7 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
    addBox(box,9,2.6,2.45,colors[i],0,1.3,0);
    for(let rib=0;rib<8;rib++)addBox(box,.045,2.4,.05,M.trainGold,-4.1+rib*1.17,1.3,1.25);
    const cMeters=mid+(i%2?-22:22);
-   const cLat=-(cMeters>=2550&&cMeters<=3350?72:44+Math.floor(i/2)*11);
+   const cLat=-(cMeters>=2550&&cMeters<=3350?82:78+Math.floor(i/2)*11);
    placeAtRoadNormal(box,cMeters,chunkCenter,cLat);
    parent.add(box);
   }
@@ -13672,7 +13698,7 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
   addBox(wtc,16.6,1.2,14.6,M.gold,0,38.4,0);
   addBox(wtc,26,0.3,22,M.grass,-22,0.15,0,false); // Jamburi Park
   addBox(wtc,14,0.22,12,M.lake,-22,0.26,0,false);
-  placeAtRoadNormal(wtc,3950,chunkCenter,-(getZoneRoadWidth(3950)/2+26));
+  placeAtRoadNormal(wtc,3950,chunkCenter,-(getZoneRoadWidth(3950)/2+74));
   parent.add(wtc);
   createBengaliRoadsideBoard(parent,3950,chunkCenter,"আগ্রাবাদ ওয়ার্ল্ড ট্রেড সেন্টার ও জাম্বুরি পার্ক",-1);
  }
@@ -13696,7 +13722,7 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
   dome.scale.set(4.5,5.5,4.5);dome.position.set(0,44,0);sk.add(dome);
   addBox(sk,3.2,24,0.5,M.headLampOn,-12,14,14); // Sahasradhara Waterfall
   addBox(sk,6.5,0.4,5.0,M.lake,-12,0.3,16);
-  placeAtRoadNormal(sk,13500,chunkCenter,-(getZoneRoadWidth(13500)/2+42));
+  placeAtRoadNormal(sk,13500,chunkCenter,-(getZoneRoadWidth(13500)/2+86));
   parent.add(sk);
   createBengaliRoadsideBoard(parent,13500,chunkCenter,"সীতাকুণ্ড চন্দ্রনাথ পাহাড় ও সহস্রধারা ঝরনা",-1);
  }
@@ -14705,7 +14731,7 @@ function updateAutoEnvironment(dt){
  updateStreetAndBuildingLights(streetF);
  if(typeof bloomPass!=="undefined"){
   const allowBloom=(graphicsQuality==="ultra"||graphicsQuality==="high");
-  const maxBloom=graphicsQuality==="ultra"?0.34:0.22;
+  const maxBloom=graphicsQuality==="ultra"?0.16:0.10;
   bloomPass.strength=!allowBloom?0.0:(streetF*maxBloom);
  }
 
@@ -17468,7 +17494,8 @@ function createCEPZGarmentFactoryRow(parent, startM, endM, chunkCenter) {
   fac.position.set(0, 0, (f - 0.5) * 28);
   g.add(fac);
  }
- placeAtRoadNormal(g, midM, chunkCenter, rw / 2 + 20, 0, -Math.PI / 2);
+ placeAtRoadNormal(g, midM, chunkCenter, rw / 2 + 24, 0, -Math.PI / 2);
+ if (!isClearOfRoadCorridor(g.position.x, chunkCenter + g.position.z, 12)) return;
  parent.add(g);
  if (3850 >= startM && 3850 < endM) {
   createBengaliRoadsideBoard(parent, 3850, chunkCenter, "সিইপিজেড (CEPZ) শিল্পাঞ্চল ও গার্মেন্টস", 1);
@@ -17522,7 +17549,7 @@ function createFoysLakeThemeGate(parent, startM, endM, chunkCenter) {
  addCylinder(g, 0.45, 16, M.steel, -14, 8, -12);
  g.add(wheelGroup);
 
- placeAtRoadNormal(g, 9250, chunkCenter, -(rw / 2 + 16), 0, Math.PI / 2);
+ placeAtRoadNormal(g, 9250, chunkCenter, -(rw / 2 + 64), 0, Math.PI / 2);
  parent.add(g);
  createBengaliRoadsideBoard(parent, 9250, chunkCenter, "ফয়'স লেক কনকর্ড ও চিড়িয়াখানা", -1);
 }
@@ -18249,7 +18276,7 @@ const ZONE_VISUAL_ATMOSPHERE = {
  },
  tigerpass: {
   daySky: 0x6eaed6,
-  dayFogDensity: 0.00105,
+  dayFogDensity: 0.00072,
   sunTint: 0xffe9cc,
   hemiGround: 0x3b4f34,
   exposure: 0.95,
@@ -18337,7 +18364,7 @@ const ZONE_VISUAL_ATMOSPHERE = {
  },
  kaptai: {
   daySky: 0x6aa8cf,
-  dayFogDensity: 0.00135,
+  dayFogDensity: 0.00085,
   sunTint: 0xffe8c8,
   hemiGround: 0x2a4728,
   exposure: 0.94,
@@ -18345,7 +18372,7 @@ const ZONE_VISUAL_ATMOSPHERE = {
  },
  rangamati: {
   daySky: 0x65a3ca,
-  dayFogDensity: 0.00168,
+  dayFogDensity: 0.00095,
   sunTint: 0xffe6c4,
   hemiGround: 0x244225,
   exposure: 0.93,
@@ -18369,7 +18396,7 @@ const ZONE_VISUAL_ATMOSPHERE = {
  },
  chunati: {
   daySky: 0x5f9c92,
-  dayFogDensity: 0.00155,
+  dayFogDensity: 0.00090,
   sunTint: 0xffe9ca,
   hemiGround: 0x234224,
   exposure: 0.92,
@@ -18795,7 +18822,7 @@ function createBahaddarhatFlyoverLoops(parent, startM, endM, chunkCenter) {
   );
   face.position.set(0, 11.4, 0.20);
   g.add(face);
-  g.position.set(f.cx, f.y, lz);
+  g.position.set(f.cx, f.y + getFlyoverDeckY(item.m), lz);
   g.rotation.y = f.angle;
   parent.add(g);
  }
@@ -22020,7 +22047,7 @@ function createHighwayDistanceGantries(parent, startM, endM, chunkCenter) {
   face.position.set(0, 6.8, 0.19);
   g.add(face);
 
-  g.position.set(f.cx, f.y, lz);
+  g.position.set(f.cx, f.y + getFlyoverDeckY(item.m), lz);
   g.rotation.y = f.angle;
   parent.add(g);
  }
@@ -22794,8 +22821,11 @@ function createDistantSkylineClusters(parent, startM, endM, chunkCenter) {
     addBox(sky, 0.45, 0.45, 0.45, M.policeBeaconRed, (b - 1) * 16, bh + 6.2, (b % 2) * 12, false);
    }
   }
-  const lat = side * (rw * 0.5 + 68);
-  sky.position.set(f.cx + f.rightX * lat, f.y - 0.5, lz + f.rightZ * lat);
+  const lat = side * (rw * 0.5 + 72);
+  const wx = f.cx + f.rightX * lat;
+  const wz = lz + f.rightZ * lat;
+  if (!isClearOfRoadCorridor(wx, chunkCenter + wz, 14)) continue;
+  sky.position.set(wx, f.y - 0.5, wz);
   sky.rotation.y = f.angle;
   parent.add(sky);
  }
