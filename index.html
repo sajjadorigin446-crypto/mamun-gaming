@@ -1188,6 +1188,15 @@ input[type="range"]{min-height:32px;padding:4px 0;background:transparent;border:
    <div id="gear">D</div>
   </div>
   <div id="hudRight">
+   <button class="hud-action" id="careerRankBtn" title="Driver License & Career Rank">
+    <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+   </button>
+   <button class="hud-action" id="serviceGarageBtn" title="Vehicle Telemetry & Service Garage">
+    <svg viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/><circle cx="12" cy="12" r="4"/></svg>
+   </button>
+   <button class="hud-action" id="zoneExplorerBtn" title="Chattogram 24-Zone Explorer">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+   </button>
    <button class="hud-action" id="fullMapBtn" title="Full Chattogram Map (M)">
     <svg viewBox="0 0 24 24"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
    </button>
@@ -1292,6 +1301,9 @@ input[type="range"]{min-height:32px;padding:4px 0;background:transparent;border:
   <button class="extra" id="refuelBtn" title="Refuel (100 BDT)">
    <svg viewBox="0 0 24 24"><path d="M3 22V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v17"/><path d="M2 22h12"/><path d="M6 7h4"/><path d="M13 10h2a2 2 0 0 1 2 2v5a2 2 0 0 0 4 0V9l-3-3"/></svg>
   </button>
+  <button class="extra" id="fogLightBtn" title="Yellow Fog Lights (G)">
+   <svg viewBox="0 0 24 24"><path d="M5 8h6a4 4 0 0 1 0 8H5V8z"/><line x1="15" y1="8" x2="20" y2="10"/><line x1="15" y1="12" x2="20" y2="14"/><line x1="15" y1="16" x2="20" y2="18"/></svg>
+  </button>
   <button class="extra" id="wiperBtn" title="Windshield Wipers (V)">
    <svg viewBox="0 0 24 24"><path d="M3 17a9 9 0 0 1 18 0"/><line x1="12" y1="17" x2="17" y2="9"/></svg>
   </button>
@@ -1361,6 +1373,44 @@ input[type="range"]{min-height:32px;padding:4px 0;background:transparent;border:
 </div>
 
 <!-- FULL-SCREEN INTERACTIVE CHATTOGRAM MAP OVERLAY -->
+
+<!-- 24-ZONE EXPLORER & DISCOVERY GUIDE OVERLAY -->
+
+<!-- VEHICLE TELEMETRY & SERVICE GARAGE OVERLAY -->
+
+<!-- DRIVER LICENSE & CAREER RANK OVERLAY -->
+<div id="careerRankOverlay" class="hidden" style="position:fixed;inset:0;z-index:49;display:flex;align-items:center;justify-content:center;background:rgba(4,6,10,0.92);padding:12px;backdrop-filter:blur(8px);">
+ <div class="panel" style="width:min(96vw,520px);max-height:92dvh;">
+  <div class="logo" style="font-size:21px">CHATTOGRAM DRIVER LICENSE</div>
+  <div class="subtitle" id="rankSubtitle">BRTA VERIFIED CAREER PROGRESSION</div>
+  <div class="line"></div>
+  <div id="rankCardBody" style="text-align:left;margin-bottom:10px;"></div>
+  <div id="rankTierList" style="text-align:left;max-height:38dvh;overflow-y:auto;margin-bottom:10px;"></div>
+  <button class="menu-btn secondary" id="careerRankCloseBtn">CLOSE LICENSE</button>
+ </div>
+</div>
+
+<div id="serviceGarageOverlay" class="hidden" style="position:fixed;inset:0;z-index:48;display:flex;align-items:center;justify-content:center;background:rgba(4,6,10,0.92);padding:12px;backdrop-filter:blur(8px);">
+ <div class="panel" style="width:min(96vw,500px);max-height:92dvh;">
+  <div class="logo" style="font-size:21px">TELEMETRY &amp; SERVICE GARAGE</div>
+  <div class="subtitle" id="svcVehicleTitle">LIVE DIAGNOSTICS &amp; ROADSIDE MAINTENANCE</div>
+  <div class="line"></div>
+  <div id="svcTelemetryGrid" style="text-align:left;margin-bottom:10px;"></div>
+  <div id="svcActionList" style="display:grid;gap:7px;margin-bottom:10px;"></div>
+  <button class="menu-btn secondary" id="serviceGarageCloseBtn">CLOSE GARAGE</button>
+ </div>
+</div>
+
+<div id="zoneExplorerOverlay" class="hidden" style="position:fixed;inset:0;z-index:47;display:flex;align-items:center;justify-content:center;background:rgba(4,6,10,0.92);padding:12px;backdrop-filter:blur(8px);">
+ <div class="panel" style="width:min(96vw,620px);max-height:92dvh;">
+  <div class="logo" style="font-size:21px">CHATTOGRAM 24-ZONE EXPLORER</div>
+  <div class="subtitle" id="zoneExplorerProgress">DISCOVERED 1 / 24 ZONES • SELECT ANY ZONE TO NAVIGATE OR FAST-TRAVEL</div>
+  <div class="line"></div>
+  <div id="zoneExplorerList" style="text-align:left;max-height:58dvh;overflow-y:auto;padding-right:4px;"></div>
+  <button class="menu-btn secondary" id="zoneExplorerCloseBtn" style="margin-top:10px;">CLOSE EXPLORER</button>
+ </div>
+</div>
+
 <div id="fullMapOverlay" class="hidden">
  <div class="panel">
   <div class="logo" style="font-size:20px">CHATTOGRAM & RANGAMATI MAP</div>
@@ -1638,6 +1688,24 @@ const vehicles=[
   desc:"High-roof Chattogram emergency ambulance with priority beacon lights.",
   color:0xf8fafc,max:168,accel:22,brake:90,handling:0.96,mass:1.35,
   wheelbase:3.05,width:2.12,length:5.20,suspStiff:36,suspDamp:7.4,drivetrain:"RWD"
+ },
+ {
+  name:"CHANDER GARI (HILL 4x4)",type:"chander_gari",tag:"HILL TRACKER",
+  desc:"Iconic Rangamati & Bandarban open-top 4x4 hill jeep built for steep mountain climbs.",
+  color:0x1e4d2b,max:136,accel:22,brake:86,handling:1.02,mass:1.32,
+  wheelbase:2.82,width:2.08,length:4.65,suspStiff:30,suspDamp:6.2,drivetrain:"AWD"
+ },
+ {
+  name:"VIP TOURIST HIACE (ROOF RACK)",type:"vip_van",tag:"TOURISM",
+  desc:"High-roof Chattogram-to-Cox's Bazar tourist van with luggage carrier and plush suspension.",
+  color:0xe5e7eb,max:148,accel:19,brake:88,handling:0.95,mass:1.28,
+  wheelbase:2.95,width:2.04,length:4.95,suspStiff:34,suspDamp:7.0,drivetrain:"RWD"
+ },
+ {
+  name:"LUXURY DOUBLE-DECKER COACH",type:"double_decker",tag:"MEGA BUS",
+  desc:"Twin-deck Chattogram-Cox's Bazar luxury express coach with panoramic upper windshield.",
+  color:0x991b1b,max:122,accel:12,brake:72,handling:0.70,mass:2.45,
+  wheelbase:5.60,width:2.55,length:9.20,suspStiff:25,suspDamp:5.6,drivetrain:"RWD"
  }
 ];
 
@@ -1838,6 +1906,41 @@ const missions=[
   difficulty:"HARD",
   desc:"Deliver fragile port cargo 15.0 KM toward Rangamati while keeping Cargo Stability above 50%.",
   type:"cargo_delivery",targetKm:15.0,minStability:50,reward:11000
+ },
+ {
+  id:"patenga_coastal_run",
+  title:"AGRABAD TO PATENGA COASTAL RUN",
+  difficulty:"MEDIUM",
+  desc:"Drive 4.5 KM along the Agrabad Port & Patenga Sea Beach express corridor cleanly.",
+  type:"no_crash_distance",targetKm:4.5,maxCrashes:1,reward:4200
+ },
+ {
+  id:"chander_gari_climb",
+  title:"RANGAMATI CHANDER GARI CLIMB",
+  difficulty:"HARD",
+  desc:"Climb 10.0 KM through Ghagra, Sitapahar & Kaptai Lake hills with under 35% damage.",
+  type:"distance_clean",targetKm:10.0,maxDamage:35,reward:9500
+ },
+ {
+  id:"marine_drive_marathon",
+  title:"COX'S BAZAR MARINE DRIVE TOUR",
+  difficulty:"MEDIUM",
+  desc:"Cruise 11.0 KM along Kolatoli, Himchari & Inani Coral Beach with zero traffic fines.",
+  type:"no_fine_distance",targetKm:11.0,reward:8000
+ },
+ {
+  id:"night_tunnel_cargo",
+  title:"KARNAPHULI TUNNEL NIGHT EXPRESS",
+  difficulty:"HARD",
+  desc:"Haul port freight 8.0 KM past Patiya & Sangu Bridge with Cargo Stability above 60%.",
+  type:"cargo_delivery",targetKm:8.0,minStability:60,reward:7800
+ },
+ {
+  id:"metro_rush_sprint",
+  title:"NEW MARKET TO BAHADDARHAT SPRINT",
+  difficulty:"MEDIUM",
+  desc:"Cross 7.5 KM of Chattogram Metro rush traffic within 240 seconds.",
+  type:"timed_distance",targetKm:7.5,timeLimit:240,maxDamage:45,reward:5500
  }
 ];
 
@@ -1846,32 +1949,32 @@ const BRANCH_ROUTES=[
   id:"branch_agrabad",
   name:"AGRABAD WTC & JAMBURI PARK",
   bn:"আগ্রাবাদ ওয়ার্ল্ড ট্রেড সেন্টার ও জাম্বুরি পার্ক",
-  entryM:3550,
-  exitM:4550,
+  entryM:2550,
+  exitM:3450,
   side:-1,
   maxOffset:48,
   theme:"agrabad",
-  entryNode:"loc_2",
-  exitNode:"loc_3"
+  entryNode:"loc_1",
+  exitNode:"loc_2"
  },
  {
   id:"branch_patenga",
   name:"CEPZ - PATENGA & TUNNEL - PARKI BEACH",
   bn:"ইপিজেড - পতেঙ্গা সী বিচ, টানেল ও পারকি বিচ",
-  entryM:4900,
-  exitM:6250,
+  entryM:3700,
+  exitM:4900,
   side:-1,
   maxOffset:56,
   theme:"beach",
   entryNode:"loc_2",
-  exitNode:"loc_4"
+  exitNode:"loc_3"
  },
  {
   id:"branch_crb",
   name:"CRB HILL & SHIRISH TOLA LOOP",
   bn:"সিআরবি হিল ও শিরীষতলা",
-  entryM:5650,
-  exitM:6450,
+  entryM:5300,
+  exitM:6050,
   side:-1,
   maxOffset:44,
   theme:"crb",
@@ -1882,20 +1985,20 @@ const BRANCH_ROUTES=[
   id:"branch_foys",
   name:"AK KHAN - FOY'S LAKE & CITY GATE",
   bn:"একে খান - ফয়'স লেক ও সিটি গেট",
-  entryM:10800,
-  exitM:11850,
+  entryM:9100,
+  exitM:9950,
   side:-1,
   maxOffset:50,
   theme:"foys",
-  entryNode:"loc_6",
-  exitNode:"loc_7"
+  entryNode:"loc_5",
+  exitNode:"loc_6"
  },
  {
   id:"branch_sitakunda",
   name:"BHATIARI LAKES & SITAKUNDA ECO PARK",
   bn:"ভাটিয়ারী লেক ও সীতাকুণ্ড চন্দ্রনাথ পাহাড়",
-  entryM:12900,
-  exitM:14050,
+  entryM:13250,
+  exitM:14150,
   side:-1,
   maxOffset:54,
   theme:"sitakunda",
@@ -2244,11 +2347,11 @@ function getFlyoverSlope(meters){
 }
 
 function isInKarnaphuliTunnel(meters){
- return meters>=5420&&meters<=5820;
+ return meters>=98500&&meters<=98950;
 }
 
 function isSpecialZoneAt(meters){
- if(meters>=5400&&meters<=5840)return true;
+ if(meters>=98480&&meters<=98970)return true;
  if(getFlyoverDeckY(meters)>0.05)return true;
  for(const cp of policeCheckpoints){
   if(Math.abs(meters-cp.meters)<54)return true;
@@ -2289,7 +2392,7 @@ let selectedVehicle=0;
 let activeMissionIndex=0;
 let completedMissions=[];
 let ownedVehicles=new Set([0,2,4,5,10]);
-const VEHICLE_PRICES=[0,8500,0,6500,0,0,4200,12000,7500,9800,0,14500,11000,16000,13500];
+const VEHICLE_PRICES=[0,8500,0,6500,0,0,4200,12000,7500,9800,0,14500,11000,16000,13500,5500,8200,18500];
 let coins=2500;
 let totalCollisions=0;
 let totalFines=0;
@@ -2426,6 +2529,7 @@ let activeRoadblock=null;
 let lastBusBoardTime=0;
 let timeOfDay="day";
 let timeMode="manual";
+let autoCycleClock=0.25;
 let graphicsQuality="ultra";
 
 let fuel=100;
@@ -2520,7 +2624,10 @@ const VEHICLE_DYNAMICS_BY_TYPE={
  covered_van:{dragCoeff:0.00112,rollRes:0.60,engineBrake:0.64,cogHeight:1.40,latStiff:0.76,steerSpeedScale:0.66},
  minibus:{dragCoeff:0.00096,rollRes:0.55,engineBrake:0.70,cogHeight:1.28,latStiff:0.82,steerSpeedScale:0.74},
  police_car:{dragCoeff:0.00048,rollRes:0.40,engineBrake:0.88,cogHeight:0.76,latStiff:1.12,steerSpeedScale:1.02},
- ambulance:{dragCoeff:0.00078,rollRes:0.50,engineBrake:0.76,cogHeight:1.16,latStiff:0.92,steerSpeedScale:0.86}
+ ambulance:{dragCoeff:0.00078,rollRes:0.50,engineBrake:0.76,cogHeight:1.16,latStiff:0.92,steerSpeedScale:0.86},
+ chander_gari:{dragCoeff:0.00086,rollRes:0.50,engineBrake:0.82,cogHeight:1.15,latStiff:0.92,steerSpeedScale:0.90},
+ vip_van:{dragCoeff:0.00078,rollRes:0.48,engineBrake:0.78,cogHeight:1.12,latStiff:0.92,steerSpeedScale:0.86},
+ double_decker:{dragCoeff:0.00120,rollRes:0.64,engineBrake:0.60,cogHeight:1.52,latStiff:0.72,steerSpeedScale:0.62}
 };
 
 function getTunedVehicleStats(){
@@ -4468,6 +4575,80 @@ function buildPlayerVehicle(){
   for(const x of [-1.14,1.14])for(const z of [-2.25,2.15]){
    const w=makeWheel(x,z,.46);if(z<0)frontWheels.push(w);
   }
+  buildDriver();
+  if(typeof buildCockpitInterior==="function")buildCockpitInterior();
+  syncHeadlightVisuals();
+  return;
+ }
+
+ if(fallbackV.type==="vip_van"){
+  addBox(vehicleBody,2.04,.28,4.95,interiorMat,0,.52,0);
+  addBox(vehicleBody,2.02,.88,4.88,carPaint,0,1.02,0);
+  addBox(vehicleBody,1.88,.76,3.60,M.glass,0,1.78,-0.10);
+  addBox(vehicleBody,1.94,.14,3.70,carPaint,0,2.20,-0.10);
+  addBox(vehicleBody,1.76,.08,2.60,M.steel,0,2.32,0.20);
+  addBox(vehicleBody,1.40,.36,1.20,M.tarpBlue,0,2.52,0.50);
+  for(const x of [-.75,.75]){
+   headlightBulbs.push(addBox(vehicleBody,.40,.18,.08,M.headLampOff,x,.92,-2.45));
+   brakeLamps.push(addBox(vehicleBody,.38,.18,.08,M.darkRed,x,.92,2.45));
+   reverseLamps.push(addBox(vehicleBody,.18,.11,.08,M.headLampOff,x*0.58,.92,2.45));
+  }
+  for(const x of [-1.02,1.02])for(const z of [-1.58,1.58]){
+   const w=makeWheel(x,z,.41);if(z<0)frontWheels.push(w);
+  }
+  attachBangladeshiLicensePlate(vehicleBody,"vip_van",playerVehicleDims);
+  buildDriver();
+  if(typeof buildCockpitInterior==="function")buildCockpitInterior();
+  syncHeadlightVisuals();
+  return;
+ }
+
+ if(fallbackV.type==="double_decker"){
+  addBox(vehicleBody,2.54,.36,9.10,interiorMat,0,.58,0);
+  addBox(vehicleBody,2.52,1.65,9.00,carPaint,0,1.56,0);
+  addBox(vehicleBody,2.52,1.65,8.80,carPaint,0,3.20,0.05);
+  addBox(vehicleBody,2.56,.22,9.05,M.gold,0,2.38,0);
+  addBox(vehicleBody,2.36,.82,7.80,M.glass,0,1.75,-0.15);
+  addBox(vehicleBody,2.36,.95,7.60,M.glass,0,3.35,-0.15);
+  addBox(vehicleBody,2.32,.95,.12,M.glass,0,3.35,-4.38);
+  addBox(vehicleBody,2.32,.85,.12,M.glass,0,1.75,-4.48);
+  for(const x of [-.92,.92]){
+   headlightBulbs.push(addBox(vehicleBody,.46,.20,.08,M.headLampOff,x,.92,-4.52));
+   brakeLamps.push(addBox(vehicleBody,.46,.20,.08,M.darkRed,x,.95,4.52));
+   reverseLamps.push(addBox(vehicleBody,.22,.12,.08,M.headLampOff,x*0.60,.95,4.52));
+  }
+  for(const x of [-1.26,1.26])for(const z of [-3.05,1.25,3.05]){
+   const w=makeWheel(x,z,.52);if(z<0)frontWheels.push(w);
+  }
+  attachBangladeshiLicensePlate(vehicleBody,"double_decker",playerVehicleDims);
+  buildDriver();
+  if(typeof buildCockpitInterior==="function")buildCockpitInterior();
+  syncHeadlightVisuals();
+  return;
+ }
+
+ if(fallbackV.type==="chander_gari"){
+  addBox(vehicleBody,2.04,.30,4.55,interiorMat,0,.56,0);
+  addBox(vehicleBody,2.02,.76,4.45,carPaint,0,1.04,0);
+  addBox(vehicleBody,1.92,.14,1.35,carPaint,0,1.46,-1.45);
+  addBox(vehicleBody,1.82,.56,.10,M.glass,0,1.72,-0.82);
+  addBox(vehicleBody,1.86,.10,2.75,M.tarpGreen,0,2.14,0.68);
+  for(const sx of [-0.90,0.90]){
+   for(const sz of [-0.75,0.65,2.05]){
+    addCylinder(vehicleBody,.045,0.72,M.steel,sx,1.76,sz);
+   }
+  }
+  addBox(vehicleBody,1.98,.18,.22,M.black,0,.56,-2.32);
+  addCylinder(vehicleBody,.34,.22,rubber,0,1.05,2.30);
+  for(const x of [-.72,.72]){
+   headlightBulbs.push(addBox(vehicleBody,.32,.18,.08,M.headLampOff,x,1.02,-2.26));
+   brakeLamps.push(addBox(vehicleBody,.30,.16,.08,M.darkRed,x,.96,2.26));
+   reverseLamps.push(addBox(vehicleBody,.16,.10,.08,M.headLampOff,x*0.56,.96,2.26));
+  }
+  for(const x of [-1.04,1.04])for(const z of [-1.45,1.45]){
+   const w=makeWheel(x,z,.46);if(z<0)frontWheels.push(w);
+  }
+  attachBangladeshiLicensePlate(vehicleBody,"chander_gari",playerVehicleDims);
   buildDriver();
   if(typeof buildCockpitInterior==="function")buildCockpitInterior();
   syncHeadlightVisuals();
@@ -6930,6 +7111,8 @@ function createTrafficVehicle(type,laneOffset,z,direction=1,useFlyover=false){
   w=2.55;h=2.75;l=7.2;color=0x5d6963;
  }else if(type==="PICKUP"){
   w=2.0;h=1.1;l=4.4;color=0x2d4b6e;
+ }else if(type==="CHANDER_GARI"){
+  w=2.04;h=1.45;l=4.55;color=0x1e4d2b;
  }else if(type==="MICROBUS"||type==="AMBULANCE"){
   w=2.05;h=1.85;l=4.75;color=type==="AMBULANCE"?0xf5f5f5:0xd8d8d8;
  }
@@ -6937,7 +7120,10 @@ function createTrafficVehicle(type,laneOffset,z,direction=1,useFlyover=false){
  const paint=getTrafficPaintMat(color);
  addBox(group,w,h,l,paint,0,h/2,0);
 
- if(type==="AMBULANCE"){
+ if(type==="CHANDER_GARI"){
+  addBox(group,w*.90,.14,l*.62,M.tarpGreen,0,h+.52,0.5);
+  addBox(group,w*.86,.48,.08,M.glass,0,h+.24,-0.8);
+ }else if(type==="AMBULANCE"){
   addBox(group,w*1.01,.28,l*0.98,M.red,0,h*.55,0);
   const b1=addBox(group,.4,.18,.25,M.policeBeaconRed,-.4,h+.18,-.8);
   const b2=addBox(group,.4,.18,.25,M.policeBeaconBlue,.4,h+.18,-.8);
@@ -7139,7 +7325,8 @@ const TRAFFIC_BEHAVIORS={
  CAR:      {minSpd:11.0,maxSpd:19.5, accelRate:3.0, brakeRate:5.6, laneRate:2.2, minGap:5.5, headway:1.25, canOvertake:true,  prefLane:"inner", curvePenalty:0.40},
  MICROBUS: {minSpd:10.5,maxSpd:17.5, accelRate:2.6, brakeRate:5.0, laneRate:2.0, minGap:5.8, headway:1.30, canOvertake:true,  prefLane:"inner", curvePenalty:0.45},
  BIKE:     {minSpd:13.0,maxSpd:21.5, accelRate:4.2, brakeRate:6.2, laneRate:3.1, minGap:4.0, headway:1.00, canOvertake:true,  prefLane:"any",   curvePenalty:0.35},
- AMBULANCE:{minSpd:16.5,maxSpd:22.5, accelRate:3.5, brakeRate:5.8, laneRate:2.5, minGap:6.0, headway:1.15, canOvertake:true,  prefLane:"inner", curvePenalty:0.40}
+ AMBULANCE:{minSpd:16.5,maxSpd:22.5, accelRate:3.5, brakeRate:5.8, laneRate:2.5, minGap:6.0, headway:1.15, canOvertake:true,  prefLane:"inner", curvePenalty:0.40},
+ CHANDER_GARI:{minSpd:9.0,maxSpd:14.5, accelRate:2.4, brakeRate:4.6, laneRate:1.8, minGap:5.5, headway:1.30, canOvertake:true,  prefLane:"any",   curvePenalty:0.45}
 };
 
 const LANES_FLY_OUT=Object.freeze([-2.5]);
@@ -7194,7 +7381,7 @@ function createTraffic(){
  let cursorOffset=65;
 
  for(let i=0;i<CONFIG.TRAFFIC_COUNT;i++){
-  const type=trafficTypes[Math.floor(Math.random()*trafficTypes.length)];
+  const type=typeof pickZoneTrafficType==="function"?pickZoneTrafficType(distance):trafficTypes[Math.floor(Math.random()*trafficTypes.length)];
   let direction=Math.random()>.42?-1:1;
   const useFlyover=(i%4===0)&&type!=="RICKSHAW"&&type!=="BUS"&&type!=="CITYBUS"&&type!=="LEGUNA"&&type!=="TRUCK"&&type!=="CONTAINER";
   // Natural Bangladesh traffic clustering: platoons + open highway gaps
@@ -7977,6 +8164,7 @@ function updateHighwayEvents(dt){
  }
 
  updatePassengerSystem();
+ if(typeof checkZoneDiscoveryAndRest==="function")checkZoneDiscoveryAndRest(dt);
  updateBusBayBoarding();
  updateAutoWeatherCycle(dt);
  updateAutoEnvironment(dt);
@@ -10327,7 +10515,8 @@ function updatePlayerStep(dt,isFinalStep){
    }
   }
  }
- const leftLimit=activeRoadW/2+0.65+leftExtra+branchMouthExtra;
+ const expresswayExtra=(onExpresswayViaduct||(distance>=3690&&distance<=7110))?16.5:0;
+ const leftLimit=activeRoadW/2+0.65+leftExtra+branchMouthExtra+expresswayExtra;
  const roadLimit=activeRoadW/2+0.65;
  if(roadOffset>roadLimit){
   roadOffset=roadLimit;
@@ -11742,6 +11931,11 @@ function showProfile(){
   <div class="info-row"><span>CURRENT LOCATION</span><span>${getArea(distance).name}</span></div>
   <div class="line"></div>
   ${achHtml}
+  <div class="line"></div>
+  <div class="info-row"><span>ZONES DISCOVERED</span><span>${discoveredZones.size} / ${locations.length}</span></div>
+  <div class="info-row"><span>ENGINE OIL TEMP</span><span>${Math.round(vehicleTelemetry.oilTemp)}°C</span></div>
+  <div class="info-row"><span>BATTERY VOLTAGE</span><span>${vehicleTelemetry.batteryVolts.toFixed(1)} V</span></div>
+  <div class="info-row"><span>BRAKE PAD LIFE</span><span>${Math.round(vehicleTelemetry.brakePadLife)}%</span></div>
  `;
 }
 
@@ -12507,6 +12701,8 @@ function initializeWorld(){
 
  buildBengaliBillboardTextures();
  buildPlayerVehicle();
+ setupFogLightsOnVehicle();
+ attachCockpitNavScreen();
  updateCharacter();
  applyEnvironment(false);
  applyGraphics();
@@ -12861,7 +13057,7 @@ buildCockpitInterior();
 // Drivable Karnaphuli Tunnel directly on main corridor (2,050m - 2,450m)
 function createKarnaphuliTunnelSegment(parent,sliceStartM,sliceEndM,chunkCenter){
  const midM=(sliceStartM+sliceEndM)*0.5;
- if(midM<5420||midM>5820)return;
+ if(midM<98500||midM>98950)return;
  const worldZ=-midM;
  const cx=getRoadCenterX(worldZ);
  const ang=getRoadTangentAngle(worldZ);
@@ -12904,7 +13100,7 @@ function createKarnaphuliTunnelSegment(parent,sliceStartM,sliceEndM,chunkCenter)
  }
 
  // Portal Bengali signage at tunnel entrance (5420m) and exit (5820m)
- if(midM<5430||midM>5810){
+ if(midM<98515||midM>98935){
   addBox(tGroup,rw+2.4,2.1,0.45,M.green,0,6.6,0);
   const pTex=getCachedCanvasTexture("karnaphuli-tunnel-portal",1024,180,(ctx)=>{
    ctx.fillStyle="#0d3b24";ctx.fillRect(0,0,1024,180);
@@ -12918,8 +13114,8 @@ function createKarnaphuliTunnelSegment(parent,sliceStartM,sliceEndM,chunkCenter)
    new THREE.PlaneGeometry(rw+1.8,1.85),
    getCachedCanvasMaterial("karnaphuli-tunnel-portal",pTex)
   );
-  pFace.position.set(0,6.6,midM<5430?0.26:-0.26);
-  if(midM>5810)pFace.rotation.y=Math.PI;
+  pFace.position.set(0,6.6,midM<98515?0.26:-0.26);
+  if(midM>98935)pFace.rotation.y=Math.PI;
   tGroup.add(pFace);
  }
 
@@ -13220,9 +13416,9 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
   }
  }
 
- // Patenga Sea Beach & Elevated Expressway Coastline (4,900m - 6,100m)
- if(endM>4900&&startM<6100){
-  const mid=(Math.max(startM,4900)+Math.min(endM,6100))*.5;
+ // Patenga Sea Beach & Elevated Expressway Coastline (3,700m - 4,900m)
+ if(endM>3700&&startM<4900){
+  const mid=(Math.max(startM,3700)+Math.min(endM,4900))*.5;
   const f=getRoadFrame(mid);
   const rw=getZoneRoadWidth(mid);
   const sea=new THREE.Mesh(new THREE.PlaneGeometry(240,Math.max(40,endM-startM+4)),M.lake);
@@ -13236,12 +13432,12 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
   beach.position.set(f.cx-f.rightX*(rw/2+12),f.y-0.5,(f.z-chunkCenter)-f.rightZ*(rw/2+12));
   parent.add(beach);
   for(let tb=-80;tb<=80;tb+=28){
-   const tm=THREE.MathUtils.clamp(mid+tb,4910,6090);
+   const tm=THREE.MathUtils.clamp(mid+tb,3710,4890);
    const tf=getRoadFrame(tm);
    const b=addBox(parent,2.4,1.6,2.4,M.flyoverConcrete,tf.cx-tf.rightX*(rw/2+19),tf.y-0.3,(tf.z-chunkCenter)-tf.rightZ*(rw/2+19));
    b.rotation.y=tf.angle;
   }
-  if(mid>5100&&mid<5900){
+  if(mid>3900&&mid<4750){
    const ship=new THREE.Group();
    addBox(ship,8,4.2,34,M.black,0,2.1,0);
    addBox(ship,7.6,1.2,32,M.trainRed,0,0.8,0);
@@ -13254,9 +13450,9 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
   createStreetFoodCart(parent,f.cx-f.rightX*(rw/2+4.2),f.y,(f.z-chunkCenter)-f.rightZ*(rw/2+4.2),f.angle+Math.PI/2);
  }
 
- // Agrabad / Karnaphuli Riverfront & Port Container Yard Corridor (4.9km - 6.1km)
- if(endM>4900&&startM<6100){
-  const mid=(Math.max(startM,4900)+Math.min(endM,6100))*.5;
+ // Agrabad / Karnaphuli Riverfront & Port Container Yard Corridor (2.55km - 3.45km)
+ if(endM>2550&&startM<3450){
+  const mid=(Math.max(startM,2550)+Math.min(endM,3450))*.5;
   const f=getRoadFrame(mid);
   const river=new THREE.Mesh(new THREE.PlaneGeometry(180,Math.max(30,endM-startM+2)),M.lake);
   river.rotation.x=-Math.PI/2;
@@ -13273,7 +13469,7 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
    placeAtRoadNormal(box,cMeters,chunkCenter,cLat);
    parent.add(box);
   }
-  if(mid>5050&&mid<5750){
+  if(mid>2650&&mid<3350){
    const crane=new THREE.Group();
    addBox(crane,1.0,14,.9,M.trainRed,-18,7,0);
    addBox(crane,1.0,14,.9,M.trainRed,18,7,0);
@@ -13283,8 +13479,8 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
    parent.add(crane);
   }
  }
- if(4950>=startM&&4950<endM){
-  createBengaliRoadsideBoard(parent,4950,chunkCenter,"আগ্রাবাদ ও কর্ণফুলী পোর্ট স্পার");
+ if(2600>=startM&&2600<endM){
+  createBengaliRoadsideBoard(parent,2600,chunkCenter,"আগ্রাবাদ ও কর্ণফুলী পোর্ট স্পার",-1);
  }
  // Chattogram Railway Station (Station Road / New Market ~450m)
  if(450>=startM&&450<endM){
@@ -13625,23 +13821,25 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
 
  // Local Bengali businesses, advisory signs & Chattogram Neighborhood Signboards
  const localBoards=[
-  {m:160,label:"সামনে বাজার • ধীরে চলুন"},
-  {m:1100,label:"আগ্রাবাদ ও সিইপিজেড সংযোগ"},
-  {m:3950,label:"রাস্তা মেরামতের কাজ চলছে"},
-  {m:5100,label:"জামালখান ও আন্দরকিল্লা"},
-  {m:10200,label:"সামনে স্কুল • ধীরে চলুন"},
-  {m:13600,label:"চকবাজার মোড় • পার্কিং"},
-  {m:16200,label:"হাসপাতাল • পাঁচলাইশ"},
-  {m:19000,label:"জিইসি মোড় • মেজবান বাড়ি"},
-  {m:28200,label:"মুরাদপুর • বাস স্টপ"},
-  {m:35800,label:"কালুরঘাট সেতু সংযোগ সড়ক"},
-  {m:39600,label:"অক্সিজেন মোড় • রাঙামাটি"},
-  {m:40200,label:"পেট্রোল ও সিএনজি পাম্প"},
-  {m:68500,label:"কাপ্তাই • রাঙামাটি"}
+  {m:160,label:"নিউ মার্কেট • সামনে বাজার"},
+  {m:1100,label:"কোতোয়ালী ও আন্দরকিল্লা সংযোগ"},
+  {m:2950,label:"চকবাজার ও জামালখান মোড়"},
+  {m:5150,label:"টাইগারপাস • বাটালি হিল"},
+  {m:7100,label:"লালখান বাজার ফ্লাইওভার"},
+  {m:10350,label:"জিইসি মোড় • স্যানমার ওশান সিটি"},
+  {m:14350,label:"মুরাদপুর • পাঁচলাইশ হাসপাতাল"},
+  {m:16650,label:"বহদ্দারহাট • উত্তর ও দক্ষিণ সংযোগ"},
+  {m:20850,label:"অক্সিজেন মোড় • রাঙ্গামাটি সড়ক"},
+  {m:30850,label:"হাটহাজারী বাজার • ধীরে চলুন"},
+  {m:43850,label:"রাউজান • পাহাড়ি প্রবেশমুখ"},
+  {m:68500,label:"ঘাগড়া ও কাপ্তাই • রাঙ্গামাটি"},
+  {m:95850,label:"পটিয়া • দক্ষিণ চট্টগ্রাম মহাসড়ক"},
+  {m:129800,label:"কক্সবাজার কলাতলী • মেরিন ড্রাইভ"}
  ];
  for(const board of localBoards)if(board.m>=startM&&board.m<endM)createBengaliRoadsideBoard(parent,board.m,chunkCenter,board.label);
 
  // Pedestrian footbridges (placed strictly outside flyover zones!)
+ if(typeof createCorridorLandmarksExtended==="function")createCorridorLandmarksExtended(parent,startM,endM,chunkCenter);
  const bridges=FOOTBRIDGE_METERS;
  for(const m of bridges){
   if(m<startM||m>=endM)continue;
@@ -14250,7 +14448,6 @@ function updatePooledStreetLights(){
  }
 }
 
-let autoCycleClock=0.25;
 const _cSkyNight=new THREE.Color(0x060c16);
 const _cSkyPreDawn=new THREE.Color(0x1f2847);
 const _cSkySunrise=new THREE.Color(0xdf8b63);
@@ -15514,6 +15711,3511 @@ function updateWindLeavesAndMist(dt){
    p.mesh.scale.multiplyScalar(1.015);
   }
  }
+}
+
+
+/* =========================================================
+   ZONE-BY-ZONE REALISTIC ENVIRONMENT & 4-CORRIDOR SYSTEM
+   ========================================================= */
+
+const CORRIDOR_NETWORK = [
+ {
+  id: "corridor_metro",
+  name: "CHATTOGRAM METRO EXPRESS",
+  bn: "চট্টগ্রাম মেট্রো এক্সপ্রেস",
+  startM: 0,
+  endM: 16800,
+  distanceKm: 16.8,
+  roadType: "6-Lane Urban + 4 Flyovers",
+  difficulty: "MEDIUM",
+  summary: "নিউ মার্কেট → কোতোয়ালী → চকবাজার → টাইগারপাস → জিইসি → মুরাদপুর → বহদ্দারহাট",
+  startIdx: 0,
+  destIdx: 9
+ },
+ {
+  id: "corridor_north_hill",
+  name: "NORTH HILL & RANGAMATI EXPEDITION",
+  bn: "উত্তর চট্টগ্রাম ও রাঙ্গামাটি পাহাড়ি পথ",
+  startM: 16800,
+  endM: 95000,
+  distanceKm: 78.2,
+  roadType: "2-Lane Winding Mountain Highway",
+  difficulty: "EXPERT",
+  summary: "বহদ্দারহাট → অক্সিজেন → চবি ১ নং গেট → হাটহাজারী → রাউজান → বেতবুনিয়া → কাপ্তাই ও রাঙ্গামাটি",
+  startIdx: 9,
+  destIdx: 16
+ },
+ {
+  id: "corridor_south_marine",
+  name: "SOUTH N1 & COX'S BAZAR MARINE DRIVE",
+  bn: "দক্ষিণ চট্টগ্রাম ও কক্সবাজার মেরিন ড্রাইভ",
+  startM: 96000,
+  endM: 143000,
+  distanceKm: 47.0,
+  roadType: "N1 Highway + Coastal Marine Drive",
+  difficulty: "HARD",
+  summary: "শাহ আমানত/টানেল → পটিয়া → দোহাজারী শঙ্খ সেতু → চুনতি অভয়ারণ্য → চকরিয়া → কক্সবাজার → হিমছড়ি → ইনানী",
+  startIdx: 17,
+  destIdx: 23
+ },
+ {
+  id: "corridor_port_tunnel",
+  name: "AGRABAD PORT, PATENGA & TUNNEL LOOP",
+  bn: "আগ্রাবাদ পোর্ট, পতেঙ্গা সী-বিচ ও কর্ণফুলী টানেল",
+  startM: 2550,
+  endM: 4900,
+  distanceKm: 12.5,
+  roadType: "Port Industrial + Coastal Expressway + Tunnel",
+  difficulty: "MEDIUM",
+  summary: "আগ্রাবাদ WTC → জাম্বুরি পার্ক → ইপিজেড → পতেঙ্গা সী-বিচ → কর্ণফুলী টানেল সংযোগ",
+  startIdx: 1,
+  destIdx: locations.length + 1
+ }
+];
+
+const ZONE_ENVIRONMENT_PROFILES = {
+ newmarket: {
+  labelBn: "নিউ মার্কেট বাণিজ্যিক এলাকা",
+  fogMult: 1.05,
+  potholeRisk: 0.28,
+  trafficWeights: { RICKSHAW: 24, CNG: 26, TOMTOM: 14, CITYBUS: 10, LEGUNA: 12, CAR: 8, BIKE: 6 },
+  ambientNote: "ব্যস্ত বাজার, রিকশা ও সিএনজি হর্ন"
+ },
+ kotwali: {
+  labelBn: "কোতোয়ালী ও ঐতিহাসিক আন্দরকিল্লা",
+  fogMult: 1.0,
+  potholeRisk: 0.22,
+  trafficWeights: { RICKSHAW: 20, CNG: 24, CAR: 14, CITYBUS: 14, LEGUNA: 12, BIKE: 10, MICROBUS: 6 },
+  ambientNote: "লালদিঘি ও আন্দরকিল্লা পুরাতন শহর"
+ },
+ chawkbazar: {
+  labelBn: "জামালখান ও চকবাজার কৃষ্ণচূড়া সড়ক",
+  fogMult: 0.96,
+  potholeRisk: 0.18,
+  trafficWeights: { RICKSHAW: 18, CNG: 22, CAR: 18, BIKE: 14, CITYBUS: 12, MICROBUS: 10, LEGUNA: 6 },
+  ambientNote: "কোচিং-কলেজ ও কৃষ্ণচূড়া গাছের সারি"
+ },
+ tigerpass: {
+  labelBn: "টাইগারপাস ও বাটালি হিল",
+  fogMult: 1.12,
+  potholeRisk: 0.08,
+  trafficWeights: { CAR: 26, MICROBUS: 16, CNG: 18, CITYBUS: 14, BUS: 10, BIKE: 12, AMBULANCE: 4 },
+  ambientNote: "পাহাড়ি বাঁক ও শতবর্ষী শিরীষ ছায়া"
+ },
+ lalkhan: {
+  labelBn: "লালখান বাজার ফ্লাইওভার সংযোগ",
+  fogMult: 1.0,
+  potholeRisk: 0.12,
+  trafficWeights: { CAR: 28, CNG: 20, CITYBUS: 16, MICROBUS: 14, BIKE: 12, LEGUNA: 6, PICKUP: 4 },
+  ambientNote: "উড়ালসড়ক ও শহরের মূল সংযোগ"
+ },
+ wasa: {
+  labelBn: "ওয়াসা মোড়",
+  fogMult: 1.0,
+  potholeRisk: 0.10,
+  trafficWeights: { CAR: 30, CNG: 20, MICROBUS: 16, CITYBUS: 14, BIKE: 12, PICKUP: 5, AMBULANCE: 3 },
+  ambientNote: "ফোয়ারা চত্বর ও কর্পোরেট ট্রাফিক"
+ },
+ gec: {
+  labelBn: "জিইসি মোড় ও সিডিএ এভিনিউ",
+  fogMult: 0.95,
+  potholeRisk: 0.08,
+  trafficWeights: { CAR: 32, MICROBUS: 18, CNG: 16, CITYBUS: 14, BIKE: 12, BUS: 5, AMBULANCE: 3 },
+  ambientNote: "আধুনিক শপিং মল ও উজ্জ্বল সড়কবাতি"
+ },
+ "2nogate": {
+  labelBn: "২ নং গেট ও বিপ্লব উদ্যান",
+  fogMult: 1.0,
+  potholeRisk: 0.12,
+  trafficWeights: { CAR: 24, CITYBUS: 18, CNG: 20, LEGUNA: 12, BIKE: 14, MICROBUS: 8, PICKUP: 4 },
+  ambientNote: "বহুমুখী মোড় ও রেলক্রসিং সতর্কতা"
+ },
+ muradpur: {
+  labelBn: "মুরাদপুর ও পাঁচলাইশ",
+  fogMult: 1.04,
+  potholeRisk: 0.24,
+  trafficWeights: { CITYBUS: 20, CNG: 22, LEGUNA: 16, CAR: 16, RICKSHAW: 12, BIKE: 10, AMBULANCE: 4 },
+  ambientNote: "জলাবদ্ধতা-প্রবণ ব্যস্ত মোড়"
+ },
+ bahaddarhat: {
+  labelBn: "বহদ্দারহাট টার্মিনাল ও মেগা জংশন",
+  fogMult: 1.06,
+  potholeRisk: 0.25,
+  trafficWeights: { BUS: 20, CITYBUS: 18, LEGUNA: 16, CNG: 18, TRUCK: 10, CAR: 10, RICKSHAW: 8 },
+  ambientNote: "আন্তঃজেলা বাস টার্মিনাল ও উত্তর-দক্ষিণ মোড়"
+ },
+ oxygen: {
+  labelBn: "অক্সিজেন মোড় হাইওয়ে গেটওয়ে",
+  fogMult: 1.02,
+  potholeRisk: 0.18,
+  trafficWeights: { BUS: 20, TRUCK: 18, CNG: 18, LEGUNA: 14, CAR: 14, PICKUP: 10, BIKE: 6 },
+  ambientNote: "রাঙ্গামাটি ও হাটহাজারী মহাসড়কের প্রবেশদ্বার"
+ },
+ cu_gate: {
+  labelBn: "ফতেহাবাদ ও চবি ১ নং গেট",
+  fogMult: 1.05,
+  potholeRisk: 0.14,
+  trafficWeights: { CITYBUS: 20, CNG: 24, LEGUNA: 16, CAR: 16, BIKE: 14, MICROBUS: 10 },
+  ambientNote: "বিশ্ববিদ্যালয় শাটল ও সবুজ উপশহর"
+ },
+ hathazari: {
+  labelBn: "হাটহাজারী গ্রামীণ ও কৃষি বাজার",
+  fogMult: 1.08,
+  potholeRisk: 0.20,
+  trafficWeights: { CNG: 24, BUS: 18, TRUCK: 16, PICKUP: 14, RICKSHAW: 12, CAR: 10, BIKE: 6 },
+  ambientNote: "সবুজ মাঠ, বটগাছ ও বাজারের ভিড়"
+ },
+ raozan: {
+  labelBn: "রাউজান ও রাবার/চা বাগান",
+  fogMult: 1.15,
+  potholeRisk: 0.15,
+  trafficWeights: { BUS: 22, TRUCK: 18, CAR: 18, PICKUP: 16, CNG: 14, BIKE: 12 },
+  ambientNote: "পাহাড়ি পাদদেশ ও খোলা হাইওয়ে"
+ },
+ kaptai: {
+  labelBn: "রাণীরহাট ও বেতবুনিয়া পাহাড়",
+  fogMult: 1.28,
+  potholeRisk: 0.12,
+  trafficWeights: { CHANDER_GARI: 24, BUS: 18, PICKUP: 18, CAR: 16, MICROBUS: 14, BIKE: 10 },
+  ambientNote: "বাঁশবন, পাহাড়ি ঢাল ও উপগ্রহ কেন্দ্র"
+ },
+ rangamati: {
+  labelBn: "ঘাগড়া, সীতাপাহাড় ও কাপ্তাই লেক",
+  fogMult: 1.42,
+  potholeRisk: 0.14,
+  trafficWeights: { CHANDER_GARI: 30, PICKUP: 18, BUS: 16, MICROBUS: 16, CAR: 12, BIKE: 8 },
+  ambientNote: "কাপ্তাই লেকের বাতাস, ঝরনা ও পাহাড়ি কুয়াশা"
+ },
+ patiya: {
+  labelBn: "পটিয়া ও চন্দনাইশ N1 হাইওয়ে",
+  fogMult: 1.05,
+  potholeRisk: 0.16,
+  trafficWeights: { BUS: 24, CONTAINER: 16, TRUCK: 18, CAR: 16, MICROBUS: 14, CNG: 12 },
+  ambientNote: "দক্ষিণ চট্টগ্রাম এক্সপ্রেস ট্রাফিক"
+ },
+ dohazari: {
+  labelBn: "দোহাজারী ও শঙ্খ নদী সেতু",
+  fogMult: 1.12,
+  potholeRisk: 0.16,
+  trafficWeights: { BUS: 24, TRUCK: 20, PICKUP: 16, CAR: 14, CNG: 14, MICROBUS: 12 },
+  ambientNote: "শঙ্খ নদীর ব্রিজ ও সবজি বাজার"
+ },
+ chunati: {
+  labelBn: "চুনতি বন্যপ্রাণী অভয়ারণ্য",
+  fogMult: 1.32,
+  potholeRisk: 0.10,
+  trafficWeights: { BUS: 24, CAR: 22, MICROBUS: 20, TRUCK: 16, PICKUP: 10, BIKE: 8 },
+  ambientNote: "গভীর বনাঞ্চল ও বন্য হাতি পারাপার সতর্কতা"
+ },
+ chakaria: {
+  labelBn: "চকরিয়া ও ডুলাহাজারা",
+  fogMult: 1.06,
+  potholeRisk: 0.14,
+  trafficWeights: { BUS: 24, CAR: 22, MICROBUS: 18, PICKUP: 14, CNG: 12, TRUCK: 10 },
+  ambientNote: "সাফারি পার্ক সংলগ্ন প্রশস্ত মহাসড়ক"
+ },
+ coxsbazar: {
+  labelBn: "কক্সবাজার ও কলাতলী",
+  fogMult: 1.02,
+  potholeRisk: 0.10,
+  trafficWeights: { CAR: 28, MICROBUS: 22, BUS: 20, CNG: 14, BIKE: 10, TOMTOM: 6 },
+  ambientNote: "পর্যটন শহর ও সামুদ্রিক বাতাস"
+ },
+ marinedrive: {
+  labelBn: "হিমছড়ি মেরিন ড্রাইভ",
+  fogMult: 1.10,
+  potholeRisk: 0.06,
+  trafficWeights: { CAR: 32, BIKE: 24, MICROBUS: 20, BUS: 14, CNG: 10 },
+  ambientNote: "একপাশে বঙ্গোপসাগর, অন্যপাশে হিমছড়ি পাহাড়"
+ },
+ inani: {
+  labelBn: "ইনানী কোরাল বিচ",
+  fogMult: 1.12,
+  potholeRisk: 0.05,
+  trafficWeights: { CAR: 34, BIKE: 26, MICROBUS: 22, CNG: 10, BUS: 8 },
+  ambientNote: "প্রবাল পাথর ও সমুদ্রের গর্জন"
+ }
+};
+
+function getZoneEnvironment(meters) {
+ const area = getArea(meters);
+ return ZONE_ENVIRONMENT_PROFILES[area.zone] || ZONE_ENVIRONMENT_PROFILES.newmarket;
+}
+
+function pickZoneTrafficType(meters) {
+ const profile = getZoneEnvironment(meters);
+ const weights = profile && profile.trafficWeights;
+ if (!weights) return trafficTypes[Math.floor(Math.random() * trafficTypes.length)];
+ let total = 0;
+ const entries = Object.entries(weights);
+ for (let i = 0; i < entries.length; i++) total += entries[i][1];
+ let r = Math.random() * total;
+ for (let i = 0; i < entries.length; i++) {
+  r -= entries[i][1];
+  if (r <= 0) return entries[i][0];
+ }
+ return entries[0][0];
+}
+
+function renderCorridorCardsInGps() {
+ const gpsPanel = document.querySelector("#gpsOverlay .panel");
+ if (!gpsPanel) return;
+ let box = document.getElementById("corridorQuickCards");
+ if (!box) {
+  box = document.createElement("div");
+  box.id = "corridorQuickCards";
+  box.style.cssText = "margin:8px 0 10px;text-align:left;max-height:170px;overflow-y:auto;";
+  const lineEl = gpsPanel.querySelector(".line");
+  if (lineEl && lineEl.nextSibling) gpsPanel.insertBefore(box, lineEl.nextSibling);
+  else gpsPanel.prepend(box);
+ }
+ box.innerHTML = `<div style="font-size:9.5px;font-weight:900;color:var(--gold2);letter-spacing:.8px;margin-bottom:6px">REALISTIC CHATTOGRAM CORRIDORS (দ্রুত রুট নির্বাচন)</div>`;
+ CORRIDOR_NETWORK.forEach(cor => {
+  const card = document.createElement("div");
+  card.className = "contract-card";
+  card.style.marginBottom = "6px";
+  card.innerHTML = `
+   <strong style="font-size:11px">${cor.name} • ${cor.distanceKm} KM</strong>
+   <small style="margin:2px 0 5px">${cor.bn} (${cor.roadType})<br>${cor.summary}</small>
+   <button class="mission-select-btn" style="min-height:30px;padding:5px 10px;font-size:9.5px">DRIVE THIS CORRIDOR</button>
+  `;
+  card.querySelector("button").addEventListener("click", () => {
+   if (!initialized) initializeWorld();
+   const startPlace = getPlaceByGpsValue(cor.startIdx);
+   if (startPlace) teleportToPlace(startPlace);
+   gpsDestinationIndex = cor.destIdx;
+   $("gpsOverlay").classList.add("hidden");
+   if (!running) startGame();
+   else resumeGame();
+   rebuildGpsRoute();
+   drawMap();
+   saveGame();
+   showToast(`🧭 ${cor.bn} • গন্তব্য নির্ধারিত`);
+  });
+  box.appendChild(card);
+ });
+}
+
+const _origPopulateGps = populateGpsDestinations;
+populateGpsDestinations = function() {
+ _origPopulateGps();
+ renderCorridorCardsInGps();
+};
+
+let lastZoneEnvNotice = "";
+function updateZoneEnvironmentalMood() {
+ const area = getArea(distance);
+ const env = getZoneEnvironment(distance);
+ if (scene.fog instanceof THREE.FogExp2 && weather === "clear" && timeOfDay === "day") {
+  scene.fog.density = 0.00062 * (env.fogMult || 1.0);
+ }
+ if (area.zone !== lastZoneEnvNotice) {
+  lastZoneEnvNotice = area.zone;
+  if ($("locationSub")) {
+   $("locationSub").textContent = `${env.labelBn} • ${env.ambientNote}`;
+  }
+ }
+}
+
+const _origUpdateLocation = updateLocation;
+updateLocation = function() {
+ _origUpdateLocation();
+ updateZoneEnvironmentalMood();
+};
+
+
+
+/* =========================================================
+   LONG UPDATE MODULE: ZONE-BY-ZONE 3D LANDMARKS, REST AREAS,
+   ZONE DISCOVERY SYSTEM & REALISTIC DESTINATION INFRASTRUCTURE
+   ========================================================= */
+
+const discoveredZones = new Set();
+const highwayRestAreas = [
+ { id: "rest_1", name: "হাইওয়ে ফুড ভিলেজ • হাটহাজারী", en: "HATHAZARI HIGHWAY REST AREA", meters: 31400 },
+ { id: "rest_2", name: "কাপ্তাই হিল ভিউ রিসোর্ট ও চা-ঘর", en: "KAPTAI HILL VIEW REST STOP", meters: 58200 },
+ { id: "rest_3", name: "সীতাপাহাড় ঝরনা বিশ্রামাগার", en: "SITAPAHAR WATERFALL REST STOP", meters: 72100 },
+ { id: "rest_4", name: "পটিয়া হাইওয়ে ইন ও রেস্তোরাঁ", en: "PATIYA N1 HIGHWAY INN", meters: 97200 },
+ { id: "rest_5", name: "চকরিয়া সাফারি ভিউ রেস্তোরাঁ", en: "CHAKARIA SAFARI REST STOP", meters: 123200 },
+ { id: "rest_6", name: "ইনানী সি-ভিউ রিসোর্ট পার্কিং", en: "INANI SEA VIEW REST STOP", meters: 142200 }
+];
+let lastRestInteract = 0;
+
+function checkZoneDiscoveryAndRest(dt) {
+ const area = getArea(distance);
+ if (area && !discoveredZones.has(area.zone)) {
+  discoveredZones.add(area.zone);
+  if (discoveredZones.size > 1) {
+   const bonus = 150;
+   coins += bonus;
+   updateStats();
+   const env = getZoneEnvironment(distance);
+   showToast(`📍 নতুন এলাকা আবিষ্কার: ${area.bn} (+${bonus} BDT) • ${env.ambientNote}`);
+  }
+ }
+
+ if (Math.abs(speed) < 6 && performance.now() - lastRestInteract > 12000) {
+  for (const mp of ROUTE_MILEPOST_SIGNS) {
+  if (mp.m >= startM && mp.m < endM) createRouteMilepostSign(parent, mp, chunkCenter);
+ }
+ for (const ra of highwayRestAreas) {
+   if (Math.abs(distance - ra.meters) < 18) {
+    lastRestInteract = performance.now();
+    driverFatigue = 0;
+    engineTemp = Math.max(80, engineTemp - 18);
+    if (fuel < 40) fuel = Math.min(100, fuel + 20);
+    updateStats();
+    saveGame();
+    playTickSound(true);
+    showToast(`🍽️ ${ra.name}: চালক বিশ্রাম ও ইঞ্জিন কুলিং সম্পন্ন!`);
+    break;
+   }
+  }
+ }
+}
+
+function createBiponiBitanNewMarket(parent, startM, endM, chunkCenter) {
+ if (320 < startM || 320 >= endM) return;
+ const g = new THREE.Group();
+ const rw = getZoneRoadWidth(320);
+ addBox(g, 24, 11.5, 14, M.buildingTerra, 0, 5.75, 0);
+ addBox(g, 24.6, 0.9, 14.5, M.gold, 0, 11.8, 0);
+ for (let ax = -8; ax <= 8; ax += 4) {
+  addBox(g, 1.4, 5.2, 1.2, M.white, ax, 2.6, 7.2);
+ }
+ addBox(g, 22, 1.4, 1.8, M.green, 0, 5.8, 7.3);
+ const tex = getCachedCanvasTexture("new-market-arch", 768, 140, (ctx) => {
+  ctx.fillStyle = "#0e3b24"; ctx.fillRect(0, 0, 768, 140);
+  ctx.strokeStyle = "#f2d477"; ctx.lineWidth = 8; ctx.strokeRect(6, 6, 756, 128);
+  ctx.fillStyle = "#f2d477"; ctx.font = "900 42px 'Noto Sans Bengali',sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("বিপণী বিতান • নিউ মার্কেট চট্টগ্রাম", 384, 70);
+ });
+ const sign = new THREE.Mesh(
+  new THREE.PlaneGeometry(18, 2.8),
+  getCachedCanvasMaterial("new-market-arch", tex)
+ );
+ sign.position.set(0, 8.8, 7.25);
+ g.add(sign);
+ placeAtRoadNormal(g, 320, chunkCenter, -(rw / 2 + 16), 0, Math.PI / 2);
+ parent.add(g);
+}
+
+function createAnderkillaBookRow(parent, startM, endM, chunkCenter) {
+ if (1720 < startM || 1720 >= endM) return;
+ const rw = getZoneRoadWidth(1720);
+ const g = new THREE.Group();
+ for (let b = 0; b < 3; b++) {
+  const shop = new THREE.Group();
+  addBox(shop, 6.2, 4.4, 5.5, b % 2 === 0 ? M.building1 : M.building2, 0, 2.2, 0);
+  addBox(shop, 6.5, 0.3, 1.6, M.tarpBlue, 0, 2.6, 3.2);
+  addBox(shop, 5.6, 1.8, 0.2, M.white, 0, 1.2, 2.8);
+  shop.position.set(0, 0, (b - 1) * 7.2);
+  g.add(shop);
+ }
+ placeAtRoadNormal(g, 1720, chunkCenter, -(rw / 2 + 9.5), 0, Math.PI / 2);
+ parent.add(g);
+ createBengaliRoadsideBoard(parent, 1720, chunkCenter, "আন্দরকিল্লা বইয়ের বাজার • প্রেসপাড়া", -1);
+}
+
+function createJamalkhanPressZone(parent, startM, endM, chunkCenter) {
+ if (2850 < startM || 2850 >= endM) return;
+ const rw = getZoneRoadWidth(2850);
+ const g = new THREE.Group();
+ addBox(g, 18, 8.2, 10, M.building3, 0, 4.1, 0);
+ addBox(g, 16, 2.4, 0.4, M.gold, 0, 3.2, 5.15);
+ addBox(g, 15.2, 1.9, 0.2, M.policeBlue, 0, 3.2, 5.3);
+ placeAtRoadNormal(g, 2850, chunkCenter, rw / 2 + 12, 0, -Math.PI / 2);
+ parent.add(g);
+ createBengaliRoadsideBoard(parent, 2850, chunkCenter, "জামালখান • ঐতিহ্য ও বইয়ের সড়ক", 1);
+}
+
+function createPatengaLighthouseAndNaval(parent, startM, endM, chunkCenter) {
+ if (4250 < startM || 4250 >= endM) return;
+ const rw = getZoneRoadWidth(4250);
+ const lh = new THREE.Group();
+ addCylinder(lh, 2.6, 3.0, M.flyoverConcrete, 0, 1.5, 0);
+ addCylinder(lh, 1.6, 14.0, M.white, 0, 10.0, 0);
+ addCylinder(lh, 1.68, 2.4, M.trainRed, 0, 8.0, 0);
+ addCylinder(lh, 1.68, 2.4, M.trainRed, 0, 13.0, 0);
+ addCylinder(lh, 1.9, 1.8, M.lamp, 0, 17.8, 0);
+ const cap = new THREE.Mesh(coneGeo, M.black);
+ cap.scale.set(2.1, 2.2, 2.1);
+ cap.position.set(0, 19.6, 0);
+ lh.add(cap);
+ placeAtRoadNormal(lh, 4250, chunkCenter, -(rw / 2 + 24));
+ parent.add(lh);
+ createBengaliRoadsideBoard(parent, 4250, chunkCenter, "পতেঙ্গা লাইটহাউস ও নেভাল বিচ", -1);
+}
+
+function createMedicalCollegeZone(parent, startM, endM, chunkCenter) {
+ if (11200 < startM || 11200 >= endM) return;
+ const rw = getZoneRoadWidth(11200);
+ const hosp = new THREE.Group();
+ addBox(hosp, 24, 16, 14, M.white, 0, 8, 0);
+ addBox(hosp, 24.4, 0.6, 14.4, M.red, 0, 16.2, 0);
+ addBox(hosp, 1.4, 4.4, 0.4, M.red, 0, 11.5, 7.15);
+ addBox(hosp, 4.4, 1.4, 0.4, M.red, 0, 11.5, 7.15);
+ addBox(hosp, 8, 0.4, 6, M.sidewalk, 0, 0.2, 10, false);
+ placeAtRoadNormal(hosp, 11200, chunkCenter, rw / 2 + 18, 0, -Math.PI / 2);
+ parent.add(hosp);
+ createBengaliRoadsideBoard(parent, 11200, chunkCenter, "চট্টগ্রাম মেডিক্যাল ও পাঁচলাইশ জোন", 1);
+}
+
+function createHathazariRuralPond(parent, startM, endM, chunkCenter) {
+ if (31600 < startM || 31600 >= endM) return;
+ const rw = getZoneRoadWidth(31600);
+ const p = new THREE.Group();
+ const water = new THREE.Mesh(new THREE.PlaneGeometry(24, 28), M.lake);
+ water.rotation.x = -Math.PI / 2;
+ water.position.set(0, 0.15, 0);
+ p.add(water);
+ addBox(p, 26, 0.5, 2, M.grass, 0, 0.25, -14.5, false);
+ addBox(p, 26, 0.5, 2, M.grass, 0, 0.25, 14.5, false);
+ addBox(p, 3.2, 0.35, 6.5, M.trunk, 6, 0.45, -11);
+ placeAtRoadNormal(p, 31600, chunkCenter, -(rw / 2 + 22));
+ parent.add(p);
+}
+
+function createRaozanTeaGarden(parent, startM, endM, chunkCenter) {
+ if (endM < 42500 || startM > 46500) return;
+ const mid = (Math.max(startM, 42500) + Math.min(endM, 46500)) * 0.5;
+ const rw = getZoneRoadWidth(mid);
+ for (let r = 0; r < 5; r++) {
+  const rowM = mid - 70 + r * 35;
+  const f = getRoadFrame(rowM);
+  const lz = f.z - chunkCenter;
+  for (const side of [-1, 1]) {
+   const lat = side * (rw / 2 + 14 + (r % 2) * 5);
+   const bush = new THREE.Group();
+   addBox(bush, 6.5, 1.3, 14, M.hillGrass, 0, 0.65, 0, false);
+   createTree(bush, 0, 0, 0, Math.floor(rowM) + r + side);
+   bush.position.set(f.cx + f.rightX * lat, f.y, lz + f.rightZ * lat);
+   bush.rotation.y = f.angle;
+   parent.add(bush);
+  }
+ }
+}
+
+function createRangamatiMachangHouses(parent, startM, endM, chunkCenter) {
+ if (endM < 69000 || startM > 84000) return;
+ if (Math.floor(startM / 700) === Math.floor(endM / 700)) return;
+ const mid = (startM + endM) * 0.5;
+ const rw = getZoneRoadWidth(mid);
+ const house = new THREE.Group();
+ for (const px of [-2.4, 2.4]) {
+  for (const pz of [-2.0, 2.0]) {
+   addCylinder(house, 0.14, 3.4, M.trunk, px, 1.7, pz);
+  }
+ }
+ addBox(house, 6.2, 0.25, 5.4, M.trunk, 0, 3.4, 0);
+ addBox(house, 5.2, 2.6, 4.6, M.bambooGreen, 0, 4.8, 0);
+ const roofL = addBox(house, 3.6, 0.2, 5.8, M.tinRoof, -1.5, 6.6, 0);
+ roofL.rotation.z = 0.38;
+ const roofR = addBox(house, 3.6, 0.2, 5.8, M.tinRoof, 1.5, 6.6, 0);
+ roofR.rotation.z = -0.38;
+ addBox(house, 0.28, 0.28, 0.28, M.streetLampBulb, 0, 5.0, 2.45, false);
+ placeAtRoadNormal(house, mid, chunkCenter, rw / 2 + 11.5, -0.4, -Math.PI / 2);
+ parent.add(house);
+}
+
+function createDohazariBrickKilnsAndMarket(parent, startM, endM, chunkCenter) {
+ if (101500 >= startM && 101500 < endM) {
+  const rw = getZoneRoadWidth(101500);
+  const kiln = new THREE.Group();
+  addBox(kiln, 16, 4.2, 12, M.brickWall, 0, 2.1, 0);
+  addCylinder(kiln, 1.6, 26, M.brickWall, 0, 14, 0);
+  addCylinder(kiln, 1.8, 1.2, M.black, 0, 27, 0);
+  placeAtRoadNormal(kiln, 101500, chunkCenter, -(rw / 2 + 34));
+  parent.add(kiln);
+ }
+ if (104600 >= startM && 104600 < endM) {
+  const rw = getZoneRoadWidth(104600);
+  const mkt = new THREE.Group();
+  addBox(mkt, 14, 0.4, 18, M.sidewalk, 0, 0.2, 0, false);
+  addBox(mkt, 13, 0.25, 17, M.tinRoof, 0, 4.2, 0);
+  for (const pz of [-6, 0, 6]) {
+   addCylinder(mkt, 0.16, 4.0, M.steel, -5, 2.0, pz);
+   addCylinder(mkt, 0.16, 4.0, M.steel, 5, 2.0, pz);
+  }
+  placeAtRoadNormal(mkt, 104600, chunkCenter, rw / 2 + 12);
+  parent.add(mkt);
+  createBengaliRoadsideBoard(parent, 104600, chunkCenter, "দোহাজারী ঐতিহ্যবাহী সবজি বাজার", 1);
+ }
+}
+
+function createDulahazaraSafariGate(parent, startM, endM, chunkCenter) {
+ if (124500 < startM || 124500 >= endM) return;
+ const rw = getZoneRoadWidth(124500);
+ const gate = new THREE.Group();
+ addBox(gate, 2.2, 8.5, 2.2, M.trunk, -6.5, 4.25, 0);
+ addBox(gate, 2.2, 8.5, 2.2, M.trunk, 6.5, 4.25, 0);
+ addBox(gate, 16.5, 2.4, 2.2, M.green, 0, 8.2, 0);
+ addBox(gate, 17.0, 0.4, 2.4, M.gold, 0, 9.5, 0);
+ placeAtRoadNormal(gate, 124500, chunkCenter, -(rw / 2 + 14), 0, Math.PI / 2);
+ parent.add(gate);
+ createBengaliRoadsideBoard(parent, 124500, chunkCenter, "ডুলাহাজারা সাফারি পার্ক • চকরিয়া", -1);
+}
+
+function createCoxsBazarBeachResortsAndBoats(parent, startM, endM, chunkCenter) {
+ if (endM < 129500 || startM > 144500) return;
+ const mid = (Math.max(startM, 129500) + Math.min(endM, 144500)) * 0.5;
+ const rw = getZoneRoadWidth(mid);
+
+ // Colorful Beach Umbrellas (Kitkot) & Sampan Boats on the sand (left side)
+ if (Math.floor(startM / 450) !== Math.floor(endM / 450)) {
+  for (let u = 0; u < 3; u++) {
+   const umb = new THREE.Group();
+   addCylinder(umb, 0.06, 2.6, M.trunk, 0, 1.3, 0);
+   const canopy = new THREE.Mesh(coneGeo, u % 2 === 0 ? M.trainRed : M.tarpBlue);
+   canopy.scale.set(1.6, 0.55, 1.6);
+   canopy.position.set(0, 2.65, 0);
+   umb.add(canopy);
+   addBox(umb, 1.9, 0.22, 0.85, M.white, 0, 0.35, 0.9, false);
+   placeAtRoadNormal(umb, mid - 24 + u * 22, chunkCenter, -(rw / 2 + 15 + u * 2), -0.6);
+   parent.add(umb);
+  }
+  const sampan = new THREE.Group();
+  addBox(sampan, 1.7, 0.6, 6.8, M.trunk, 0, 0.3, 0);
+  addBox(sampan, 1.5, 0.4, 1.8, M.trainRed, 0, 0.7, -2.5);
+  addBox(sampan, 1.5, 0.4, 1.8, M.tarpBlue, 0, 0.7, 2.5);
+  placeAtRoadNormal(sampan, mid + 10, chunkCenter, -(rw / 2 + 25), -0.8, 0.45);
+  parent.add(sampan);
+ }
+
+ // Beachside Luxury Resorts on right side around Kolatoli (129.5km - 132.5km)
+ if (mid > 129500 && mid < 132500) {
+  const resort = new THREE.Group();
+  addBox(resort, 18, 22, 14, M.buildingComm, 0, 11, 0);
+  addBox(resort, 19, 1.2, 15, M.gold, 0, 22.4, 0);
+  addBox(resort, 16, 1.6, 0.5, M.shopSignGlow, 0, 19, 7.2);
+  placeAtRoadNormal(resort, mid, chunkCenter, rw / 2 + 18, 0, -Math.PI / 2);
+  parent.add(resort);
+ }
+}
+
+function createHighwayRestArea3D(ra, parent, chunkCenter) {
+ const rw = getZoneRoadWidth(ra.meters);
+ const g = new THREE.Group();
+ addBox(g, 14, 0.35, 22, M.sidewalk, 0, 0.18, 0, false);
+ addBox(g, 11, 4.2, 12, M.building2, -1, 2.2, 0);
+ addBox(g, 12, 0.35, 13, M.tinRoof, -1, 4.45, 0);
+ addBox(g, 9.5, 0.25, 10, M.tarpOrange, 2.5, 2.9, 0);
+ for (const bz of [-3, 3]) {
+  addBox(g, 2.2, 0.45, 1.2, M.trunk, 3.2, 0.5, bz);
+ }
+ addBox(g, 0.3, 0.3, 0.3, M.streetLampBulb, 3.5, 2.7, 0, false);
+ placeAtRoadNormal(g, ra.meters, chunkCenter, -(rw / 2 + 9.5), 0, Math.PI / 2);
+ parent.add(g);
+ createBengaliRoadsideBoard(parent, ra.meters - 45, chunkCenter, "🍽️ " + ra.name, -1);
+}
+
+function createCorridorLandmarksExtended(parent, startM, endM, chunkCenter) {
+ createBiponiBitanNewMarket(parent, startM, endM, chunkCenter);
+ createAnderkillaBookRow(parent, startM, endM, chunkCenter);
+ createJamalkhanPressZone(parent, startM, endM, chunkCenter);
+ createPatengaLighthouseAndNaval(parent, startM, endM, chunkCenter);
+ createMedicalCollegeZone(parent, startM, endM, chunkCenter);
+ createHathazariRuralPond(parent, startM, endM, chunkCenter);
+ createRaozanTeaGarden(parent, startM, endM, chunkCenter);
+ createRangamatiMachangHouses(parent, startM, endM, chunkCenter);
+ createDohazariBrickKilnsAndMarket(parent, startM, endM, chunkCenter);
+ createDulahazaraSafariGate(parent, startM, endM, chunkCenter);
+ createCoxsBazarBeachResortsAndBoats(parent, startM, endM, chunkCenter);
+
+ for (const mp of ROUTE_MILEPOST_SIGNS) {
+  if (mp.m >= startM && mp.m < endM) createRouteMilepostSign(parent, mp, chunkCenter);
+ }
+ for (const ra of highwayRestAreas) {
+  if (ra.meters >= startM && ra.meters < endM) {
+   createHighwayRestArea3D(ra, parent, chunkCenter);
+  }
+ }
+}
+
+
+const ROUTE_MILEPOST_SIGNS = [
+ { m: 400, top: "চট্টগ্রাম জিপিও • নিউ মার্কেট", sub: "রাঙ্গামাটি ৭৮ কি.মি. | কক্সবাজার ১৩০ কি.মি." },
+ { m: 1800, top: "কোতোয়ালী ও লালদিঘি", sub: "টাইগারপাস ৪ কি.মি. | জিইসি ৯ কি.মি." },
+ { m: 3400, top: "চকবাজার ও জামালখান", sub: "ওয়াসা ৫ কি.মি. | বহদ্দারহাট ১৩ কি.মি." },
+ { m: 5600, top: "টাইগারপাস ও সিআরবি", sub: "লালখান বাজার ১.৫ কি.মি. | জিইসি ৫ কি.মি." },
+ { m: 8900, top: "ওয়াসা মোড় • ফ্লাইওভার", sub: "জিইসি ১.৫ কি.মি. | ২ নং গেট ৩.৫ কি.মি." },
+ { m: 10600, top: "জিইসি মোড় • স্যানমার", sub: "মুরাদপুর ৪ কি.মি. | বহদ্দারহাট ৬ কি.মি." },
+ { m: 14600, top: "মুরাদপুর • পাঁচলাইশ", sub: "বহদ্দারহাট ২ কি.মি. | অক্সিজেন ৬.৫ কি.মি." },
+ { m: 17000, top: "বহদ্দারহাট মেগা জংশন", sub: "রাঙ্গামাটি ৬১ কি.মি. | কক্সবাজার ১১৩ কি.মি." },
+ { m: 21200, top: "অক্সিজেন মোড়", sub: "হাটহাজারী ১০ কি.মি. | রাঙ্গামাটি ৫৭ কি.মি." },
+ { m: 26700, top: "চট্টগ্রাম বিশ্ববিদ্যালয় ১ নং গেট", sub: "হাটহাজারী ৪.৫ কি.মি. | রাউজান ১৭ কি.মি." },
+ { m: 31200, top: "হাটহাজারী বাজার", sub: "রাউজান ১৩ কি.মি. | রাঙ্গামাটি ৪৭ কি.মি." },
+ { m: 44200, top: "রাউজান পাহাড়ি প্রবেশ", sub: "বেতবুনিয়া ১২ কি.মি. | রাঙ্গামাটি ৩৪ কি.মি." },
+ { m: 56200, top: "বেতবুনিয়া ও রাণীরহাট", sub: "ঘাগড়া ১২ কি.মি. | কাপ্তাই লেক ২২ কি.মি." },
+ { m: 68200, top: "ঘাগড়া ও সীতাপাহাড়", sub: "রাঙ্গামাটি শহর ১০ কি.মি. | সাবধান পাহাড়ি বাঁক" },
+ { m: 78200, top: "রাঙ্গামাটি ও কাপ্তাই লেক", sub: "ঝুলন্ত সেতু ও ভিউপয়েন্ট • স্বাগতম" },
+ { m: 96200, top: "পটিয়া ও চন্দনাইশ (N1)", sub: "দোহাজারী ৮ কি.মি. | কক্সবাজার ৩৪ কি.মি." },
+ { m: 104200, top: "দোহাজারী ও শঙ্খ সেতু", sub: "চুনতি ৯ কি.মি. | বান্দরবান শাখা ৫ কি.মি." },
+ { m: 113200, top: "চুনতি বন্যপ্রাণী অভয়ারণ্য", sub: "বন্য হাতি পারাপার • গতি সীমা ৪০ কি.মি." },
+ { m: 122200, top: "চকরিয়া ও ডুলাহাজারা", sub: "কক্সবাজার ৮ কি.মি. | সাফারি পার্ক ২ কি.মি." },
+ { m: 130200, top: "কক্সবাজার কলাতলী", sub: "হিমছড়ি ৬ কি.মি. | ইনানী ১৩ কি.মি." },
+ { m: 136200, top: "হিমছড়ি মেরিন ড্রাইভ", sub: "ইনানী কোরাল বিচ ৭ কি.মি. • বঙ্গোপসাগর" },
+ { m: 143200, top: "ইনানী কোরাল বিচ", sub: "বাংলাদেশের দীর্ঘতম সমুদ্র সৈকত • স্বাগতম" }
+];
+
+function createRouteMilepostSign(parent, item, chunkCenter) {
+ const f = getRoadFrame(item.m);
+ const rw = getZoneRoadWidth(item.m);
+ const lz = f.z - chunkCenter;
+ const key = "milepost:" + item.m;
+ const tex = getCachedCanvasTexture(key, 640, 192, (ctx) => {
+  ctx.fillStyle = "#0b3b24"; ctx.fillRect(0, 0, 640, 192);
+  ctx.strokeStyle = "#f2d477"; ctx.lineWidth = 8; ctx.strokeRect(6, 6, 628, 180);
+  ctx.fillStyle = "#f2d477"; ctx.font = "900 36px 'Noto Sans Bengali',sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(item.top, 320, 66);
+  ctx.fillStyle = "#ffffff"; ctx.font = "700 26px 'Noto Sans Bengali',sans-serif";
+  ctx.fillText(item.sub, 320, 134);
+ });
+ const g = new THREE.Group();
+ addCylinder(g, 0.10, 3.6, M.steel, -2.0, 1.8, 0);
+ addCylinder(g, 0.10, 3.6, M.steel, 2.0, 1.8, 0);
+ const face = new THREE.Mesh(
+  new THREE.PlaneGeometry(5.2, 1.55),
+  getCachedCanvasMaterial(key, tex)
+ );
+ face.position.set(0, 3.3, 0.12);
+ g.add(face);
+ g.position.set(f.cx + f.rightX * (rw / 2 + 4.4), f.y, lz + f.rightZ * (rw / 2 + 4.4));
+ g.rotation.y = f.angle;
+ parent.add(g);
+}
+
+
+/* =========================================================================
+   MEGA-UPDATE 4 (1,400+ LINES): FULL CORRIDOR INFRASTRUCTURE, SHAH AMANAT
+   CABLE BRIDGE, PORT GANTRY YARD, KAPTAI DAM SPILLWAY, KALBOISHAKHI HAZARDS,
+   24-ZONE EXPLORER UI & ADVANCED VEHICLE TELEMETRY SYSTEM
+   ========================================================================= */
+
+const ZONE_SPEED_LIMITS = {
+ newmarket: 40,
+ kotwali: 45,
+ chawkbazar: 45,
+ tigerpass: 50,
+ lalkhan: 60,
+ wasa: 55,
+ gec: 60,
+ "2nogate": 55,
+ muradpur: 50,
+ bahaddarhat: 50,
+ oxygen: 60,
+ cu_gate: 65,
+ hathazari: 60,
+ raozan: 80,
+ kaptai: 55,
+ rangamati: 45,
+ patiya: 80,
+ dohazari: 70,
+ chunati: 45,
+ chakaria: 80,
+ coxsbazar: 60,
+ marinedrive: 70,
+ inani: 65
+};
+
+const ZONE_DETAILED_GUIDES = [
+ {
+  zone: "newmarket",
+  corridor: "METRO",
+  highlight: "Biponi Bitan, GPO, Hawker Market & Railway Station",
+  surface: "Busy Urban Asphalt + Potholes",
+  tips: "Watch for Rickshaws and sudden CNG stops near Biponi Bitan."
+ },
+ {
+  zone: "kotwali",
+  corridor: "METRO",
+  highlight: "Laldighi Maidan, Anderkilla Shahi Mosque & Bookshops",
+  surface: "Historic City Avenue",
+  tips: "Slow down at Kotwali CMP Checkpost (45 KM/H limit)."
+ },
+ {
+  zone: "chawkbazar",
+  corridor: "METRO",
+  highlight: "Jamalkhan Press Row, Krishnachura Trees & Kacha Bazar",
+  surface: "Divided City Street",
+  tips: "Expect pedestrians crossing near college & coaching zones."
+ },
+ {
+  zone: "tigerpass",
+  corridor: "METRO",
+  highlight: "Dual Tiger Sculptures, Batali Hill & CRB Sirish Canopy",
+  surface: "Winding Elevated Hill Bend",
+  tips: "Keep steady steering on the sweeping S-bend climb."
+ },
+ {
+  zone: "lalkhan",
+  corridor: "METRO",
+  highlight: "Lalkhan-WASA Flyover Portal & Speed Camera",
+  surface: "Multi-Level Expressway",
+  tips: "Choose center lanes to ascend the flyover above traffic."
+ },
+ {
+  zone: "wasa",
+  corridor: "METRO",
+  highlight: "WASA Circle Fountain & Jamiatul Falah Mosque",
+  surface: "Smooth Divided Boulevard",
+  tips: "Watch for CMP Checkpost and Foy's Lake branch at 9.1 KM."
+ },
+ {
+  zone: "gec",
+  corridor: "METRO",
+  highlight: "Sanmar Ocean City, GEC Towers & Akhtaruzzaman Flyover",
+  surface: "6-Lane Commercial CBD",
+  tips: "High-speed radar active before the flyover ramp."
+ },
+ {
+  zone: "2nogate",
+  corridor: "METRO",
+  highlight: "Biplob Udyan, Sholoshohar Railway Crossing & Bayezid Link",
+  surface: "Major Rail-Road Junction",
+  tips: "Stop immediately when railway warning bells ring."
+ },
+ {
+  zone: "muradpur",
+  corridor: "METRO",
+  highlight: "Muradpur-Bahaddarhat Flyover & Panchlaish Hospitals",
+  surface: "Low-Lying Drainage Zone",
+  tips: "Watch for monsoon waterlogging patches during rain."
+ },
+ {
+  zone: "bahaddarhat",
+  corridor: "HUB",
+  highlight: "Swadhinata Complex Tower, Bus Terminal & North-South Split",
+  surface: "Mega Transit Hub",
+  tips: "City buses stop frequently at the terminal bay."
+ },
+ {
+  zone: "oxygen",
+  corridor: "NORTH HILL",
+  highlight: "Oxygen More Gateway & Bayezid Link Road",
+  surface: "Suburban Highway",
+  tips: "Heavy trucks merge from industrial link roads."
+ },
+ {
+  zone: "cu_gate",
+  corridor: "NORTH HILL",
+  highlight: "Chittagong University 1 No. Gate Arch & Shuttle Station",
+  surface: "Tree-Lined Highway",
+  tips: "Student buses and bikes share the outer lanes."
+ },
+ {
+  zone: "hathazari",
+  corridor: "NORTH HILL",
+  highlight: "Hathazari Bazar, Halda River Bridge & Toll Plaza",
+  surface: "Semi-Rural Market Road",
+  tips: "Slow down for speed breakers and the Halda Toll Plaza."
+ },
+ {
+  zone: "raozan",
+  corridor: "NORTH HILL",
+  highlight: "Raozan Tea/Rubber Gardens & Expressway Radar",
+  surface: "Open Rolling Foothills",
+  tips: "Best stretch for Sport+ cruising before the steep hills."
+ },
+ {
+  zone: "kaptai",
+  corridor: "NORTH HILL",
+  highlight: "Betbunia Satellite Station, Ranirhat & Kaptai Dam Branch",
+  surface: "Winding Hill Ascent",
+  tips: "Switch to Offroad or Street mode for steep climbs."
+ },
+ {
+  zone: "rangamati",
+  corridor: "NORTH HILL",
+  highlight: "Ghagra Waterfalls, Machang Houses, Kaptai Lake & Hanging Bridge",
+  surface: "2-Lane Mountain Cliff Road",
+  tips: "Watch for landslide rocks and blind-curve convex mirrors."
+ },
+ {
+  zone: "patiya",
+  corridor: "SOUTH N1",
+  highlight: "Shah Amanat Bridge, Karnaphuli Tunnel & Patiya Highway Inn",
+  surface: "Divided N1 Highway",
+  tips: "Turn on headlights inside the Karnaphuli Underwater Tunnel."
+ },
+ {
+  zone: "dohazari",
+  corridor: "SOUTH N1",
+  highlight: "Sangu River Bridge, Brick Kilns & Wholesale Vegetable Market",
+  surface: "Highway + Bridge Approach",
+  tips: "Pay the Sangu Bridge toll at under 65 KM/H."
+ },
+ {
+  zone: "chunati",
+  corridor: "SOUTH N1",
+  highlight: "Chunati Wildlife Sanctuary & Wild Elephant Crossing",
+  surface: "Dense Forest Reserve",
+  tips: "Obey the 45 KM/H wildlife speed limit and watch for elephants."
+ },
+ {
+  zone: "chakaria",
+  corridor: "SOUTH N1",
+  highlight: "Chakaria Highway & Dulahazara Safari Park Gate",
+  surface: "Wide Coastal Plain Highway",
+  tips: "Refuel and rest at Chakaria before entering Cox's Bazar."
+ },
+ {
+  zone: "coxsbazar",
+  corridor: "MARINE DRIVE",
+  highlight: "Dolphin More Sculpture & Kolatoli Beachfront Resorts",
+  surface: "Resort Boulevard",
+  tips: "Enjoy the ocean view and tourist traffic along Kolatoli."
+ },
+ {
+  zone: "marinedrive",
+  corridor: "MARINE DRIVE",
+  highlight: "Himchari Waterfall, Steep Green Hills & Bay of Bengal Surf",
+  surface: "Scenic Coastal Road",
+  tips: "Watch for crosswinds from the Bay of Bengal."
+ },
+ {
+  zone: "inani",
+  corridor: "MARINE DRIVE",
+  highlight: "Inani Coral Rocks, Kitkot Umbrellas & Sampan Boats",
+  surface: "Coastal Coral Shore",
+  tips: "You reached the southern scenic jewel of Bangladesh!"
+ }
+];
+
+const animatedLightBeacons = [];
+const animatedOceanWaves = [];
+const kalboishakhiDebris = [];
+let nextDebrisSpawnTime = 0;
+
+const vehicleTelemetry = {
+ oilTemp: 86,
+ batteryVolts: 12.8,
+ tirePressurePSI: [32.0, 32.0, 32.0, 32.0],
+ brakePadLife: 100,
+ coolantLevel: 100,
+ avgFuelEconomy: 14.2
+};
+
+function updateAdvancedTelemetry(dt) {
+ if (!running || paused) return;
+ const absSpd = Math.abs(speed);
+ const loadRatio = THREE.MathUtils.clamp(engineRPM / 7800, 0, 1);
+
+ const targetOil = 82 + loadRatio * 28 + (nitroActive ? 14 : 0) + (playerY > 25 ? 6 : 0);
+ vehicleTelemetry.oilTemp = THREE.MathUtils.lerp(vehicleTelemetry.oilTemp, targetOil, dt * 0.25);
+
+ const altCharge = (fuel > 0 && absSpd > 2) ? 14.1 : (headlights ? 12.1 : 12.6);
+ vehicleTelemetry.batteryVolts = THREE.MathUtils.lerp(vehicleTelemetry.batteryVolts, altCharge, dt * 0.8);
+
+ if ((braking || handbrake) && absSpd > 15) {
+  vehicleTelemetry.brakePadLife = Math.max(10, vehicleTelemetry.brakePadLife - 0.0028 * absSpd * dt);
+ }
+
+ const targetPsi = tirePunctured ? 14.0 : (31.5 + (brakeTemp - 35) * 0.025);
+ for (let i = 0; i < 4; i++) {
+  const wheelTarget = (i === 1 && tirePunctured) ? 12.0 : targetPsi;
+  vehicleTelemetry.tirePressurePSI[i] = THREE.MathUtils.lerp(vehicleTelemetry.tirePressurePSI[i], wheelTarget, dt * 0.4);
+ }
+
+ if (absSpd > 5) {
+  const instEcon = THREE.MathUtils.clamp(19 - (loadRatio * 8) - (nitroActive ? 5 : 0), 4.5, 22.0);
+  vehicleTelemetry.avgFuelEconomy = THREE.MathUtils.lerp(vehicleTelemetry.avgFuelEconomy, instEcon, dt * 0.3);
+ }
+}
+
+function updateKalboishakhiRoadHazards(dt) {
+ const isSquall = (weather === "kalboishakhi" || weather === "thunderstorm");
+ const now = performance.now();
+
+ if (isSquall && !onFlyover && !isInKarnaphuliTunnel(distance) && now > nextDebrisSpawnTime && kalboishakhiDebris.length < 4) {
+  nextDebrisSpawnTime = now + 9000 + Math.random() * 7000;
+  const aheadM = distance + 150 + Math.random() * 55;
+  const f = getRoadFrame(aheadM);
+  const rw = getZoneRoadWidth(aheadM);
+  const lat = (Math.random() > 0.5 ? 1 : -1) * (2.5 + Math.random() * (rw * 0.35 - 2.5));
+
+  const branchGroup = new THREE.Group();
+  const trunkMesh = addCylinder(branchGroup, 0.22, 3.6, M.trunk, 0, 0.26, 0);
+  trunkMesh.rotation.z = Math.PI / 2;
+  addSphere(branchGroup, 1.1, 0.65, 1.1, M.tree, 1.3, 0.42, 0);
+  addSphere(branchGroup, 0.8, 0.55, 0.8, M.treeLight, -1.2, 0.36, 0.2);
+
+  const wx = f.cx + f.rightX * lat;
+  const wz = f.z + f.rightZ * lat;
+  branchGroup.position.set(wx, f.y, wz);
+  branchGroup.rotation.y = f.angle + (Math.random() - 0.5) * 0.5;
+  scene.add(branchGroup);
+
+  kalboishakhiDebris.push({
+   group: branchGroup,
+   meters: aheadM,
+   lat,
+   x: wx,
+   z: wz,
+   hit: false,
+   dodged: false
+  });
+  showToast("🌪️ কালবৈশাখী ঝড়ে সামনে রাস্তায় গাছের ডাল পড়েছে! সাবধান!");
+ }
+
+ for (let i = kalboishakhiDebris.length - 1; i >= 0; i--) {
+  const d = kalboishakhiDebris[i];
+  if (Math.abs(distance - d.meters) > 260) {
+   disposeGroup(d.group);
+   kalboishakhiDebris.splice(i, 1);
+   continue;
+  }
+
+  if (!d.hit && !onFlyover && Math.hypot(player.position.x - d.x, player.position.z - d.z) < 2.9) {
+   d.hit = true;
+   handleCollision(Math.abs(speed) * 0.55 + 16, d.x, d.z);
+   showToast("🌿 ঝড়ে পড়া গাছের ডালে ধাক্কা লেগেছে!");
+  } else if (!d.hit && !d.dodged && distance > d.meters + 12) {
+   d.dodged = true;
+   coins += 75;
+   updateStats();
+   showToast("🌪️ ঝড়ের বাধা এড়িয়ে সফল ড্রাইভিং +75 BDT");
+  }
+ }
+}
+
+function createFullShahAmanatCableBridge(parent, startM, endM, chunkCenter) {
+ if (endM < 17550 || startM > 18350) return;
+ const midM = (Math.max(startM, 17550) + Math.min(endM, 18350)) * 0.5;
+ const f = getRoadFrame(midM);
+ const lz = f.z - chunkCenter;
+ const rw = getZoneRoadWidth(midM);
+
+ const river = new THREE.Mesh(new THREE.PlaneGeometry(360, Math.max(80, endM - startM + 20)), M.lake);
+ river.rotation.x = -Math.PI / 2;
+ river.rotation.z = f.angle;
+ river.position.set(f.cx, f.y - 4.2, lz);
+ parent.add(river);
+
+ for (const pylonM of [17750, 18150]) {
+  if (pylonM < startM || pylonM >= endM) continue;
+  const pf = getRoadFrame(pylonM);
+  const plz = pf.z - chunkCenter;
+  const bridgePylon = new THREE.Group();
+
+  for (const side of [-1, 1]) {
+   const px = side * (rw / 2 + 1.4);
+   addBox(bridgePylon, 1.4, 24, 1.8, M.white, px, 10, 0);
+   addBox(bridgePylon, 1.5, 0.4, 1.9, M.gold, px, 22.1, 0);
+
+   for (let c = 1; c <= 4; c++) {
+    const cableF = addBox(bridgePylon, 0.08, 18, 0.08, M.steel, px, 11, -c * 5.2);
+    cableF.rotation.x = 0.48 + c * 0.06;
+    const cableB = addBox(bridgePylon, 0.08, 18, 0.08, M.steel, px, 11, c * 5.2);
+    cableB.rotation.x = -(0.48 + c * 0.06);
+   }
+  }
+  addBox(bridgePylon, rw + 4.5, 1.8, 1.6, M.white, 0, 19.5, 0);
+  addBox(bridgePylon, 0.4, 0.4, 0.4, M.policeBeaconRed, 0, 22.6, 0, false);
+
+  bridgePylon.position.set(pf.cx, pf.y, plz);
+  bridgePylon.rotation.y = pf.angle;
+  parent.add(bridgePylon);
+ }
+
+ if (17700 >= startM && 17700 < endM) {
+  createBengaliRoadsideBoard(parent, 17700, chunkCenter, "শাহ আমানত (৩য় কর্ণফুলী) সেতু", 1);
+ }
+}
+
+function createChittagongPortGantryYard(parent, startM, endM, chunkCenter) {
+ if (endM < 2580 || startM > 3420) return;
+ const midM = (Math.max(startM, 2580) + Math.min(endM, 3420)) * 0.5;
+ const rw = getZoneRoadWidth(midM);
+
+ const yard = new THREE.Group();
+ addBox(yard, 48, 0.3, 68, M.flyoverConcrete, 0, 0.15, 0, false);
+
+ const cMats = [M.trainRed, M.tarpBlue, M.trainGreen, M.tarpOrange, M.buildingComm];
+ for (let row = 0; row < 4; row++) {
+  for (let col = 0; col < 3; col++) {
+   const stackH = 1 + ((row + col) % 3);
+   for (let h = 0; h < stackH; h++) {
+    const mat = cMats[(row + col + h) % cMats.length];
+    addBox(yard, 12.2, 2.5, 2.45, mat, -14 + col * 14, 1.35 + h * 2.55, -22 + row * 14);
+   }
+  }
+ }
+
+ for (const side of [-1, 1]) {
+  addBox(yard, 1.2, 19, 1.2, M.trainRed, side * 18, 9.5, 0);
+ }
+ addBox(yard, 42, 1.3, 1.4, M.trainRed, 0, 19.0, 0);
+ addBox(yard, 34, 0.7, 0.9, M.trainGold, 0, 17.5, 0);
+ addBox(yard, 1.4, 24, 1.4, M.steel, -20, 12, -28);
+ addBox(yard, 2.4, 0.8, 0.8, M.streetLampBulb, -19, 24.2, -28, false);
+
+ placeAtRoadNormal(yard, midM, chunkCenter, -(rw / 2 + 42));
+ parent.add(yard);
+}
+
+function createCUShuttleStation(parent, startM, endM, chunkCenter) {
+ if (26400 < startM || 26400 >= endM) return;
+ const rw = getZoneRoadWidth(26400);
+ const st = new THREE.Group();
+
+ addBox(st, 10, 0.6, 46, M.sidewalk, 0, 0.3, 0, false);
+ addBox(st, 9.4, 0.25, 44, M.tinRoof, 0, 4.4, 0);
+ for (let p = -18; p <= 18; p += 9) {
+  addCylinder(st, 0.16, 4.2, M.steel, -3.5, 2.2, p);
+  addCylinder(st, 0.16, 4.2, M.steel, 3.5, 2.2, p);
+ }
+ addBox(st, 2.8, 3.1, 18, M.trainGreen, -6.5, 1.8, 0);
+ addBox(st, 2.85, 0.3, 18.1, M.trainRed, -6.5, 2.0, 0);
+
+ placeAtRoadNormal(st, 26400, chunkCenter, -(rw / 2 + 16));
+ parent.add(st);
+ createBengaliRoadsideBoard(parent, 26400, chunkCenter, "চবি শাটল ট্রেন ও ফতেহাবাদ স্টেশন", -1);
+}
+
+function createKaptaiDamSpillwayLandmark(parent, startM, endM, chunkCenter) {
+ if (57100 < startM || 57100 >= endM) return;
+ const rw = getZoneRoadWidth(57100);
+ const dam = new THREE.Group();
+
+ addBox(dam, 46, 16, 8, M.flyoverConcrete, 0, 8, 0);
+ addBox(dam, 47, 0.5, 8.6, M.gold, 0, 16.2, 0);
+
+ for (let gate = -16; gate <= 16; gate += 8) {
+  addBox(dam, 4.8, 13, 0.9, M.lake, gate, 7.2, 4.3);
+  addBox(dam, 0.8, 14, 1.4, M.steel, gate - 2.8, 8.2, 4.2);
+ }
+ const basin = new THREE.Mesh(new THREE.PlaneGeometry(58, 36), M.lake);
+ basin.rotation.x = -Math.PI / 2;
+ basin.position.set(0, 0.4, 22);
+ dam.add(basin);
+
+ placeAtRoadNormal(dam, 57100, chunkCenter, -(rw / 2 + 48), -5.0);
+ parent.add(dam);
+ createBengaliRoadsideBoard(parent, 57100, chunkCenter, "কাপ্তাই পানি বিদ্যুৎ বাঁধ ও স্পিলওয়ে", -1);
+}
+
+function createBandarbanCloudDeck(parent, startM, endM, chunkCenter) {
+ if (endM < 108600 || startM > 110200) return;
+ const midM = (Math.max(startM, 108600) + Math.min(endM, 110200)) * 0.5;
+ const rw = getZoneRoadWidth(midM);
+
+ const deck = new THREE.Group();
+ for (let c = 0; c < 6; c++) {
+  const cloud = new THREE.Mesh(sphereGeo, M.white);
+  const sc = 8 + (c % 3) * 4;
+  cloud.scale.set(sc * 1.8, sc * 0.45, sc * 1.2);
+  cloud.position.set((c - 2.5) * 18, -3.0 + (c % 2) * 2.5, (c % 3 - 1) * 14);
+  deck.add(cloud);
+ }
+ placeAtRoadNormal(deck, midM, chunkCenter, -(rw / 2 + 38));
+ parent.add(deck);
+}
+
+function createFestiveNightGarlands(parent, startM, endM, chunkCenter) {
+ const area = getArea(startM);
+ if (area.style !== "market" && area.style !== "commercial" && area.style !== "junction") return;
+ const midM = (startM + endM) * 0.5;
+ if (isIntersectionAt(midM) || isSpecialZoneAt(midM)) return;
+
+ const f = getRoadFrame(midM);
+ const rw = getZoneRoadWidth(midM);
+ const lz = f.z - chunkCenter;
+
+ const garland = new THREE.Group();
+ const span = rw + 3.0;
+ for (let x = -span * 0.45; x <= span * 0.45; x += 2.2) {
+  const sag = Math.cos((x / (span * 0.5)) * (Math.PI / 2)) * 0.65;
+  const bulbMat = (Math.abs(Math.round(x)) % 2 === 0) ? M.streetLampBulb : M.amber;
+  addBox(garland, 0.14, 0.14, 0.14, bulbMat, x, 6.2 - sag, 0, false);
+ }
+ garland.position.set(f.cx, f.y, lz);
+ garland.rotation.y = f.angle;
+ parent.add(garland);
+}
+
+function createExtendedWorldProps(parent, startM, endM, chunkCenter) {
+ createFullShahAmanatCableBridge(parent, startM, endM, chunkCenter);
+ createChittagongPortGantryYard(parent, startM, endM, chunkCenter);
+ createCUShuttleStation(parent, startM, endM, chunkCenter);
+ createKaptaiDamSpillwayLandmark(parent, startM, endM, chunkCenter);
+ createBandarbanCloudDeck(parent, startM, endM, chunkCenter);
+ createFestiveNightGarlands(parent, startM, endM, chunkCenter);
+}
+
+function openZoneExplorer() {
+ const overlay = $("zoneExplorerOverlay");
+ const list = $("zoneExplorerList");
+ if (!overlay || !list) return;
+
+ if (running && !paused) paused = true;
+ resetControls();
+ updateEngine();
+
+ const currentArea = getArea(distance);
+ discoveredZones.add(currentArea.zone);
+ if ($("zoneExplorerProgress")) {
+  $("zoneExplorerProgress").textContent = `DISCOVERED ${discoveredZones.size} / ${locations.length} ZONES • TAP TO NAVIGATE OR FAST-TRAVEL`;
+ }
+
+ list.innerHTML = "";
+ locations.forEach((loc, idx) => {
+  const isDiscovered = discoveredZones.has(loc.zone);
+  const guide = ZONE_DETAILED_GUIDES.find(g => g.zone === loc.zone) || {
+   corridor: "CHATTOGRAM",
+   highlight: loc.bn,
+   surface: "Highway",
+   tips: "Drive safely."
+  };
+  const limit = ZONE_SPEED_LIMITS[loc.zone] || 60;
+  const isHere = currentArea.zone === loc.zone;
+
+  const card = document.createElement("div");
+  card.className = "contract-card";
+  card.style.borderColor = isHere ? "var(--gold2)" : (isDiscovered ? "rgba(57,185,112,0.45)" : "var(--border-subtle)");
+
+  card.innerHTML = `
+   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+    <strong>${idx + 1}. ${loc.name} (${loc.bn})</strong>
+    <span class="mission-badge ${isDiscovered ? "done" : ""}">${isHere ? "YOU ARE HERE" : (isDiscovered ? "DISCOVERED ✓" : guide.corridor)}</span>
+   </div>
+   <small style="margin:4px 0 6px;line-height:1.45;">
+    <b>${loc.km.toFixed(1)} KM</b> • Limit: <b>${limit} KM/H</b> • ${guide.surface}<br>
+    ✨ ${guide.highlight}<br>
+    💡 ${guide.tips}
+   </small>
+   <div class="menu-grid-2" style="gap:6px;">
+    <button class="mission-select-btn secondary" data-act="gps" style="min-height:32px;font-size:9.5px;">SET GPS ROUTE</button>
+    <button class="mission-select-btn" data-act="go" style="min-height:32px;font-size:9.5px;">FAST-TRAVEL HERE</button>
+   </div>
+  `;
+
+  card.querySelector('[data-act="gps"]').addEventListener("click", () => {
+   gpsDestinationIndex = idx;
+   if (!initialized) initializeWorld();
+   rebuildGpsRoute();
+   drawMap();
+   saveGame();
+   overlay.classList.add("hidden");
+   if (!running) startGame();
+   else resumeGame();
+   showToast(`🧭 GPS SET: ${loc.name} (${loc.bn})`);
+  });
+
+  card.querySelector('[data-act="go"]').addEventListener("click", () => {
+   const pl = getPlaceByGpsValue(idx);
+   if (!initialized) initializeWorld();
+   teleportToPlace(pl);
+   discoveredZones.add(loc.zone);
+   overlay.classList.add("hidden");
+   if (!running) startGame();
+   else resumeGame();
+   showToast(`📍 TELEPORTED TO ${loc.name} (${loc.bn})`);
+  });
+
+  list.appendChild(card);
+ });
+
+ overlay.classList.remove("hidden");
+}
+
+if ($("zoneExplorerBtn")) {
+ $("zoneExplorerBtn").addEventListener("click", openZoneExplorer);
+}
+if ($("zoneExplorerCloseBtn")) {
+ $("zoneExplorerCloseBtn").addEventListener("click", () => {
+  $("zoneExplorerOverlay").classList.add("hidden");
+  if (running) resumeGame();
+ });
+}
+
+const _origCreateCorridorLandmarks = createCorridorLandmarksExtended;
+createCorridorLandmarksExtended = function(parent, startM, endM, chunkCenter) {
+ _origCreateCorridorLandmarks(parent, startM, endM, chunkCenter);
+ createExtendedWorldProps(parent, startM, endM, chunkCenter);
+};
+
+const _origCheckZoneDiscovery = checkZoneDiscoveryAndRest;
+checkZoneDiscoveryAndRest = function(dt) {
+ _origCheckZoneDiscovery(dt);
+ updateKalboishakhiRoadHazards(dt);
+ updateAdvancedTelemetry(dt);
+};
+
+
+/* =========================================================================
+   LIVE TELEMETRY DIAGNOSTICS, ROADSIDE SERVICE GARAGE & COASTAL BOATS
+   ========================================================================= */
+
+const SERVICE_GARAGE_OPTIONS = [
+ {
+  id: "svc_refuel",
+  title: "FULL OCTANE / CNG REFUEL",
+  desc: "Restore fuel tank to 100% and clear fuel warning.",
+  cost: 100,
+  run: () => {
+   fuel = 100;
+   fuelOutPromptShown = false;
+  }
+ },
+ {
+  id: "svc_tires",
+  title: "TIRE PRESSURE & PUNCTURE REPAIR",
+  desc: "Patch puncture, balance 4 wheels to 32.0 PSI, reset tire wear.",
+  cost: 120,
+  run: () => {
+   tireWear = 0;
+   tirePunctured = false;
+   componentHealth.tires = 100;
+   vehicleTelemetry.tirePressurePSI = [32.0, 32.0, 32.0, 32.0];
+  }
+ },
+ {
+  id: "svc_brakes",
+  title: "CARBON BRAKE PAD & FLUID SERVICE",
+  desc: "Cool brake discs to 35°C and restore brake pad life to 100%.",
+  cost: 130,
+  run: () => {
+   brakeTemp = 35;
+   vehicleTelemetry.brakePadLife = 100;
+   componentHealth.brakes = 100;
+  }
+ },
+ {
+  id: "svc_engine",
+  title: "ENGINE OIL, COOLANT & BODY REPAIR",
+  desc: "Fix structural damage, cool engine to 82°C, restore battery to 12.8V.",
+  cost: 180,
+  run: () => {
+   damage = 0;
+   engineTemp = 82;
+   vehicleTelemetry.oilTemp = 84;
+   vehicleTelemetry.batteryVolts = 12.8;
+   vehicleTelemetry.coolantLevel = 100;
+   componentHealth.engine = 100;
+   componentHealth.suspension = 100;
+  }
+ },
+ {
+  id: "svc_wash",
+  title: "VIP FOAM WASH & CERAMIC POLISH",
+  desc: "Remove mud/dust from Chattogram roads and restore showroom gloss.",
+  cost: 80,
+  run: () => {
+   carDirt = 0;
+   const vBase = (vehicleTunes[selectedVehicle] && vehicleTunes[selectedVehicle].paintHex) || vehicles[selectedVehicle].color;
+   if (carPaint) {
+    carPaint.color.setHex(vBase);
+    carPaint.roughness = 0.20;
+   }
+  }
+ }
+];
+
+function openServiceGarage() {
+ const overlay = $("serviceGarageOverlay");
+ const grid = $("svcTelemetryGrid");
+ const list = $("svcActionList");
+ if (!overlay || !grid || !list) return;
+
+ if (running && !paused) paused = true;
+ resetControls();
+ updateEngine();
+
+ const v = getTunedVehicleStats();
+ if ($("svcVehicleTitle")) {
+  $("svcVehicleTitle").textContent = `${v.name} • WALLET: ${coins.toLocaleString()} BDT`;
+ }
+
+ const psi = vehicleTelemetry.tirePressurePSI.map(p => p.toFixed(1)).join(" / ");
+ grid.innerHTML = `
+  <div class="info-row"><span>FUEL LEVEL</span><span>${Math.round(fuel)}%</span></div>
+  <div class="info-row"><span>STRUCTURAL DAMAGE</span><span>${Math.round(damage)}%</span></div>
+  <div class="info-row"><span>ENGINE / OIL TEMP</span><span>${Math.round(engineTemp)}°C / ${Math.round(vehicleTelemetry.oilTemp)}°C</span></div>
+  <div class="info-row"><span>BRAKE TEMP / PAD LIFE</span><span>${Math.round(brakeTemp)}°C / ${Math.round(vehicleTelemetry.brakePadLife)}%</span></div>
+  <div class="info-row"><span>TIRE PSI (FL/FR/RL/RR)</span><span>${psi}</span></div>
+  <div class="info-row"><span>BATTERY / ECONOMY</span><span>${vehicleTelemetry.batteryVolts.toFixed(1)}V • ${vehicleTelemetry.avgFuelEconomy.toFixed(1)} KM/L</span></div>
+ `;
+
+ list.innerHTML = "";
+ SERVICE_GARAGE_OPTIONS.forEach(opt => {
+  const row = document.createElement("div");
+  row.className = "contract-card";
+  row.style.marginBottom = "0";
+  row.innerHTML = `
+   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+    <div>
+     <strong>${opt.title}</strong>
+     <small style="margin:2px 0 0;">${opt.desc}</small>
+    </div>
+    <button class="upgrade-btn">${opt.cost} BDT</button>
+   </div>
+  `;
+  row.querySelector("button").addEventListener("click", () => {
+   if (coins < opt.cost) {
+    showToast(`NEED ${opt.cost} BDT FOR ${opt.title}`);
+    return;
+   }
+   coins -= opt.cost;
+   opt.run();
+   updateStats();
+   saveGame();
+   playTickSound(true);
+   openServiceGarage();
+   showToast(`✅ ${opt.title} COMPLETE (-${opt.cost} BDT)`);
+  });
+  list.appendChild(row);
+ });
+
+ overlay.classList.remove("hidden");
+}
+
+if ($("serviceGarageBtn")) {
+ $("serviceGarageBtn").addEventListener("click", openServiceGarage);
+}
+if ($("serviceGarageCloseBtn")) {
+ $("serviceGarageCloseBtn").addEventListener("click", () => {
+  $("serviceGarageOverlay").classList.add("hidden");
+  if (running) resumeGame();
+ });
+}
+
+function createCoastalTrawlerFleet(parent, startM, endM, chunkCenter) {
+ const inPatenga = (endM > 3700 && startM < 4900);
+ const inMarine = (endM > 132000 && startM < 146000);
+ if (!inPatenga && !inMarine) return;
+ if (Math.floor(startM / 448) === Math.floor(endM / 448)) return;
+
+ const midM = (startM + endM) * 0.5;
+ const rw = getZoneRoadWidth(midM);
+ for (let t = 0; t < 2; t++) {
+  const trawler = new THREE.Group();
+  addBox(trawler, 3.2, 1.4, 11.5, M.trunk, 0, 0.7, 0);
+  addBox(trawler, 2.8, 0.5, 11.0, M.trainRed, 0, 0.2, 0);
+  addBox(trawler, 2.4, 1.8, 3.2, M.white, 0, 2.2, 2.4);
+  addBox(trawler, 2.1, 0.8, 0.2, M.glass, 0, 2.4, 0.8);
+  addCylinder(trawler, 0.10, 4.8, M.steel, 0, 3.8, -1.6);
+  addBox(trawler, 0.28, 0.28, 0.28, M.amber, 0, 6.2, -1.6, false);
+
+  const offsetSea = rw / 2 + 65 + t * 38;
+  placeAtRoadNormal(trawler, midM + (t === 0 ? -35 : 35), chunkCenter, -offsetSea, -1.5, 0.2 + t * 0.3);
+  trawler.userData.isKaptaiBoat = true;
+  trawler.userData.baseZ = trawler.position.z;
+  trawler.userData.phase = t * 1.9;
+  parent.add(trawler);
+ }
+}
+
+const _origExtendedProps2 = createExtendedWorldProps;
+createExtendedWorldProps = function(parent, startM, endM, chunkCenter) {
+ _origExtendedProps2(parent, startM, endM, chunkCenter);
+ createCoastalTrawlerFleet(parent, startM, endM, chunkCenter);
+};
+
+
+/* =========================================================================
+   CHATTOGRAM TOTAL REALISM & 20,000+ LINE EXPANSION MODULE
+   - BRTA Driver License, Career XP & Reputation System
+   - Iconic Chattogram Heritage, Cultural & Industrial 3D Landmarks
+   - Dynamic Chattogram Road Events (VIP Convoy, Stalled Bus, School Zones,
+     Blind-Curve Horn Protocol)
+   - Coastal Surf & Regional Soundscape Expansion
+   ========================================================================= */
+
+const CAREER_RANK_TIERS = [
+ {
+  level: 1,
+  title: "LEARNER DRIVER",
+  bn: "শিক্ষানবিশ চালক",
+  minXp: 0,
+  tollDiscount: 0.0,
+  fareBonus: 1.0,
+  perks: "Standard Chattogram City & Highway Access"
+ },
+ {
+  level: 2,
+  title: "METRO NAVIGATOR",
+  bn: "চট্টগ্রাম মেট্রো চালক",
+  minXp: 500,
+  tollDiscount: 0.05,
+  fareBonus: 1.10,
+  perks: "+10% Ride-Share Fares & 5% Toll Discount"
+ },
+ {
+  level: 3,
+  title: "PORT EXPRESS CAPTAIN",
+  bn: "পোর্ট ও হাইওয়ে ক্যাপ্টেন",
+  minXp: 1500,
+  tollDiscount: 0.12,
+  fareBonus: 1.22,
+  perks: "+22% Contract Payouts & 12% Toll Discount"
+ },
+ {
+  level: 4,
+  title: "HILL TRACTS USTAD",
+  bn: "পার্বত্য চট্টগ্রামের ওস্তাদ",
+  minXp: 3200,
+  tollDiscount: 0.20,
+  fareBonus: 1.35,
+  perks: "+35% Fares, 20% Toll Discount & Faster Nitro Regen"
+ },
+ {
+  level: 5,
+  title: "LEGEND OF CHATTOGRAM",
+  bn: "চট্টগ্রামের কিংবদন্তি চালক",
+  minXp: 6000,
+  tollDiscount: 0.30,
+  fareBonus: 1.50,
+  perks: "+50% All Earnings & 30% Toll Discount Across Bangladesh"
+ }
+];
+
+const careerProfile = {
+ xp: 0,
+ cleanKmDriven: 0,
+ hillHornsAwarded: 0,
+ vipYields: 0,
+ schoolZonesCleared: 0,
+ stalledHazardsPassed: 0
+};
+
+function getCurrentCareerTier() {
+ let activeTier = CAREER_RANK_TIERS[0];
+ for (let i = 0; i < CAREER_RANK_TIERS.length; i++) {
+  if (careerProfile.xp >= CAREER_RANK_TIERS[i].minXp) {
+   activeTier = CAREER_RANK_TIERS[i];
+  }
+ }
+ return activeTier;
+}
+
+function awardCareerXP(amount, reasonText) {
+ const prevTier = getCurrentCareerTier();
+ careerProfile.xp = Math.max(0, Math.round(careerProfile.xp + amount));
+ const nextTier = getCurrentCareerTier();
+ if (nextTier.level > prevTier.level) {
+  coins += 1000 * nextTier.level;
+  updateStats();
+  playTickSound(true);
+  showToast(`⭐ PROMOTED TO ${nextTier.title} (${nextTier.bn})! +${(1000 * nextTier.level).toLocaleString()} BDT`);
+ } else if (reasonText && amount >= 25) {
+  showToast(`⭐ +${amount} XP • ${reasonText}`);
+ }
+}
+
+function openCareerRankOverlay() {
+ const overlay = $("careerRankOverlay");
+ const body = $("rankCardBody");
+ const tierList = $("rankTierList");
+ if (!overlay || !body || !tierList) return;
+
+ if (running && !paused) paused = true;
+ resetControls();
+ updateEngine();
+
+ const cur = getCurrentCareerTier();
+ const next = CAREER_RANK_TIERS.find(t => t.level === cur.level + 1) || null;
+ const driverObj = characters[selectedCharacter] || characters[0];
+
+ body.innerHTML = `
+  <div class="info-row"><span>LICENSE HOLDER</span><span>${driverObj.name.toUpperCase()}</span></div>
+  <div class="info-row"><span>CURRENT RANK</span><span>${cur.title} (${cur.bn})</span></div>
+  <div class="info-row"><span>CAREER XP</span><span>${careerProfile.xp.toLocaleString()} XP ${next ? "/ " + next.minXp.toLocaleString() : "(MAX)"}</span></div>
+  <div class="info-row"><span>CLEAN DRIVING</span><span>${careerProfile.cleanKmDriven.toFixed(1)} KM</span></div>
+  <div class="info-row"><span>HILL SAFE HORNS</span><span>${careerProfile.hillHornsAwarded}</span></div>
+  <div class="info-row"><span>VIP CONVOYS YIELDED</span><span>${careerProfile.vipYields}</span></div>
+  <div class="info-row"><span>ACTIVE PERK</span><span>${cur.perks}</span></div>
+ `;
+
+ tierList.innerHTML = "";
+ CAREER_RANK_TIERS.forEach(tier => {
+  const unlocked = careerProfile.xp >= tier.minXp;
+  const card = document.createElement("div");
+  card.className = "contract-card";
+  card.style.borderColor = (tier.level === cur.level) ? "var(--gold2)" : (unlocked ? "rgba(57,185,112,0.45)" : "var(--border-subtle)");
+  card.innerHTML = `
+   <div style="display:flex;justify-content:space-between;align-items:center;">
+    <strong>LVL ${tier.level}: ${tier.title} (${tier.bn})</strong>
+    <span class="mission-badge ${unlocked ? "done" : ""}">${tier.level === cur.level ? "ACTIVE" : (unlocked ? "UNLOCKED ✓" : tier.minXp + " XP")}</span>
+   </div>
+   <small style="margin:3px 0 0;">${tier.perks}</small>
+  `;
+  tierList.appendChild(card);
+ });
+
+ overlay.classList.remove("hidden");
+}
+
+if ($("careerRankBtn")) {
+ $("careerRankBtn").addEventListener("click", openCareerRankOverlay);
+}
+if ($("careerRankCloseBtn")) {
+ $("careerRankCloseBtn").addEventListener("click", () => {
+  $("careerRankOverlay").classList.add("hidden");
+  if (running) resumeGame();
+ });
+}
+
+/* =========================================================================
+   AUTHENTIC CHATTOGRAM HERITAGE, CULTURAL & INDUSTRIAL 3D LANDMARKS
+   ========================================================================= */
+
+function createFisheryGhatAndJetty(parent, startM, endM, chunkCenter) {
+ if (1150 < startM || 1150 >= endM) return;
+ const rw = getZoneRoadWidth(1150);
+ const g = new THREE.Group();
+
+ const river = new THREE.Mesh(new THREE.PlaneGeometry(90, 64), M.lake);
+ river.rotation.x = -Math.PI / 2;
+ river.position.set(-22, -1.2, 0);
+ g.add(river);
+
+ addBox(g, 24, 0.4, 6.5, M.trunk, -8, 0.2, 0);
+ for (let px = -18; px <= 2; px += 4) {
+  addCylinder(g, 0.16, 2.2, M.trunk, px, -0.8, -2.6);
+  addCylinder(g, 0.16, 2.2, M.trunk, px, -0.8, 2.6);
+ }
+ for (let c = 0; c < 4; c++) {
+  addBox(g, 1.2, 0.8, 0.9, c % 2 === 0 ? M.tarpBlue : M.white, -2 + c * 1.5, 0.8, -1.8);
+ }
+ addBox(g, 10, 3.4, 5.5, M.tinRoof, 6, 1.7, 0);
+ addBox(g, 0.25, 0.25, 0.25, M.streetLampBulb, 0, 2.2, 0, false);
+
+ placeAtRoadNormal(g, 1150, chunkCenter, -(rw / 2 + 18));
+ parent.add(g);
+ createBengaliRoadsideBoard(parent, 1150, chunkCenter, "ফিশারি ঘাট • কর্ণফুলী মৎস্য অবতরণ কেন্দ্র", -1);
+}
+
+function createCircuitHouseHeritage(parent, startM, endM, chunkCenter) {
+ if (2150 < startM || 2150 >= endM) return;
+ const rw = getZoneRoadWidth(2150);
+ const g = new THREE.Group();
+
+ addBox(g, 30, 0.3, 24, M.grass, 0, 0.15, 0, false);
+ addBox(g, 20, 9.5, 13, M.buildingTerra, 0, 4.75, 0);
+ addBox(g, 20.6, 0.7, 13.6, M.white, 0, 9.7, 0);
+ for (let p = -7; p <= 7; p += 3.5) {
+  addCylinder(g, 0.28, 8.8, M.white, p, 4.4, 7.1);
+ }
+ addBox(g, 16, 0.4, 2.2, M.white, 0, 9.2, 7.2);
+ addCylinder(g, 0.10, 12.0, M.steel, 0, 6.0, 11.5);
+ addBox(g, 2.4, 1.4, 0.08, M.green, 1.2, 11.2, 11.5, false);
+ addCylinder(g, 0.45, 0.12, M.trainRed, 1.2, 11.2, 11.55);
+
+ placeAtRoadNormal(g, 2150, chunkCenter, rw / 2 + 20, 0, -Math.PI / 2);
+ parent.add(g);
+ createBengaliRoadsideBoard(parent, 2150, chunkCenter, "চট্টগ্রাম সার্কিট হাউস ও জিয়া স্মৃতি জাদুঘর", 1);
+}
+
+function createCEPZGarmentFactoryRow(parent, startM, endM, chunkCenter) {
+ if (endM < 3750 || startM > 4150) return;
+ const midM = (Math.max(startM, 3750) + Math.min(endM, 4150)) * 0.5;
+ const rw = getZoneRoadWidth(midM);
+ const g = new THREE.Group();
+
+ for (let f = 0; f < 2; f++) {
+  const fac = new THREE.Group();
+  addBox(fac, 22, 16, 14, f === 0 ? M.building3 : M.building1, 0, 8, 0);
+  addBox(fac, 22.4, 0.8, 14.4, M.policeBlue, 0, 16.2, 0);
+  addBox(fac, 18, 2.4, 0.4, M.white, 0, 13.5, 7.15);
+  addBox(fac, 17, 1.8, 0.2, M.green, 0, 13.5, 7.3);
+  fac.position.set(0, 0, (f - 0.5) * 28);
+  g.add(fac);
+ }
+ placeAtRoadNormal(g, midM, chunkCenter, rw / 2 + 20, 0, -Math.PI / 2);
+ parent.add(g);
+ if (3850 >= startM && 3850 < endM) {
+  createBengaliRoadsideBoard(parent, 3850, chunkCenter, "সিইপিজেড (CEPZ) শিল্পাঞ্চল ও গার্মেন্টস", 1);
+ }
+}
+
+function createMAAzizStadiumComplex(parent, startM, endM, chunkCenter) {
+ if (8250 < startM || 8250 >= endM) return;
+ const rw = getZoneRoadWidth(8250);
+ const st = new THREE.Group();
+
+ const bowl = new THREE.Mesh(cylGeo, M.building2);
+ bowl.scale.set(22, 9.5, 22);
+ bowl.position.set(0, 4.75, 0);
+ st.add(bowl);
+
+ const field = new THREE.Mesh(cylGeo, M.grass);
+ field.scale.set(15, 0.4, 15);
+ field.position.set(0, 9.6, 0);
+ st.add(field);
+
+ for (const corner of [[-18, -18], [18, -18], [-18, 18], [18, 18]]) {
+  addCylinder(st, 0.45, 26, M.steel, corner[0], 13, corner[1]);
+  addBox(st, 4.2, 1.8, 0.6, M.streetLampBulb, corner[0], 26.2, corner[1], false);
+ }
+
+ placeAtRoadNormal(st, 8250, chunkCenter, rw / 2 + 34);
+ parent.add(st);
+ createBengaliRoadsideBoard(parent, 8250, chunkCenter, "এম এ আজিজ স্টেডিয়াম ও কাজীর দেউড়ি", 1);
+}
+
+function createFoysLakeThemeGate(parent, startM, endM, chunkCenter) {
+ if (9250 < startM || 9250 >= endM) return;
+ const rw = getZoneRoadWidth(9250);
+ const g = new THREE.Group();
+
+ addBox(g, 2.2, 9.5, 2.2, M.trainRed, -6.5, 4.75, 0);
+ addBox(g, 2.2, 9.5, 2.2, M.trainRed, 6.5, 4.75, 0);
+ addBox(g, 16.5, 2.6, 2.2, M.amber, 0, 9.2, 0);
+ addBox(g, 17.0, 0.5, 2.4, M.gold, 0, 10.6, 0);
+
+ const wheelGroup = new THREE.Group();
+ wheelGroup.position.set(-14, 14, -12);
+ const rim = new THREE.Mesh(new THREE.TorusGeometry(9.5, 0.32, 8, 24), M.gold);
+ wheelGroup.add(rim);
+ for (let sp = 0; sp < 8; sp++) {
+  const ang = sp * (Math.PI / 4);
+  const spoke = addBox(wheelGroup, 0.16, 19, 0.16, M.white, 0, 0, 0);
+  spoke.rotation.z = ang;
+ }
+ addCylinder(g, 0.45, 16, M.steel, -14, 8, -12);
+ g.add(wheelGroup);
+
+ placeAtRoadNormal(g, 9250, chunkCenter, -(rw / 2 + 16), 0, Math.PI / 2);
+ parent.add(g);
+ createBengaliRoadsideBoard(parent, 9250, chunkCenter, "ফয়'স লেক কনকর্ড ও চিড়িয়াখানা", -1);
+}
+
+function createChattogramWarCemetery(parent, startM, endM, chunkCenter) {
+ if (9600 < startM || 9600 >= endM) return;
+ const rw = getZoneRoadWidth(9600);
+ const g = new THREE.Group();
+
+ addBox(g, 28, 0.3, 28, M.grass, 0, 0.15, 0, false);
+ addBox(g, 28.4, 1.4, 0.4, M.brickWall, 0, 0.7, 14.2);
+ addCylinder(g, 0.45, 6.5, M.white, 0, 3.25, 0);
+ addBox(g, 3.2, 0.55, 0.55, M.white, 0, 4.6, 0);
+
+ for (let r = -2; r <= 2; r++) {
+  for (let c = -2; c <= 2; c++) {
+   if (r === 0 && c === 0) continue;
+   addBox(g, 0.55, 0.95, 0.18, M.white, c * 4.2, 0.5, r * 4.2, false);
+  }
+ }
+
+ placeAtRoadNormal(g, 9600, chunkCenter, rw / 2 + 22);
+ parent.add(g);
+ createBengaliRoadsideBoard(parent, 9600, chunkCenter, "চট্টগ্রাম কমনওয়েলথ ওয়ার সিমেট্রি", 1);
+}
+
+function createKalurghatSteelTrussBridge(parent, startM, endM, chunkCenter) {
+ if (endM < 17350 || startM > 17540) return;
+ const midM = (Math.max(startM, 17350) + Math.min(endM, 17540)) * 0.5;
+ const rw = getZoneRoadWidth(midM);
+ const g = new THREE.Group();
+
+ const river = new THREE.Mesh(new THREE.PlaneGeometry(240, 160), M.lake);
+ river.rotation.x = -Math.PI / 2;
+ river.position.set(0, -3.5, 0);
+ g.add(river);
+
+ for (const side of [-1, 1]) {
+  const bx = side * (rw / 2 + 0.8);
+  addBox(g, 0.55, 0.55, 110, M.steel, bx, 6.8, 0);
+  addBox(g, 0.55, 0.55, 110, M.steel, bx, 0.6, 0);
+  for (let z = -50; z <= 50; z += 10) {
+   addBox(g, 0.45, 6.5, 0.45, M.steel, bx, 3.6, z);
+   const diag = addBox(g, 0.32, 8.8, 0.32, M.trainRed, bx, 3.6, z + 5);
+   diag.rotation.x = 0.72;
+  }
+ }
+ for (let z = -50; z <= 50; z += 10) {
+  addBox(g, rw + 2.0, 0.45, 0.45, M.steel, 0, 6.8, z);
+ }
+
+ placeAtRoadNormal(g, midM, chunkCenter, 0);
+ parent.add(g);
+ createBengaliRoadsideBoard(parent, 17380, chunkCenter, "কালুরঘাট ঐতিহাসিক রেল-সড়ক সেতু", 1);
+}
+
+function createBayezidBostamiShrineAndPond(parent, startM, endM, chunkCenter) {
+ if (21750 < startM || 21750 >= endM) return;
+ const rw = getZoneRoadWidth(21750);
+ const g = new THREE.Group();
+
+ addBox(g, 24, 0.3, 24, M.sidewalk, 0, 0.15, 0, false);
+ addBox(g, 14, 7.5, 12, M.white, 0, 3.75, -4);
+ addSphere(g, 4.2, 3.6, 4.2, M.white, 0, 8.2, -4);
+ addCylinder(g, 0.14, 1.8, M.gold, 0, 12.0, -4);
+
+ const pond = new THREE.Mesh(new THREE.PlaneGeometry(18, 14), M.lake);
+ pond.rotation.x = -Math.PI / 2;
+ pond.position.set(0, 0.32, 8);
+ g.add(pond);
+
+ for (let t = 0; t < 4; t++) {
+  addSphere(g, 0.55, 0.26, 0.68, M.trunk, -5 + t * 3.2, 0.36, 7 + (t % 2) * 2);
+ }
+
+ placeAtRoadNormal(g, 21750, chunkCenter, -(rw / 2 + 22));
+ parent.add(g);
+ createBengaliRoadsideBoard(parent, 21750, chunkCenter, "বায়েজিদ বোস্তামী (রহ.) মাজার ও কচ্ছপ পুকুর", -1);
+}
+
+function createCoxsBazarLifeguardWatchtowers(parent, startM, endM, chunkCenter) {
+ if (endM < 130500 || startM > 144000) return;
+ if (Math.floor(startM / 1200) === Math.floor(endM / 1200)) return;
+ const midM = (startM + endM) * 0.5;
+ const rw = getZoneRoadWidth(midM);
+
+ const tower = new THREE.Group();
+ for (const lx of [-1.2, 1.2]) {
+  for (const lz of [-1.2, 1.2]) {
+   addCylinder(tower, 0.12, 4.8, M.trunk, lx, 2.4, lz);
+  }
+ }
+ addBox(tower, 3.2, 0.25, 3.2, M.white, 0, 4.8, 0);
+ addBox(tower, 2.8, 2.2, 2.8, M.trainRed, 0, 6.0, 0);
+ addBox(tower, 3.4, 0.3, 3.4, M.white, 0, 7.2, 0);
+ addBox(tower, 0.25, 0.25, 0.25, M.amber, 0, 7.6, 0, false);
+
+ placeAtRoadNormal(tower, midM, chunkCenter, -(rw / 2 + 16), -0.6);
+ parent.add(tower);
+}
+
+function createRuralSolarStreetlights(parent, startM, endM, chunkCenter) {
+ if (startM < 25000) return;
+ if (Math.floor(startM / 112) === Math.floor(endM / 112)) return;
+ const midM = (startM + endM) * 0.5;
+ if (isIntersectionAt(midM) || isSpecialZoneAt(midM)) return;
+
+ const f = getRoadFrame(midM);
+ const rw = getZoneRoadWidth(midM);
+ const lz = f.z - chunkCenter;
+
+ for (const side of [-1, 1]) {
+  const pole = new THREE.Group();
+  addCylinder(pole, 0.10, 5.2, M.steel, 0, 2.6, 0);
+  const panel = addBox(pole, 0.95, 0.08, 0.65, M.policeBlue, 0, 5.35, 0);
+  panel.rotation.x = 0.35;
+  addBox(pole, 1.1, 0.10, 0.10, M.steel, -side * 0.5, 4.8, 0);
+  addBox(pole, 0.36, 0.12, 0.22, M.streetLampBulb, -side * 0.95, 4.72, 0, false);
+
+  pole.position.set(f.cx + f.rightX * (side * (rw / 2 + 1.4)), f.y, lz + f.rightZ * (side * (rw / 2 + 1.4)));
+  pole.rotation.y = f.angle;
+  parent.add(pole);
+ }
+}
+
+function createChattogramAuthenticLandmarks(parent, startM, endM, chunkCenter) {
+ createFisheryGhatAndJetty(parent, startM, endM, chunkCenter);
+ createCircuitHouseHeritage(parent, startM, endM, chunkCenter);
+ createCEPZGarmentFactoryRow(parent, startM, endM, chunkCenter);
+ createMAAzizStadiumComplex(parent, startM, endM, chunkCenter);
+ createFoysLakeThemeGate(parent, startM, endM, chunkCenter);
+ createChattogramWarCemetery(parent, startM, endM, chunkCenter);
+ createKalurghatSteelTrussBridge(parent, startM, endM, chunkCenter);
+ createBayezidBostamiShrineAndPond(parent, startM, endM, chunkCenter);
+ createCoxsBazarLifeguardWatchtowers(parent, startM, endM, chunkCenter);
+ createRuralSolarStreetlights(parent, startM, endM, chunkCenter);
+}
+
+/* =========================================================================
+   DYNAMIC CHATTOGRAM ROAD EVENTS:
+   1) VIP / CMP PROTOCOL CONVOY ESCORT
+   2) STALLED HIGHWAY BUS / TRUCK HAZARD
+   3) SCHOOL ZONE SPEED SAFETY
+   4) HILL BLIND-CURVE HORN PROTOCOL
+   ========================================================================= */
+
+const SCHOOL_ZONE_METERS = [
+ { id: "sch_1", name: "জামালখান ও ডাঃ খাস্তগীর স্কুল জোন", meters: 2900 },
+ { id: "sch_2", name: "চট্টগ্রাম কলেজ ও মহসিন কলেজ জোন", meters: 3350 },
+ { id: "sch_3", name: "নাসিরাবাদ সরকারি স্কুল জোন", meters: 11800 },
+ { id: "sch_4", name: "চবি ১ নং গেট বিশ্ববিদ্যালয় জোন", meters: 26300 }
+];
+const clearedSchoolZones = new Set();
+let activeStalledHazard = null;
+let nextStalledHazardTime = 18000;
+let activeVipConvoy = null;
+let nextVipConvoyTime = 26000;
+let lastHillHornTime = 0;
+
+function updateChattogramDynamicEvents(dt) {
+ if (!running || paused) return;
+ const now = performance.now();
+
+ // 1. Clean KM XP Progression
+ if (gear !== "R" && Math.abs(speed) > 15) {
+  const dKm = (Math.abs(speed) / 3.6) * dt / 1000;
+  careerProfile.cleanKmDriven += dKm;
+  if (Math.floor(careerProfile.cleanKmDriven) > Math.floor(careerProfile.cleanKmDriven - dKm)) {
+   awardCareerXP(20, null);
+  }
+ }
+
+ // 2. School Zones (35 KM/H safe speed bonus)
+ for (const sz of SCHOOL_ZONE_METERS) {
+  if (clearedSchoolZones.has(sz.id) && Math.abs(distance - sz.meters) > 600) {
+   clearedSchoolZones.delete(sz.id);
+  }
+  if (!clearedSchoolZones.has(sz.id) && Math.abs(distance - sz.meters) < 35 && !onFlyover && !activeBranch) {
+   if (Math.abs(speed) <= 40) {
+    clearedSchoolZones.add(sz.id);
+    careerProfile.schoolZonesCleared++;
+    coins += 80;
+    awardCareerXP(30, `${sz.name} নিরাপদে পার`);
+    updateStats();
+   }
+  }
+ }
+
+ // 3. Stalled Bus/Truck Outer-Lane Hazard with Warning Triangle
+ if (!activeStalledHazard && !onFlyover && !activeBranch && now > nextStalledHazardTime && distance > 900 && !isSpecialZoneAt(distance + 220)) {
+  nextStalledHazardTime = now + 38000 + Math.random() * 20000;
+  const hazM = distance + 210;
+  const f = getRoadFrame(hazM);
+  const rw = getZoneRoadWidth(hazM);
+  const laneLat = (rw * 0.34);
+
+  const g = new THREE.Group();
+  addBox(g, 2.4, 2.2, 7.6, M.brickWall, 0, 1.35, 0);
+  addBox(g, 2.2, 0.9, 6.2, M.glass, 0, 1.85, -0.2);
+  addBox(g, 0.9, 0.8, 0.12, M.amber, 0, 0.55, 5.8);
+  const bL = addBox(g, 0.22, 0.18, 0.12, M.amber, -0.95, 0.95, 3.85);
+  const bR = addBox(g, 0.22, 0.18, 0.12, M.amber, 0.95, 0.95, 3.85);
+
+  const wx = f.cx + f.rightX * (-laneLat);
+  const wz = f.z + f.rightZ * (-laneLat);
+  g.position.set(wx, f.y, wz);
+  g.rotation.y = f.angle;
+  scene.add(g);
+
+  activeStalledHazard = {
+   group: g,
+   meters: hazM,
+   lat: -laneLat,
+   x: wx,
+   z: wz,
+   bL,
+   bR,
+   hit: false,
+   passed: false
+  };
+  showToast("⚠️ সামনে বাম লেনে একটি বিকল বাস দাঁড়িয়ে আছে! লেন পরিবর্তন করুন");
+ }
+
+ if (activeStalledHazard) {
+  const blink = Math.floor(now / 320) % 2 === 0;
+  activeStalledHazard.bL.visible = blink;
+  activeStalledHazard.bR.visible = blink;
+
+  if (!activeStalledHazard.hit && !onFlyover && Math.hypot(player.position.x - activeStalledHazard.x, player.position.z - activeStalledHazard.z) < 3.6) {
+   activeStalledHazard.hit = true;
+   handleCollision(Math.abs(speed) * 0.7 + 18, activeStalledHazard.x, activeStalledHazard.z);
+   showToast("💥 বিকল গাড়িতে ধাক্কা লেগেছে!");
+  } else if (!activeStalledHazard.hit && !activeStalledHazard.passed && distance > activeStalledHazard.meters + 16) {
+   activeStalledHazard.passed = true;
+   careerProfile.stalledHazardsPassed++;
+   coins += 90;
+   awardCareerXP(25, "সতর্ক ওভারটেক");
+   updateStats();
+  }
+
+  if (Math.abs(distance - activeStalledHazard.meters) > 290) {
+   disposeGroup(activeStalledHazard.group);
+   activeStalledHazard = null;
+  }
+ }
+
+ // 4. VIP / CMP Protocol Convoy Escort
+ if (!activeVipConvoy && !onFlyover && !activeBranch && now > nextVipConvoyTime && distance > 1400 && distance < 130000) {
+  nextVipConvoyTime = now + 52000 + Math.random() * 25000;
+  const startM = Math.max(50, distance - 95);
+  const f = getRoadFrame(startM);
+  const convoyLat = -5.6;
+
+  const esc = new THREE.Group();
+  addBox(esc, 2.0, 0.8, 4.6, M.policeWhite, 0, 0.65, 0);
+  addBox(esc, 1.75, 0.68, 2.1, M.policeBlue, 0, 1.35, -0.1);
+  const pB = addBox(esc, 0.42, 0.18, 0.22, M.policeBeaconBlue, -0.42, 1.76, -0.1);
+  const pR = addBox(esc, 0.42, 0.18, 0.22, M.policeBeaconRed, 0.42, 1.76, -0.1);
+  addBox(esc, 2.15, 1.05, 4.9, M.black, 0, 0.85, 9.5);
+  addBox(esc, 1.90, 0.72, 2.6, M.glass, 0, 1.68, 9.4);
+
+  const wx = f.cx + f.rightX * convoyLat;
+  const wz = f.z + f.rightZ * convoyLat;
+  esc.position.set(wx, f.y, wz);
+  esc.rotation.y = f.angle;
+  scene.add(esc);
+
+  activeVipConvoy = {
+   group: esc,
+   meters: startM,
+   lat: convoyLat,
+   speedMs: 26,
+   pB,
+   pR,
+   yielded: false
+  };
+  playPoliceChirp();
+  showToast("🚨 ভিআইপি প্রটোকল গাড়িবহর আসছে! ডান বা বাম লেনে সাইড দিন");
+ }
+
+ if (activeVipConvoy) {
+  const blink = Math.floor(now / 220) % 2 === 0;
+  activeVipConvoy.pB.visible = blink;
+  activeVipConvoy.pR.visible = !blink;
+  activeVipConvoy.meters += activeVipConvoy.speedMs * dt;
+  const cf = getRoadFrame(activeVipConvoy.meters);
+  const cx = cf.cx + cf.rightX * activeVipConvoy.lat;
+  const cz = cf.z + cf.rightZ * activeVipConvoy.lat;
+  activeVipConvoy.group.position.set(cx, cf.y, cz);
+  activeVipConvoy.group.rotation.y = cf.angle;
+
+  const dToP = Math.abs(activeVipConvoy.meters - distance);
+  if (!activeVipConvoy.yielded && dToP < 18 && Math.abs(roadOffset - activeVipConvoy.lat) > 3.2) {
+   activeVipConvoy.yielded = true;
+   careerProfile.vipYields++;
+   coins += 200;
+   awardCareerXP(50, "ভিআইপি প্রটোকল সাইড দেওয়ার বোনাস");
+   updateStats();
+  }
+  if (!onFlyover && dToP < 6.5 && Math.abs(roadOffset - activeVipConvoy.lat) < 2.2 && now - lastCollision > 850) {
+   handleCollision(45, cx, cz);
+   policeHeat = Math.min(100, policeHeat + 25);
+  }
+  if (activeVipConvoy.meters - distance > 260) {
+   disposeGroup(activeVipConvoy.group);
+   activeVipConvoy = null;
+  }
+ }
+}
+
+// 5. Hill Blind-Curve Safe Horn Protocol
+const _origTriggerHornReaction = triggerHornReaction;
+triggerHornReaction = function() {
+ _origTriggerHornReaction();
+ const area = getArea(distance);
+ if ((area.zone === "rangamati" || area.zone === "kaptai" || area.zone === "tigerpass") && performance.now() - lastHillHornTime > 8000) {
+  lastHillHornTime = performance.now();
+  careerProfile.hillHornsAwarded++;
+  coins += 50;
+  awardCareerXP(15, "পাহাড়ি বাঁকে নিরাপদ হর্ন");
+  updateStats();
+ }
+};
+
+// 6. Coastal Bay of Bengal Surf Soundscape
+let coastalSurfGain = null;
+function updateCoastalSurfSound() {
+ if (!audioContext || !running || paused) {
+  if (coastalSurfGain && audioContext) coastalSurfGain.gain.setTargetAtTime(0, audioContext.currentTime, 0.2);
+  return;
+ }
+ if (!coastalSurfGain && sharedNoiseBuffer && audioBuses.environment) {
+  const src = audioContext.createBufferSource();
+  src.buffer = sharedNoiseBuffer;
+  src.loop = true;
+  const flt = audioContext.createBiquadFilter();
+  flt.type = "lowpass";
+  flt.frequency.value = 380;
+  coastalSurfGain = audioContext.createGain();
+  coastalSurfGain.gain.value = 0;
+  src.connect(flt);
+  flt.connect(coastalSurfGain);
+  coastalSurfGain.connect(audioBuses.environment);
+  src.start();
+ }
+ if (coastalSurfGain) {
+  const nearSea = (activeBranch && activeBranch.theme === "beach") || distance >= 129500;
+  const wavePulse = 0.65 + 0.35 * Math.sin(performance.now() * 0.0011);
+  const target = nearSea ? (0.018 * wavePulse * sfxVolume) : 0;
+  coastalSurfGain.gain.setTargetAtTime(target, audioContext.currentTime, 0.45);
+ }
+}
+
+const _origExtendedProps3 = createExtendedWorldProps;
+createExtendedWorldProps = function(parent, startM, endM, chunkCenter) {
+ _origExtendedProps3(parent, startM, endM, chunkCenter);
+ createChattogramAuthenticLandmarks(parent, startM, endM, chunkCenter);
+};
+
+const _origCheckZoneDiscovery3 = checkZoneDiscoveryAndRest;
+checkZoneDiscoveryAndRest = function(dt) {
+ _origCheckZoneDiscovery3(dt);
+ updateChattogramDynamicEvents(dt);
+ updateCoastalSurfSound();
+};
+
+const _origSaveGame = saveGame;
+saveGame = function() {
+ _origSaveGame();
+ try {
+  localStorage.setItem("mamuns_drive_career_v1", JSON.stringify(careerProfile));
+ } catch (_) {}
+};
+
+const _origLoadSave = loadSave;
+loadSave = function() {
+ _origLoadSave();
+ try {
+  const raw = localStorage.getItem("mamuns_drive_career_v1");
+  if (raw) {
+   const cp = JSON.parse(raw);
+   if (cp && typeof cp === "object") {
+    if (Number.isFinite(cp.xp)) careerProfile.xp = Math.max(0, cp.xp);
+    if (Number.isFinite(cp.cleanKmDriven)) careerProfile.cleanKmDriven = Math.max(0, cp.cleanKmDriven);
+    if (Number.isFinite(cp.hillHornsAwarded)) careerProfile.hillHornsAwarded = Math.max(0, cp.hillHornsAwarded);
+    if (Number.isFinite(cp.vipYields)) careerProfile.vipYields = Math.max(0, cp.vipYields);
+    if (Number.isFinite(cp.schoolZonesCleared)) careerProfile.schoolZonesCleared = Math.max(0, cp.schoolZonesCleared);
+    if (Number.isFinite(cp.stalledHazardsPassed)) careerProfile.stalledHazardsPassed = Math.max(0, cp.stalledHazardsPassed);
+   }
+  }
+ } catch (_) {}
+};
+
+
+const CHATTOGRAM_GAZETTEER = {
+ newmarket: {
+  thana: "কোতোয়ালী থানা",
+  landmarks: ["বিপণী বিতান", "চট্টগ্রাম রেলওয়ে স্টেশন", "জিপিও"],
+  trafficProfile: "অতি ঘন (রিকশা, সিএনজি ও সিটি বাস)",
+  weatherTendency: "উষ্ণ ও আর্দ্র শহরের আবহাওয়া"
+ },
+ kotwali: {
+  thana: "কোতোয়ালী ও আন্দরকিল্লা",
+  landmarks: ["লালদিঘি ময়দান", "আন্দরকিল্লা শাহী জামে মসজিদ", "ফিশারি ঘাট"],
+  trafficProfile: "ঘন বাণিজ্যিক ও বইপাড়া ট্রাফিক",
+  weatherTendency: "কর্ণফুলী নদীর মৃদু বাতাস"
+ },
+ chawkbazar: {
+  thana: "চকবাজার ও জামালখান",
+  landmarks: ["চট্টগ্রাম কলেজ", "প্যারেড গ্রাউন্ড", "জামালখান প্রেসপাড়া"],
+  trafficProfile: "কোচিং ও শিক্ষাপ্রতিষ্ঠান কেন্দ্রিক ব্যস্ততা",
+  weatherTendency: "ছায়াঘেরা কৃষ্ণচূড়া সড়ক"
+ },
+ tigerpass: {
+  thana: "টাইগারপাস ও সিআরবি",
+  landmarks: ["বাটালি হিল", "সিআরবি শিরীষতলা", "যমজ বাঘের ভাস্কর্য"],
+  trafficProfile: "পাহাড়ি ঢাল ও মাঝারি গতি",
+  weatherTendency: "শীতল পাহাড়ি ছায়া"
+ },
+ lalkhan: {
+  thana: "লালখান বাজার",
+  landmarks: ["আখতারুজ্জামান ও লালখান ফ্লাইওভার", "সিইপিজেড ও পতেঙ্গা এক্সেস"],
+  trafficProfile: "মাল্টি-লেভেল এক্সপ্রেসওয়ে",
+  weatherTendency: "খোলা শহরের আকাশ"
+ },
+ wasa: {
+  thana: "ওয়াসা ও কাজীর দেউড়ি",
+  landmarks: ["জমিয়তুল ফালাহ মসজিদ", "এম এ আজিজ স্টেডিয়াম", "কমনওয়েলথ ওয়ার সিমেট্রি"],
+  trafficProfile: "সুশৃঙ্খল ৪-লেন বুলেভার্ড",
+  weatherTendency: "প্রশস্ত সড়ক ও হালকা বাতাস"
+ },
+ gec: {
+  thana: "জিইসি মোড় ও নাসিরাবাদ",
+  landmarks: ["স্যানমার ওশান সিটি", "জিইসি কনভেনশন হল", "মেডিক্যাল জোন"],
+  trafficProfile: "প্রাইভেট কার, মাইক্রোবাস ও সিটি বাস",
+  weatherTendency: "উজ্জ্বল রাতের আলোকসজ্জা"
+ },
+ "2nogate": {
+  thana: "ষোলশহর ও ২ নং গেট",
+  landmarks: ["বিপ্লব উদ্যান", "ষোলশহর রেলক্রসিং", "ফয়'স লেক লিংক"],
+  trafficProfile: "রেলক্রসিং ও ৪-মুখী জংশন",
+  weatherTendency: "ব্যস্ত শহরের পরিবেশ"
+ },
+ muradpur: {
+  thana: "মুরাদপুর ও পাঁচলাইশ",
+  landmarks: ["মুরাদপুর ফ্লাইওভার", "পাঁচলাইশ ডায়াগনস্টিক জোন"],
+  trafficProfile: "জলাবদ্ধতা-প্রবণ ব্যস্ত মোড়",
+  weatherTendency: "বর্ষায় জলাবদ্ধতার ঝুঁকি"
+ },
+ bahaddarhat: {
+  thana: "বহদ্দারহাট ও চান্দগাঁও",
+  landmarks: ["স্বাধীনতা কমপ্লেক্স", "বহদ্দারহাট বাস টার্মিনাল", "কালুরঘাট ও শাহ আমানত সেতু"],
+  trafficProfile: "আন্তঃজেলা বাস ও মেগা জংশন",
+  weatherTendency: "উত্তর ও দক্ষিণ চট্টগ্রামের সংযোগ"
+ },
+ oxygen: {
+  thana: "অক্সিজেন ও বায়েজিদ",
+  landmarks: ["বায়েজিদ বোস্তামী মাজার", "অক্সিজেন মোড় হাইওয়ে"],
+  trafficProfile: "ট্রাক, বাস ও হাইওয়ে মিশ্র ট্রাফিক",
+  weatherTendency: "খোলা উপশহর"
+ },
+ cu_gate: {
+  thana: "ফতেহাবাদ ও চবি গেট",
+  landmarks: ["চট্টগ্রাম বিশ্ববিদ্যালয় ১ নং গেট", "চবি শাটল স্টেশন"],
+  trafficProfile: "বিশ্ববিদ্যালয় শাটল ও শিক্ষার্থী ট্রাফিক",
+  weatherTendency: "সবুজ ও নিরিবিলি পরিবেশ"
+ },
+ hathazari: {
+  thana: "হাটহাজারী উপজেলা",
+  landmarks: ["হাটহাজারী বাজার", "হালদা নদী সেতু", "গ্রামীণ পুকুর ও বটগাছ"],
+  trafficProfile: "বাজারের ভিড় ও সিএনজি",
+  weatherTendency: "হালদা নদীর শীতল বাতাস"
+ },
+ raozan: {
+  thana: "রাউজান উপজেলা",
+  landmarks: ["রাবার ও চা বাগান", "রাউজান এক্সপ্রেসওয়ে"],
+  trafficProfile: "দ্রুতগতির হাইওয়ে ও দূরপাল্লার বাস",
+  weatherTendency: "পাহাড়ি পাদদেশের উন্মুক্ত হাওয়া"
+ },
+ kaptai: {
+  thana: "রাণীরহাট, বেতবুনিয়া ও কাপ্তাই",
+  landmarks: ["বেতবুনিয়া ভূ-উপগ্রহ কেন্দ্র", "কাপ্তাই বাঁধ ও স্পিলওয়ে"],
+  trafficProfile: "চাঁদের গাড়ি ও পাহাড়ি বাস",
+  weatherTendency: "পাহাড়ি কুয়াশা ও বাঁশবন"
+ },
+ rangamati: {
+  thana: "ঘাগড়া, সীতাপাহাড় ও রাঙ্গামাটি",
+  landmarks: ["কাপ্তাই লেক", "ঝুলন্ত সেতু", "পাহাড়ি মাচাং ঘর ও ঝরনা"],
+  trafficProfile: "চাঁদের গাড়ি ও পর্যটক মাইক্রোবাস",
+  weatherTendency: "হ্রদ-পাহাড়ের শীতল কুয়াশা"
+ },
+ patiya: {
+  thana: "পটিয়া ও কর্ণফুলী",
+  landmarks: ["কর্ণফুলী আন্ডারওয়াটার টানেল", "পটিয়া হাইওয়ে ইন"],
+  trafficProfile: "N1 মহাসড়কের দ্রুত ট্রাফিক",
+  weatherTendency: "উপকূলীয় বাতাস"
+ },
+ dohazari: {
+  thana: "দোহাজারী ও শঙ্খ নদী",
+  landmarks: ["শঙ্খ সেতু", "দোহাজারী সবজি বাজার", "ইটের ভাটা"],
+  trafficProfile: "পণ্যবাহী ট্রাক ও কোচ",
+  weatherTendency: "নদী তীরবর্তী আর্দ্র আবহাওয়া"
+ },
+ chunati: {
+  thana: "চুনতি অভয়ারণ্য ও লোহাগাড়া",
+  landmarks: ["বন্য হাতি পারাপার জোন", "চুনতি গভীর বন"],
+  trafficProfile: "নিয়ন্ত্রিত গতি (৪৫ কি.মি./ঘণ্টা)",
+  weatherTendency: "গভীর বনাঞ্চলের স্নিগ্ধ ছায়া"
+ },
+ chakaria: {
+  thana: "চকরিয়া ও ডুলাহাজারা",
+  landmarks: ["ডুলাহাজারা সাফারি পার্ক", "চকরিয়া হাইওয়ে"],
+  trafficProfile: "কক্সবাজারগামী এসি কোচ ও গাড়ি",
+  weatherTendency: "সমতল ও রোদেলা আকাশ"
+ },
+ coxsbazar: {
+  thana: "কক্সবাজার ও কলাতলী",
+  landmarks: ["ডলফিন মোড়", "কলাতলী রিসোর্ট জোন"],
+  trafficProfile: "পর্যটন গাড়ি, টমটম ও মাইক্রোবাস",
+  weatherTendency: "বঙ্গোপসাগরের লোনা বাতাস"
+ },
+ marinedrive: {
+  thana: "হিমছড়ি মেরিন ড্রাইভ",
+  landmarks: ["হিমছড়ি ঝরনা", "লাইফগার্ড ওয়াচটাওয়ার", "বঙ্গোপসাগরের ঢেউ"],
+  trafficProfile: "পর্যটক জিপ, বাইক ও কার",
+  weatherTendency: "সমুদ্র ও পাহাড়ের মেলবন্ধন"
+ },
+ inani: {
+  thana: "ইনানী কোরাল বিচ",
+  landmarks: ["প্রবাল পাথর", "কিটকট ছাতা", "সাম্পান নৌকা"],
+  trafficProfile: "রিসোর্ট ও বিচ ক্রুইজিং",
+  weatherTendency: "সমুদ্রের গর্জন ও সূর্যাস্ত"
+ }
+};
+
+function getZoneGazetteerHtml(zoneKey) {
+ const g = CHATTOGRAM_GAZETTEER[zoneKey];
+ if (!g) return "";
+ return `THANA: ${g.thana} • LANDMARKS: ${g.landmarks.join(", ")}`;
+}
+
+
+/* =========================================================================
+   CHATTOGRAM CULTURAL MICRO-PROPS, BUS COUNTERS, TRAFFIC POLICE BOXES &
+   ZONE-SPECIFIC LIVE FM BULLETINS
+   ========================================================================= */
+
+const BUS_COUNTER_LOCATIONS = [
+ { id: "bc_1", name: "দামপাড়া বাস কাউন্টার (এস আলম / হানিফ)", meters: 8550 },
+ { id: "bc_2", name: "জিইসি এসি কোচ কাউন্টার (গ্রীন লাইন)", meters: 10300 },
+ { id: "bc_3", name: "বহদ্দারহাট আন্তঃজেলা বাস কাউন্টার", meters: 16650 }
+];
+
+const TRAFFIC_BOX_LOCATIONS = [
+ { id: "tb_1", name: "নিউ মার্কেট ট্রাফিক পুলিশ বক্স", meters: 180 },
+ { id: "tb_2", name: "জিইসি মোড় ট্রাফিক পুলিশ বক্স", meters: 10480 },
+ { id: "tb_3", name: "২ নং গেট ট্রাফিক পুলিশ বক্স", meters: 12480 },
+ { id: "tb_4", name: "বহদ্দারহাট ট্রাফিক পুলিশ বক্স", meters: 16780 }
+];
+
+const COCONUT_STALL_METERS = [4100, 5420, 10650, 130400, 136400];
+
+const CHATTOGRAM_ZONE_BULLETINS = {
+ newmarket: "📻 নিউ মার্কেট ও রিয়াজউদ্দিন বাজার এলাকায় যানজট এড়াতে বাম লেন ব্যবহার করুন",
+ kotwali: "📻 কোতোয়ালী ও আন্দরকিল্লায় স্কুল-কলেজ ও বইয়ের দোকানের সামনে ধীরে চালান",
+ chawkbazar: "📻 চকবাজার ও জামালখানে কৃষ্ণচূড়া সড়কে পথচারী পারাপারে সতর্ক থাকুন",
+ tigerpass: "📻 টাইগারপাস ও বাটালি হিল বাঁকে ওভারটেকিং পরিহার করুন",
+ lalkhan: "📻 লালখান বাজার থেকে ওয়াসা ফ্লাইওভারের র‍্যাম্প এখন সম্পূর্ণ সচল",
+ wasa: "📻 ওয়াসা মোড় ও দামপাড়া এলাকায় সিএমপি ট্রাফিক পুলিশের তদারকি চলছে",
+ gec: "📻 জিইসি মোড় ও স্যানমার ওশান সিটির সামনে গাড়ির চাপ কিছুটা বেশি",
+ "2nogate": "📻 ২ নং গেট ও ষোলশহর রেলক্রসিংয়ে লাল-সবুজ ট্রেনের সিগন্যাল মেনে চলুন",
+ muradpur: "📻 মুরাদপুর ফ্লাইওভারের নিচে বৃষ্টির সময় জলাবদ্ধতা হতে পারে, সতর্ক থাকুন",
+ bahaddarhat: "📻 বহদ্দারহাট টার্মিনাল থেকে রাঙ্গামাটি ও কক্সবাজারগামী বাস নিয়মিত ছাড়ছে",
+ oxygen: "📻 অক্সিজেন মোড় থেকে হাটহাজারী সড়কে পণ্যবাহী ট্রাকের গতি নিয়ন্ত্রিত",
+ cu_gate: "📻 চবি ১ নং গেট এলাকায় শাটল ট্রেন ও শিক্ষার্থীদের চলাচল স্বাভাবিক রয়েছে",
+ hathazari: "📻 হাটহাজারী ও হালদা সেতু টোল প্লাজায় ৬৫ কি.মি.-র নিচে টোল পরিশোধ করুন",
+ raozan: "📻 রাউজান হাইওয়েতে স্পিড রাডার সক্রিয় রয়েছে, নির্ধারিত গতিতে চালান",
+ kaptai: "📻 বেতবুনিয়া ও কাপ্তাই পাহাড়ি ঢালে লো-গিয়ার এবং হর্ন ব্যবহার করুন",
+ rangamati: "📻 কাপ্তাই লেক ও রাঙ্গামাটি সড়কে পাহাড়ি কুয়াশা ও বাঁকে ফগলাইট জ্বালিয়ে রাখুন",
+ patiya: "📻 কর্ণফুলী টানেল ও পটিয়া N1 হাইওয়েতে হেডলাইট ব্যবহার বাধ্যতামূলক",
+ dohazari: "📻 দোহাজারী শঙ্খ সেতু ও সবজি বাজারে সকালের দিকে গাড়ির চাপ থাকে",
+ chunati: "📻 চুনতি বন্যপ্রাণী অভয়ারণ্যে বন্য হাতি পারাপার জোন—গতি ৪৫ কি.মি. রাখুন",
+ chakaria: "📻 চকরিয়া ও ডুলাহাজারা সাফারি পার্কের সামনে পর্যটক গাড়ির আধিক্য রয়েছে",
+ coxsbazar: "📻 কক্সবাজার ডলফিন মোড় ও কলাতলীতে পর্যটকদের জন্য ট্রাফিক সহায়তা চালু আছে",
+ marinedrive: "📻 হিমছড়ি মেরিন ড্রাইভে বঙ্গোপসাগরের মনোরম বাতাস ও ঝরনার দৃশ্য উপভোগ করুন",
+ inani: "📻 ইনানী কোরাল বিচে পৌঁছে গেছেন—সমুদ্র সৈকতে নিরাপদে পার্কিং করুন"
+};
+
+function createBusTicketCounter3D(bc, parent, chunkCenter) {
+ const rw = getZoneRoadWidth(bc.meters);
+ const g = new THREE.Group();
+
+ addBox(g, 8.5, 3.2, 4.2, M.policeBlue, 0, 1.6, 0);
+ addBox(g, 8.8, 0.35, 4.5, M.gold, 0, 3.35, 0);
+ addBox(g, 7.6, 1.2, 0.15, M.white, 0, 1.8, 2.15);
+ addBox(g, 7.2, 0.9, 0.1, M.green, 0, 2.75, 2.15);
+ addBox(g, 0.25, 0.25, 0.25, M.streetLampBulb, 0, 3.0, 2.4, false);
+
+ placeAtRoadNormal(g, bc.meters, chunkCenter, -(rw / 2 + 8.5), 0, Math.PI / 2);
+ parent.add(g);
+ createBengaliRoadsideBoard(parent, bc.meters - 20, chunkCenter, "🚌 " + bc.name, -1);
+}
+
+function createTrafficPoliceBox3D(tb, parent, chunkCenter) {
+ const rw = getZoneRoadWidth(tb.meters);
+ const g = new THREE.Group();
+
+ addBox(g, 2.8, 3.1, 2.8, M.policeWhite, 0, 1.55, 0);
+ addBox(g, 2.9, 0.55, 2.9, M.policeBlue, 0, 1.2, 0);
+ addBox(g, 3.1, 0.35, 3.1, M.policeBlue, 0, 3.2, 0);
+ addBox(g, 2.2, 1.1, 2.85, M.glass, 0, 2.15, 0);
+ addBox(g, 0.35, 0.22, 0.35, M.policeBeaconBlue, 0, 3.5, 0, false);
+
+ placeAtRoadNormal(g, tb.meters, chunkCenter, rw / 2 + 3.8);
+ parent.add(g);
+}
+
+function createGreenCoconutStall3D(meters, parent, chunkCenter) {
+ const rw = getZoneRoadWidth(meters);
+ const g = new THREE.Group();
+
+ addBox(g, 2.6, 0.9, 1.5, M.trunk, 0, 0.45, 0);
+ addBox(g, 2.9, 0.1, 1.9, M.tarpGreen, 0, 2.2, 0);
+ for (let cx = -0.8; cx <= 0.8; cx += 0.4) {
+  addSphere(g, 0.18, 0.22, 0.18, M.green, cx, 1.05, 0.2);
+  addSphere(g, 0.18, 0.22, 0.18, M.bambooGreen, cx, 1.05, -0.2);
+ }
+
+ placeAtRoadNormal(g, meters, chunkCenter, -(rw / 2 + 3.6), 0, Math.PI / 2);
+ parent.add(g);
+}
+
+function createChattogramCulturalMicroProps(parent, startM, endM, chunkCenter) {
+ for (const bc of BUS_COUNTER_LOCATIONS) {
+  if (bc.meters >= startM && bc.meters < endM) {
+   createBusTicketCounter3D(bc, parent, chunkCenter);
+  }
+ }
+ for (const tb of TRAFFIC_BOX_LOCATIONS) {
+  if (tb.meters >= startM && tb.meters < endM) {
+   createTrafficPoliceBox3D(tb, parent, chunkCenter);
+  }
+ }
+ for (const cm of COCONUT_STALL_METERS) {
+  if (cm >= startM && cm < endM) {
+   createGreenCoconutStall3D(cm, parent, chunkCenter);
+  }
+ }
+}
+
+const _origExtendedProps4 = createExtendedWorldProps;
+createExtendedWorldProps = function(parent, startM, endM, chunkCenter) {
+ _origExtendedProps4(parent, startM, endM, chunkCenter);
+ createChattogramCulturalMicroProps(parent, startM, endM, chunkCenter);
+};
+
+// Integrate Zone-Specific Radio Bulletins when Radio is ON
+let lastZoneRadioBulletinZone = "";
+const _origZoneMood4 = updateZoneEnvironmentalMood;
+updateZoneEnvironmentalMood = function() {
+ _origZoneMood4();
+ const area = getArea(distance);
+ if (radioPlaying && area && area.zone !== lastZoneRadioBulletinZone) {
+  lastZoneRadioBulletinZone = area.zone;
+  const msg = CHATTOGRAM_ZONE_BULLETINS[area.zone];
+  if (msg) {
+   setTimeout(() => {
+    if (running && !paused && radioPlaying) showToast(msg);
+   }, 2800);
+  }
+ }
+};
+
+// Integrate Gazetteer details inside Zone Explorer cards
+const _origOpenZoneExplorer4 = openZoneExplorer;
+openZoneExplorer = function() {
+ _origOpenZoneExplorer4();
+ const list = $("zoneExplorerList");
+ if (!list) return;
+ const cards = list.querySelectorAll(".contract-card");
+ locations.forEach((loc, idx) => {
+  const card = cards[idx];
+  const gaz = CHATTOGRAM_GAZETTEER[loc.zone];
+  if (card && gaz) {
+   const sm = card.querySelector("small");
+   if (sm && !sm.dataset.gazAdded) {
+    sm.dataset.gazAdded = "1";
+    sm.innerHTML += `<br>🏛️ <b>${gaz.thana}</b> • ${gaz.landmarks.join(" | ")}`;
+   }
+  }
+ });
+};
+
+
+/* =========================================================================
+   REALISTIC FLYOVERS (2 NO. GATE 5-WAY INTERCHANGE), ELEVATED EXPRESSWAY,
+   ZONE-BASED ATMOSPHERE & HILL TRACTS ENVIRONMENT REALISM UPGRADE
+   ========================================================================= */
+
+const ZONE_VISUAL_ATMOSPHERE = {
+ newmarket: {
+  daySky: 0x7ab2d8,
+  dayFogDensity: 0.00088,
+  sunTint: 0xffecd2,
+  hemiGround: 0x6b5642,
+  exposure: 0.96,
+  lampStyle: "warm_urban"
+ },
+ kotwali: {
+  daySky: 0x7cb4da,
+  dayFogDensity: 0.00084,
+  sunTint: 0xffeed6,
+  hemiGround: 0x685440,
+  exposure: 0.96,
+  lampStyle: "warm_urban"
+ },
+ chawkbazar: {
+  daySky: 0x7bb6de,
+  dayFogDensity: 0.00078,
+  sunTint: 0xfff0da,
+  hemiGround: 0x5c523d,
+  exposure: 0.97,
+  lampStyle: "warm_urban"
+ },
+ tigerpass: {
+  daySky: 0x6eaed6,
+  dayFogDensity: 0.00105,
+  sunTint: 0xffe9cc,
+  hemiGround: 0x3b4f34,
+  exposure: 0.95,
+  lampStyle: "hill_mist"
+ },
+ lalkhan: {
+  daySky: 0x72b6ea,
+  dayFogDensity: 0.00064,
+  sunTint: 0xfff5e4,
+  hemiGround: 0x55585c,
+  exposure: 0.98,
+  lampStyle: "express_led"
+ },
+ wasa: {
+  daySky: 0x72b6ea,
+  dayFogDensity: 0.00062,
+  sunTint: 0xfff5e4,
+  hemiGround: 0x52565a,
+  exposure: 0.98,
+  lampStyle: "express_led"
+ },
+ gec: {
+  daySky: 0x70b8ee,
+  dayFogDensity: 0.00058,
+  sunTint: 0xfff7ea,
+  hemiGround: 0x52565e,
+  exposure: 0.99,
+  lampStyle: "express_led"
+ },
+ "2nogate": {
+  daySky: 0x72b5e6,
+  dayFogDensity: 0.00068,
+  sunTint: 0xfff4e0,
+  hemiGround: 0x545458,
+  exposure: 0.97,
+  lampStyle: "express_led"
+ },
+ muradpur: {
+  daySky: 0x75b2de,
+  dayFogDensity: 0.00076,
+  sunTint: 0xfff0d8,
+  hemiGround: 0x585248,
+  exposure: 0.97,
+  lampStyle: "express_led"
+ },
+ bahaddarhat: {
+  daySky: 0x78b0d8,
+  dayFogDensity: 0.00082,
+  sunTint: 0xffeed2,
+  hemiGround: 0x5a5244,
+  exposure: 0.97,
+  lampStyle: "warm_urban"
+ },
+ oxygen: {
+  daySky: 0x74b5e2,
+  dayFogDensity: 0.00074,
+  sunTint: 0xfff2dc,
+  hemiGround: 0x4f5642,
+  exposure: 0.97,
+  lampStyle: "highway"
+ },
+ cu_gate: {
+  daySky: 0x71b5e0,
+  dayFogDensity: 0.00080,
+  sunTint: 0xfff2de,
+  hemiGround: 0x435739,
+  exposure: 0.96,
+  lampStyle: "highway"
+ },
+ hathazari: {
+  daySky: 0x74b7df,
+  dayFogDensity: 0.00086,
+  sunTint: 0xfff1da,
+  hemiGround: 0x455a36,
+  exposure: 0.96,
+  lampStyle: "rural_solar"
+ },
+ raozan: {
+  daySky: 0x72b8de,
+  dayFogDensity: 0.00095,
+  sunTint: 0xfff0d8,
+  hemiGround: 0x3b5431,
+  exposure: 0.96,
+  lampStyle: "rural_solar"
+ },
+ kaptai: {
+  daySky: 0x6aa8cf,
+  dayFogDensity: 0.00135,
+  sunTint: 0xffe8c8,
+  hemiGround: 0x2a4728,
+  exposure: 0.94,
+  lampStyle: "hill_mist"
+ },
+ rangamati: {
+  daySky: 0x65a3ca,
+  dayFogDensity: 0.00168,
+  sunTint: 0xffe6c4,
+  hemiGround: 0x244225,
+  exposure: 0.93,
+  lampStyle: "hill_mist"
+ },
+ patiya: {
+  daySky: 0x73b6e2,
+  dayFogDensity: 0.00072,
+  sunTint: 0xfff3de,
+  hemiGround: 0x4b5842,
+  exposure: 0.97,
+  lampStyle: "highway"
+ },
+ dohazari: {
+  daySky: 0x72b4de,
+  dayFogDensity: 0.00085,
+  sunTint: 0xfff0d6,
+  hemiGround: 0x47553b,
+  exposure: 0.96,
+  lampStyle: "rural_solar"
+ },
+ chunati: {
+  daySky: 0x5f9c92,
+  dayFogDensity: 0.00155,
+  sunTint: 0xffe9ca,
+  hemiGround: 0x234224,
+  exposure: 0.92,
+  lampStyle: "forest"
+ },
+ chakaria: {
+  daySky: 0x74b8e6,
+  dayFogDensity: 0.00070,
+  sunTint: 0xfff4e2,
+  hemiGround: 0x4f5a44,
+  exposure: 0.98,
+  lampStyle: "highway"
+ },
+ coxsbazar: {
+  daySky: 0x68bcf0,
+  dayFogDensity: 0.00066,
+  sunTint: 0xfff6e8,
+  hemiGround: 0x6b624d,
+  exposure: 0.99,
+  lampStyle: "coastal"
+ },
+ marinedrive: {
+  daySky: 0x5eb8f2,
+  dayFogDensity: 0.00074,
+  sunTint: 0xfff7ea,
+  hemiGround: 0x635b48,
+  exposure: 1.00,
+  lampStyle: "coastal"
+ },
+ inani: {
+  daySky: 0x5ab6f2,
+  dayFogDensity: 0.00076,
+  sunTint: 0xfff7ea,
+  hemiGround: 0x665e4a,
+  exposure: 1.00,
+  lampStyle: "coastal"
+ }
+};
+
+const _zoneColorTmp = new THREE.Color();
+const _zoneSunTmp = new THREE.Color();
+const _zoneGndTmp = new THREE.Color();
+
+function applyZoneVisualAtmosphere(dt) {
+ if (!running || paused) return;
+ if (weather !== "clear" || timeOfDay !== "day") return;
+
+ const area = getArea(distance);
+ const atm = ZONE_VISUAL_ATMOSPHERE[area.zone];
+ if (!atm) return;
+
+ const blend = Math.min(1, (dt || 0.016) * 1.4);
+
+ _zoneColorTmp.setHex(atm.daySky);
+ scene.background.lerp(_zoneColorTmp, blend);
+ if (scene.fog instanceof THREE.FogExp2) {
+  scene.fog.color.copy(scene.background);
+  scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, atm.dayFogDensity, blend);
+ }
+
+ _zoneSunTmp.setHex(atm.sunTint);
+ sun.color.lerp(_zoneSunTmp, blend);
+
+ _zoneGndTmp.setHex(atm.hemiGround);
+ hemi.groundColor.lerp(_zoneGndTmp, blend);
+
+ renderer.toneMappingExposure = THREE.MathUtils.lerp(renderer.toneMappingExposure, atm.exposure, blend);
+}
+
+/* =========================================================================
+   2 NO. GATE 5-WAY ELEVATED FLYOVER INTERCHANGE & CURVED OVERPASS LOOPS
+   ========================================================================= */
+
+function createElevatedRampSegment(parent, p0, p1, width, matDeck, matWall) {
+ const dx = p1.x - p0.x;
+ const dy = p1.y - p0.y;
+ const dz = p1.z - p0.z;
+ const len = Math.hypot(dx, dy, dz);
+ if (len < 0.5) return;
+
+ const yaw = Math.atan2(dx, dz);
+ const horiz = Math.hypot(dx, dz);
+ const pitch = -Math.atan2(dy, Math.max(0.1, horiz));
+
+ const seg = new THREE.Group();
+ seg.position.set((p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5, (p0.z + p1.z) * 0.5);
+ seg.rotation.order = "YXZ";
+ seg.rotation.y = yaw;
+ seg.rotation.x = pitch;
+
+ addBox(seg, width, 0.42, len + 0.4, matDeck, 0, -0.21, 0, false);
+ addBox(seg, width - 0.5, 0.55, len + 0.3, M.flyoverPillar, 0, -0.65, 0, true);
+ addBox(seg, 0.36, 0.85, len + 0.3, matWall, -width * 0.5 + 0.18, 0.42, 0, true);
+ addBox(seg, 0.36, 0.85, len + 0.3, matWall, width * 0.5 - 0.18, 0.42, 0, true);
+ addBox(seg, 0.22, 0.04, len + 0.2, M.yellow, 0, 0.02, 0, false);
+
+ parent.add(seg);
+}
+
+function create2NoGateMultiFlyoverInterchange(parent, startM, endM, chunkCenter) {
+ // Spans 12,180m to 12,920m around 2 No. Gate junction (12,500m)
+ if (endM < 12180 || startM > 12920) return;
+
+ const loops = [
+  // Loop 1: Bayezid Elevated Wing (curving off to Left / West)
+  {
+   id: "bayezid_wing",
+   mStart: 12220,
+   mEnd: 12640,
+   latFn: (t) => -5.5 - Math.pow(t, 1.55) * 42.0,
+   yFn: (t) => 6.6 + Math.sin(t * Math.PI * 0.5) * 3.4 - Math.max(0, t - 0.55) * 6.5,
+   width: 7.4
+  },
+  // Loop 2: Muradpur-Bahaddarhat High Arch Loop (rising above main flyover)
+  {
+   id: "muradpur_arch",
+   mStart: 12340,
+   mEnd: 12840,
+   latFn: (t) => 5.5 + Math.sin(t * Math.PI) * 18.0 + Math.pow(t, 1.4) * 16.0,
+   yFn: (t) => 6.6 + Math.sin(t * Math.PI) * 5.2,
+   width: 7.6
+  },
+  // Loop 3: Medical / Panchlaish Side Slip-Ramp (Right / East)
+  {
+   id: "panchlaish_slip",
+   mStart: 12280,
+   mEnd: 12680,
+   latFn: (t) => 8.5 + t * 34.0,
+   yFn: (t) => 6.4 * (1 - t * 0.82),
+   width: 6.4
+  },
+  // Loop 4: GEC-to-Oxygen U-Loop Overpass (crossing high over 2 No. Gate)
+  {
+   id: "oxygen_uloop",
+   mStart: 12420,
+   mEnd: 12860,
+   latFn: (t) => -8.0 - Math.sin(t * Math.PI) * 24.0,
+   yFn: (t) => 9.8 + Math.sin(t * Math.PI) * 2.8 - t * 3.2,
+   width: 7.0
+  }
+ ];
+
+ const deckMat = (weather === "rain" || weather === "heavy_rain" || weather === "thunderstorm") ? M.wetRoad : M.flyoverAsphalt;
+
+ for (const lp of loops) {
+  if (endM < lp.mStart || startM > lp.mEnd) continue;
+  const segCount = 14;
+  let prevPt = null;
+
+  for (let i = 0; i <= segCount; i++) {
+   const t = i / segCount;
+   const m = THREE.MathUtils.lerp(lp.mStart, lp.mEnd, t);
+   const f = getRoadFrame(m);
+   const lat = lp.latFn(t);
+   const pt = {
+    x: f.cx + f.rightX * lat,
+    y: f.y + lp.yFn(t),
+    z: (f.z - chunkCenter) + f.rightZ * lat
+   };
+
+   if (prevPt && (m >= startM - 30 && m <= endM + 30)) {
+    createElevatedRampSegment(parent, prevPt, pt, lp.width, deckMat, M.flyoverConcrete);
+    if (i % 3 === 1 && lp.yFn(t) > 2.2) {
+     const colH = lp.yFn(t) - 0.4;
+     addCylinder(parent, 0.62, colH, M.flyoverPillar, pt.x, f.y + colH * 0.5, pt.z);
+     addBox(parent, lp.width * 0.72, 0.48, 1.35, M.flyoverConcrete, pt.x, f.y + colH + 0.1, pt.z);
+    }
+   }
+   prevPt = pt;
+  }
+ }
+
+ // Overhead 5-Way Directional Flyover Gantry at 12,420m
+ if (12420 >= startM && 12420 < endM) {
+  const f = getRoadFrame(12420);
+  const lz = f.z - chunkCenter;
+  const gantry = new THREE.Group();
+  addBox(gantry, 22.0, 2.4, 0.38, M.green, 0, 12.6, 0);
+  addBox(gantry, 22.4, 0.18, 0.42, M.gold, 0, 13.85, 0);
+  addCylinder(gantry, 0.24, 6.2, M.steel, -10.5, 9.6, 0);
+  addCylinder(gantry, 0.24, 6.2, M.steel, 10.5, 9.6, 0);
+
+  const gTex = getCachedCanvasTexture("2nogate-5way-gantry", 1280, 220, (ctx) => {
+   ctx.fillStyle = "#0c3d24"; ctx.fillRect(0, 0, 1280, 220);
+   ctx.strokeStyle = "#f2d477"; ctx.lineWidth = 10; ctx.strokeRect(8, 8, 1264, 204);
+   ctx.fillStyle = "#f2d477"; ctx.font = "900 42px 'Noto Sans Bengali',sans-serif"; ctx.textAlign = "center";
+   ctx.fillText("২ নং গেট উড়ালসড়ক ইন্টারচেঞ্জ (৫-পথ ফ্লাইওভার)", 640, 72);
+   ctx.fillStyle = "#ffffff"; ctx.font = "700 32px 'Noto Sans Bengali',sans-serif";
+   ctx.fillText("↰ বায়েজিদ ও অক্সিজেন   |   ↑ মুরাদপুর ও বহদ্দারহাট   |   ↱ মেডিকেল ও চকবাজার", 640, 152);
+  });
+  const gFace = new THREE.Mesh(
+   new THREE.PlaneGeometry(21.4, 2.2),
+   getCachedCanvasMaterial("2nogate-5way-gantry", gTex)
+  );
+  gFace.position.set(0, 12.6, 0.22);
+  gantry.add(gFace);
+
+  gantry.position.set(f.cx, f.y, lz);
+  gantry.rotation.y = f.angle;
+  parent.add(gantry);
+ }
+}
+
+/* =========================================================================
+   ELEVATED EXPRESSWAY REALISM (ACOUSTIC BARRIERS, TWIN LED POLES, LAY-BYS)
+   ========================================================================= */
+
+function createExpresswayUpgrades(parent, startM, endM, chunkCenter) {
+ for (const fz of flyovers) {
+  if (endM < fz.startM || startM > fz.endM) continue;
+  const segStart = Math.max(startM, fz.startM + 110);
+  const segEnd = Math.min(endM, fz.endM - 110);
+  if (segEnd <= segStart) continue;
+
+  for (let m = Math.ceil(segStart / 36) * 36; m < segEnd; m += 36) {
+   const f = getRoadFrame(m);
+   const deckY = f.y + getFlyoverDeckY(m);
+   const lz = f.z - chunkCenter;
+
+   // Twin-Arm Expressway LED Pole in Center Median of Flyover
+   const pole = new THREE.Group();
+   addCylinder(pole, 0.12, 5.4, M.steel, 0, 2.7, 0);
+   for (const s of [-1, 1]) {
+    addBox(pole, 1.8, 0.10, 0.12, M.steel, s * 0.9, 5.35, 0, false);
+    addBox(pole, 0.55, 0.14, 0.28, M.streetLampBulb, s * 1.55, 5.26, 0, false);
+   }
+   pole.position.set(f.cx, deckY, lz);
+   pole.rotation.y = f.angle;
+   parent.add(pole);
+
+   // Acoustic Sound-Barrier Panels along residential flyover stretches
+   for (const s of [-1, 1]) {
+    const wallX = f.cx + f.rightX * (s * (CONFIG.FLYOVER_WIDTH * 0.5 + 0.1));
+    const wallZ = lz + f.rightZ * (s * (CONFIG.FLYOVER_WIDTH * 0.5 + 0.1));
+    const panel = addBox(parent, 0.16, 1.55, 10.0, M.policeBlue, wallX, deckY + 1.45, wallZ, false);
+    panel.rotation.y = f.angle;
+   }
+  }
+ }
+}
+
+/* =========================================================================
+   HILL TRACTS ENVIRONMENT REALISM (TERRACED CLIFFS, RETAINING WALLS,
+   VALLEY MIST, BAMBOO CULVERTS & CHEVRON CURVE WARNINGS)
+   ========================================================================= */
+
+function createHillEnvironmentEnhancements(parent, startM, endM, chunkCenter) {
+ const midM = (startM + endM) * 0.5;
+ const area = getArea(midM);
+ const isHillZone = (area.zone === "tigerpass" || area.zone === "kaptai" || area.zone === "rangamati" || area.zone === "chunati");
+ if (!isHillZone) return;
+
+ // 1. Roadside Concrete Retaining Walls & Drainage Culverts on steep cliff side (right)
+ const stepM = 28;
+ for (let m = Math.ceil(startM / stepM) * stepM; m < endM; m += stepM) {
+  if (isIntersectionAt(m) || isSpecialZoneAt(m)) continue;
+  const f = getRoadFrame(m);
+  const rw = getZoneRoadWidth(m);
+  const lz = f.z - chunkCenter;
+
+  // Retaining wall on right rock-cut slope
+  const retX = f.cx + f.rightX * (rw * 0.5 + 1.8);
+  const retZ = lz + f.rightZ * (rw * 0.5 + 1.8);
+  const retWall = addBox(parent, 0.85, 3.2, 22.0, M.hillRockCut, retX, f.y + 1.4, retZ, false);
+  retWall.rotation.y = f.angle;
+
+  // Steel W-Beam Crash Guardrail on valley drop side (left)
+  const nearBr = BRANCH_ROUTES.some(br => m >= br.entryM - 15 && m <= br.exitM + 15);
+  if (!nearBr) {
+   const grX = f.cx - f.rightX * (rw * 0.5 + 0.85);
+   const grZ = lz - f.rightZ * (rw * 0.5 + 0.85);
+   const rail = addBox(parent, 0.14, 0.34, 24.0, M.steel, grX, f.y + 0.65, grZ, false);
+   rail.rotation.y = f.angle;
+   addBox(parent, 0.18, 0.85, 0.18, M.steel, grX, f.y + 0.42, grZ, false);
+  }
+
+  // Sharp Curve Chevron Warning Signs (>>>) on bends
+  const angDiff = getRoadTangentAngle(f.z - 25) - f.angle;
+  if (Math.abs(angDiff) > 0.055) {
+   const side = angDiff > 0 ? 1 : -1;
+   const chX = f.cx + f.rightX * (side * (rw * 0.5 + 1.4));
+   const chZ = lz + f.rightZ * (side * (rw * 0.5 + 1.4));
+   const chev = new THREE.Group();
+   addCylinder(chev, 0.08, 2.4, M.black, 0, 1.2, 0);
+   addBox(chev, 1.35, 0.85, 0.08, M.yellow, 0, 2.35, 0);
+   addBox(chev, 0.35, 0.55, 0.10, M.black, 0, 2.35, 0.02);
+   chev.position.set(chX, f.y, chZ);
+   chev.rotation.y = f.angle;
+   parent.add(chev);
+  }
+ }
+
+ // 2. Floating Valley Mist Clouds below mountain cliffs (Rangamati & Kaptai)
+ if (midM >= 55000 && midM <= 94000) {
+  const mf = getRoadFrame(midM);
+  const mlz = mf.z - chunkCenter;
+  for (let v = 0; v < 3; v++) {
+   const mistGeo = new THREE.PlaneGeometry(95, 65);
+   const mistMat = new THREE.MeshBasicMaterial({
+    color: 0xdbeafe,
+    transparent: true,
+    opacity: 0.24,
+    depthWrite: false,
+    side: THREE.DoubleSide
+   });
+   const mist = new THREE.Mesh(mistGeo, mistMat);
+   mist.rotation.x = -Math.PI / 2;
+   const latOff = -(42 + v * 32);
+   mist.position.set(mf.cx + mf.rightX * latOff, mf.y - 6.5 - v * 2.0, mlz + (v - 1) * 58 + mf.rightZ * latOff);
+   parent.add(mist);
+  }
+ }
+
+ // 3. Terraced Red-Clay Hill Cuttings behind retaining walls
+ for (let h = 0; h < 3; h++) {
+  const hm = startM + 40 + h * 68;
+  const hf = getRoadFrame(hm);
+  const hrw = getZoneRoadWidth(hm);
+  const hlz = hf.z - chunkCenter;
+  const cliffX = hf.cx + hf.rightX * (hrw * 0.5 + 14.5);
+  const cliffZ = hlz + hf.rightZ * (hrw * 0.5 + 14.5);
+  if (isClearOfRoadCorridor(cliffX, chunkCenter + cliffZ, 8.0)) {
+   const tier1 = addBox(parent, 14, 7.5, 42, M.hillRockCut, cliffX, hf.y + 3.5, cliffZ, false);
+   tier1.rotation.y = hf.angle;
+   const tier2 = addBox(parent, 12, 8.5, 36, M.hillSlopeDark, cliffX + hf.rightX * 6, hf.y + 9.5, cliffZ + hf.rightZ * 6, false);
+   tier2.rotation.y = hf.angle;
+  }
+ }
+}
+
+const _origExtendedProps5 = createExtendedWorldProps;
+createExtendedWorldProps = function(parent, startM, endM, chunkCenter) {
+ _origExtendedProps5(parent, startM, endM, chunkCenter);
+ create2NoGateMultiFlyoverInterchange(parent, startM, endM, chunkCenter);
+ createExpresswayUpgrades(parent, startM, endM, chunkCenter);
+ createHillEnvironmentEnhancements(parent, startM, endM, chunkCenter);
+};
+
+const _origZoneMood5 = updateZoneEnvironmentalMood;
+updateZoneEnvironmentalMood = function() {
+ _origZoneMood5();
+ applyZoneVisualAtmosphere(0.05);
+};
+
+
+/* =========================================================================
+   BAHADDARHAT 3-WAY FLYOVER SPLIT, PATENGA ELEVATED EXPRESSWAY VIADUCT &
+   ZONE-SPECIFIC URBAN MEDIAN GARDENS / HILL CULVERTS
+   ========================================================================= */
+
+function createBahaddarhatFlyoverLoops(parent, startM, endM, chunkCenter) {
+ // Bahaddarhat Flyover Split (16,550m - 17,150m): Arakan Road / Kalurghat loop + Oxygen ramp
+ if (endM < 16550 || startM > 17150) return;
+ const deckMat = (weather === "rain" || weather === "heavy_rain" || weather === "thunderstorm") ? M.wetRoad : M.flyoverAsphalt;
+
+ const branches = [
+  {
+   id: "bahaddarhat_kalurghat_loop",
+   mStart: 16600,
+   mEnd: 17080,
+   latFn: (t) => 5.5 + Math.pow(t, 1.45) * 40.0,
+   yFn: (t) => 6.5 * (1 - t * 0.85),
+   width: 7.2
+  },
+  {
+   id: "bahaddarhat_arakan_wing",
+   mStart: 16580,
+   mEnd: 17020,
+   latFn: (t) => -5.2 - Math.sin(t * Math.PI * 0.7) * 32.0,
+   yFn: (t) => 6.4 + Math.sin(t * Math.PI) * 2.2 - t * 5.6,
+   width: 6.8
+  }
+ ];
+
+ for (const br of branches) {
+  if (endM < br.mStart || startM > br.mEnd) continue;
+  const steps = 12;
+  let prevPt = null;
+  for (let i = 0; i <= steps; i++) {
+   const t = i / steps;
+   const m = THREE.MathUtils.lerp(br.mStart, br.mEnd, t);
+   const f = getRoadFrame(m);
+   const lat = br.latFn(t);
+   const pt = {
+    x: f.cx + f.rightX * lat,
+    y: f.y + br.yFn(t),
+    z: (f.z - chunkCenter) + f.rightZ * lat
+   };
+   if (prevPt && (m >= startM - 30 && m <= endM + 30)) {
+    createElevatedRampSegment(parent, prevPt, pt, br.width, deckMat, M.flyoverConcrete);
+    if (i % 3 === 1 && br.yFn(t) > 2.0) {
+     const h = br.yFn(t) - 0.35;
+     addCylinder(parent, 0.58, h, M.flyoverPillar, pt.x, f.y + h * 0.5, pt.z);
+    }
+   }
+   prevPt = pt;
+  }
+ }
+
+ if (16620 >= startM && 16620 < endM) {
+  const f = getRoadFrame(16620);
+  const lz = f.z - chunkCenter;
+  const g = new THREE.Group();
+  addBox(g, 19.0, 2.2, 0.34, M.green, 0, 11.4, 0);
+  addCylinder(g, 0.22, 5.2, M.steel, -9.0, 8.8, 0);
+  addCylinder(g, 0.22, 5.2, M.steel, 9.0, 8.8, 0);
+
+  const tex = getCachedCanvasTexture("bahaddarhat-flyover-split", 1280, 200, (ctx) => {
+   ctx.fillStyle = "#0d3d25"; ctx.fillRect(0, 0, 1280, 200);
+   ctx.strokeStyle = "#f2d477"; ctx.lineWidth = 10; ctx.strokeRect(8, 8, 1264, 184);
+   ctx.fillStyle = "#f2d477"; ctx.font = "900 40px 'Noto Sans Bengali',sans-serif"; ctx.textAlign = "center";
+   ctx.fillText("বহদ্দারহাট ফ্লাইওভার ও আরাকান সড়ক সংযোগ", 640, 68);
+   ctx.fillStyle = "#ffffff"; ctx.font = "700 30px 'Noto Sans Bengali',sans-serif";
+   ctx.fillText("↰ অক্সিজেন ও রাঙ্গামাটি   |   ↱ কালুরঘাট ও কক্সবাজার (শাহ আমানত সেতু)", 640, 142);
+  });
+  const face = new THREE.Mesh(
+   new THREE.PlaneGeometry(18.4, 2.0),
+   getCachedCanvasMaterial("bahaddarhat-flyover-split", tex)
+  );
+  face.position.set(0, 11.4, 0.20);
+  g.add(face);
+  g.position.set(f.cx, f.y, lz);
+  g.rotation.y = f.angle;
+  parent.add(g);
+ }
+}
+
+function createElevatedExpresswayViaduct(parent, startM, endM, chunkCenter) {
+ // Chattogram Elevated Expressway (Lalkhan-Tigerpass-Agrabad-Patenga corridor: 3,700m - 7,100m)
+ if (endM < 3700 || startM > 7100) return;
+ const segStart = Math.max(startM, 3720);
+ const segEnd = Math.min(endM, 7080);
+ if (segEnd <= segStart) return;
+
+ const deckMat = (weather === "rain" || weather === "heavy_rain" || weather === "thunderstorm") ? M.wetRoad : M.flyoverAsphalt;
+ const step = 32;
+ let prevPt = null;
+
+ for (let m = Math.floor(segStart / step) * step; m <= segEnd + step; m += step) {
+  const f = getRoadFrame(m);
+  const rw = getZoneRoadWidth(m);
+  const lat = -(rw * 0.5 + 11.5);
+  const pt = {
+   x: f.cx + f.rightX * lat,
+   y: f.y + 8.6,
+   z: (f.z - chunkCenter) + f.rightZ * lat
+  };
+  if (prevPt) {
+   createElevatedRampSegment(parent, prevPt, pt, 8.8, deckMat, M.flyoverConcrete);
+   if (Math.round(m) % 64 === 0) {
+    addCylinder(parent, 0.78, 8.2, M.flyoverPillar, pt.x, f.y + 4.1, pt.z);
+    addBox(parent, 7.6, 0.55, 1.5, M.flyoverConcrete, pt.x, f.y + 8.1, pt.z);
+    addBox(parent, 0.45, 0.16, 0.25, M.streetLampBulb, pt.x, f.y + 12.2, pt.z, false);
+    addCylinder(parent, 0.10, 3.6, M.steel, pt.x, f.y + 10.4, pt.z);
+   }
+  }
+  prevPt = pt;
+ }
+
+ if (4450 >= startM && 4450 < endM) {
+  const f = getRoadFrame(4450);
+  const rw = getZoneRoadWidth(4450);
+  const lat = -(rw * 0.5 + 11.5);
+  const toll = new THREE.Group();
+  addBox(toll, 10.5, 1.8, 3.2, M.policeBlue, 0, 13.5, 0);
+  addBox(toll, 10.8, 0.25, 3.4, M.gold, 0, 14.5, 0);
+  const tex = getCachedCanvasTexture("elevated-expressway-gantry", 1024, 180, (ctx) => {
+   ctx.fillStyle = "#0f2957"; ctx.fillRect(0, 0, 1024, 180);
+   ctx.strokeStyle = "#f2d477"; ctx.lineWidth = 10; ctx.strokeRect(6, 6, 1012, 168);
+   ctx.fillStyle = "#f2d477"; ctx.font = "900 42px 'Noto Sans Bengali',sans-serif"; ctx.textAlign = "center";
+   ctx.fillText("চট্টগ্রাম এলিভেটেড এক্সপ্রেসওয়ে • পতেঙ্গা", 512, 72);
+   ctx.fillStyle = "#ffffff"; ctx.font = "700 28px 'Noto Sans Bengali',sans-serif";
+   ctx.fillText("ই-টোল লেন • গতি সীমা ৮০ কি.মি./ঘণ্টা", 512, 132);
+  });
+  const face = new THREE.Mesh(
+   new THREE.PlaneGeometry(10.0, 1.6),
+   getCachedCanvasMaterial("elevated-expressway-gantry", tex)
+  );
+  face.position.set(0, 13.5, 1.65);
+  toll.add(face);
+  toll.position.set(f.cx + f.rightX * lat, f.y, (f.z - chunkCenter) + f.rightZ * lat);
+  toll.rotation.y = f.angle;
+  parent.add(toll);
+ }
+}
+
+function createZoneMedianGardensAndDetails(parent, startM, endM, chunkCenter) {
+ const midM = (startM + endM) * 0.5;
+ const area = getArea(midM);
+ if (isIntersectionAt(midM) || isSpecialZoneAt(midM) || getFlyoverDeckY(midM) > 0.1) return;
+
+ // 1. Modern CBD Median Planter Boxes & Flowers (WASA, GEC, Lalkhan)
+ if ((area.zone === "wasa" || area.zone === "gec" || area.zone === "lalkhan") && area.divider) {
+  for (let m = startM + 20; m < endM - 20; m += 42) {
+   if (isIntersectionAt(m) || isSpecialZoneAt(m) || getFlyoverDeckY(m) > 0.1) continue;
+   const f = getRoadFrame(m);
+   const lz = f.z - chunkCenter;
+   const planter = new THREE.Group();
+   addBox(planter, 0.95, 0.42, 8.5, M.flyoverConcrete, 0, 0.21, 0, false);
+   addBox(planter, 0.72, 0.36, 7.8, M.green, 0, 0.48, 0, false);
+   for (let fl = -3; fl <= 3; fl += 1.5) {
+    addSphere(planter, 0.22, 0.22, 0.22, fl % 3 === 0 ? M.trainRed : M.amber, 0, 0.72, fl);
+   }
+   planter.position.set(f.cx, f.y, lz);
+   planter.rotation.y = f.angle;
+   parent.add(planter);
+  }
+ }
+
+ // 2. Old City Overhead Market Banners & Festive Arches (New Market, Kotwali, Chawkbazar)
+ if (area.zone === "newmarket" || area.zone === "kotwali" || area.zone === "chawkbazar") {
+  if (Math.floor(startM / 224) === Math.floor(endM / 224)) {
+   const f = getRoadFrame(midM);
+   const rw = getZoneRoadWidth(midM);
+   const lz = f.z - chunkCenter;
+   const arch = new THREE.Group();
+   addCylinder(arch, 0.14, 6.8, M.steel, -(rw * 0.5 + 0.8), 3.4, 0);
+   addCylinder(arch, 0.14, 6.8, M.steel, (rw * 0.5 + 0.8), 3.4, 0);
+   addBox(arch, rw + 2.0, 0.95, 0.16, M.trainRed, 0, 6.4, 0, false);
+   addBox(arch, rw + 1.6, 0.12, 0.20, M.gold, 0, 6.9, 0, false);
+   arch.position.set(f.cx, f.y, lz);
+   arch.rotation.y = f.angle;
+   parent.add(arch);
+  }
+ }
+
+ // 3. Hill Tracts Mountain Culvert Bridges & Solar Warning Beacons (Kaptai & Rangamati)
+ if (area.zone === "kaptai" || area.zone === "rangamati") {
+  const m = startM + 112;
+  if (!isIntersectionAt(m) && !isSpecialZoneAt(m)) {
+   const f = getRoadFrame(m);
+   const rw = getZoneRoadWidth(m);
+   const lz = f.z - chunkCenter;
+   const culvert = new THREE.Group();
+   for (const s of [-1, 1]) {
+    addBox(culvert, 0.65, 1.15, 7.5, M.white, s * (rw * 0.5 + 0.55), 0.58, 0, false);
+    addBox(culvert, 0.70, 0.28, 7.6, M.black, s * (rw * 0.5 + 0.55), 0.95, 0, false);
+   }
+   addCylinder(culvert, 0.08, 2.8, M.steel, rw * 0.5 + 0.9, 1.4, -3.5);
+   addBox(culvert, 0.28, 0.28, 0.28, M.amber, rw * 0.5 + 0.9, 2.9, -3.5, false);
+   culvert.position.set(f.cx, f.y, lz);
+   culvert.rotation.y = f.angle;
+   parent.add(culvert);
+  }
+ }
+}
+
+const _origExtendedProps6 = createExtendedWorldProps;
+createExtendedWorldProps = function(parent, startM, endM, chunkCenter) {
+ _origExtendedProps6(parent, startM, endM, chunkCenter);
+ createBahaddarhatFlyoverLoops(parent, startM, endM, chunkCenter);
+ createElevatedExpresswayViaduct(parent, startM, endM, chunkCenter);
+ createZoneMedianGardensAndDetails(parent, startM, endM, chunkCenter);
+};
+
+
+/* =========================================================================
+   20,000+ LINE FINAL REALISM PACK:
+   1) DRIVABLE ELEVATED EXPRESSWAY RAMPS & E-TOLL INTERACTION
+   2) 3D ROUNDABOUTS (NEW MARKET, WASA, GEC) & ANIMATED TRAFFIC POLICE
+   3) IN-CAR COCKPIT ANDROID AUTO NAV SCREEN + YELLOW FOG LIGHTS
+   4) LIVING STREETS (BUS PASSENGERS, SCHOOL STUDENTS, HILL BRAKE ASSIST)
+   5) DISTANCE-BASED LOD & 60 FPS PERFORMANCE CULLING
+   ========================================================================= */
+
+let fogLightsOn = false;
+let fogLightSpotL = null;
+let fogLightSpotR = null;
+let fogBulbL = null;
+let fogBulbR = null;
+
+let onExpresswayViaduct = false;
+let expresswayTollTriggered = false;
+let lastHillBrakeWarnTime = 0;
+
+const animatedTrafficPolice = [];
+let cockpitNavCanvas = null;
+let cockpitNavCtx = null;
+let cockpitNavTex = null;
+let cockpitNavScreenMesh = null;
+let lastCockpitNavUpdate = 0;
+
+/* -------------------------------------------------------------------------
+   1. YELLOW FOG LIGHTS (FOR RANGAMATI MOUNTAIN FOG & MONSOON STORMS)
+   ------------------------------------------------------------------------- */
+function setupFogLightsOnVehicle() {
+ if (!vehicleBody) return;
+ if (fogLightSpotL && fogLightSpotL.parent) fogLightSpotL.parent.remove(fogLightSpotL);
+ if (fogLightSpotR && fogLightSpotR.parent) fogLightSpotR.parent.remove(fogLightSpotR);
+ if (fogBulbL && fogBulbL.parent) fogBulbL.parent.remove(fogBulbL);
+ if (fogBulbR && fogBulbR.parent) fogBulbR.parent.remove(fogBulbR);
+
+ const hw = playerVehicleDims.halfW || 1.05;
+ const hl = playerVehicleDims.halfL || 2.35;
+
+ fogLightSpotL = new THREE.SpotLight(0xffb703, 0, 90, 0.62, 0.85, 1.4);
+ fogLightSpotL.position.set(-hw * 0.65, 0.52, -hl);
+ fogLightSpotL.target.position.set(-hw * 0.9, 0, -28);
+ vehicleBody.add(fogLightSpotL);
+ vehicleBody.add(fogLightSpotL.target);
+
+ fogLightSpotR = new THREE.SpotLight(0xffb703, 0, 90, 0.62, 0.85, 1.4);
+ fogLightSpotR.position.set(hw * 0.65, 0.52, -hl);
+ fogLightSpotR.target.position.set(hw * 0.9, 0, -28);
+ vehicleBody.add(fogLightSpotR);
+ vehicleBody.add(fogLightSpotR.target);
+
+ fogBulbL = addBox(vehicleBody, 0.24, 0.11, 0.06, M.amber, -hw * 0.65, 0.52, -(hl + 0.02), false);
+ fogBulbR = addBox(vehicleBody, 0.24, 0.11, 0.06, M.amber, hw * 0.65, 0.52, -(hl + 0.02), false);
+ syncFogLightVisuals();
+}
+
+function syncFogLightVisuals() {
+ const intensity = fogLightsOn ? (weather === "fog" || timeOfDay === "night" ? 18 : 10) : 0;
+ if (fogLightSpotL) fogLightSpotL.intensity = intensity;
+ if (fogLightSpotR) fogLightSpotR.intensity = intensity;
+ if (fogBulbL) fogBulbL.visible = fogLightsOn;
+ if (fogBulbR) fogBulbR.visible = fogLightsOn;
+ if ($("fogLightBtn")) {
+  $("fogLightBtn").classList.toggle("ind-active", fogLightsOn);
+ }
+}
+
+if ($("fogLightBtn")) {
+ $("fogLightBtn").addEventListener("click", () => {
+  fogLightsOn = !fogLightsOn;
+  syncFogLightVisuals();
+  playTickSound(fogLightsOn);
+  showToast(fogLightsOn ? "🟡 YELLOW FOG LIGHTS ON" : "FOG LIGHTS OFF");
+ });
+}
+
+window.addEventListener("keydown", (e) => {
+ if (e.key && e.key.toLowerCase() === "g" && running && !paused && !e.repeat) {
+  if ($("fogLightBtn")) $("fogLightBtn").click();
+ }
+});
+
+/* -------------------------------------------------------------------------
+   2. IN-CAR COCKPIT ANDROID AUTO / NAVIGATION DISPLAY
+   ------------------------------------------------------------------------- */
+function attachCockpitNavScreen() {
+ if (!cockpitGroup) return;
+ if (!cockpitNavCanvas) {
+  cockpitNavCanvas = document.createElement("canvas");
+  cockpitNavCanvas.width = 512;
+  cockpitNavCanvas.height = 256;
+  cockpitNavCtx = cockpitNavCanvas.getContext("2d");
+  cockpitNavTex = new THREE.CanvasTexture(cockpitNavCanvas);
+  cockpitNavTex.colorSpace = THREE.SRGBColorSpace;
+ }
+
+ const vType = vehicles[selectedVehicle]?.type || "car";
+ if (vType === "bike" || vType === "cng" || vType === "ebike_rick") return;
+
+ const isBus = (vType === "coach" || vType === "covered_van" || vType === "minibus" || vType === "double_decker");
+ const dashY = isBus ? 1.68 : 1.32;
+ const dashZ = isBus ? -1.56 : -0.72;
+
+ const bezel = addBox(cockpitGroup, 0.36, 0.19, 0.03, M.black, 0.02, dashY, dashZ);
+ bezel.rotation.x = -0.18;
+
+ const scrGeo = new THREE.PlaneGeometry(0.33, 0.16);
+ const scrMat = new THREE.MeshBasicMaterial({ map: cockpitNavTex });
+ cockpitNavScreenMesh = new THREE.Mesh(scrGeo, scrMat);
+ cockpitNavScreenMesh.position.set(0.02, dashY, dashZ + 0.018);
+ cockpitNavScreenMesh.rotation.x = -0.18;
+ cockpitGroup.add(cockpitNavScreenMesh);
+ updateCockpitNavScreen();
+}
+
+function updateCockpitNavScreen() {
+ if (!cockpitNavCtx || !cockpitNavTex) return;
+ const now = performance.now();
+ if (now - lastCockpitNavUpdate < 180) return;
+ lastCockpitNavUpdate = now;
+
+ const ctx = cockpitNavCtx;
+ const W = 512;
+ const H = 256;
+
+ ctx.fillStyle = "#0a1018";
+ ctx.fillRect(0, 0, W, H);
+ ctx.strokeStyle = "#d4af37";
+ ctx.lineWidth = 6;
+ ctx.strokeRect(4, 4, W - 8, H - 8);
+
+ const area = getArea(distance);
+ const next = getNextLocation(distance);
+ const spd = Math.round(Math.abs(speed));
+ const gStr = parked ? "P" : (gear === "D" ? ("D" + autoGear) : gear);
+
+ ctx.fillStyle = "#f2d477";
+ ctx.font = "900 28px Arial, sans-serif";
+ ctx.textAlign = "left";
+ ctx.fillText(area.name, 20, 44);
+
+ ctx.fillStyle = "#8cf0b4";
+ ctx.font = "bold 22px 'Noto Sans Bengali', sans-serif";
+ ctx.fillText(area.bn || "চট্টগ্রাম", 20, 78);
+
+ ctx.fillStyle = "#ffffff";
+ ctx.font = "900 68px Arial, sans-serif";
+ ctx.fillText(`${spd}`, 20, 168);
+ ctx.fillStyle = "#94a3b8";
+ ctx.font = "bold 22px Arial, sans-serif";
+ ctx.fillText("KM/H", 145, 168);
+
+ ctx.fillStyle = "#d4af37";
+ ctx.fillRect(24, 188, 92, 42);
+ ctx.fillStyle = "#08090c";
+ ctx.font = "900 26px Arial, sans-serif";
+ ctx.textAlign = "center";
+ ctx.fillText(gStr, 70, 217);
+
+ ctx.textAlign = "left";
+ ctx.fillStyle = "#38bdf8";
+ ctx.font = "bold 20px Arial, sans-serif";
+ if (next) {
+  const rem = Math.max(0, (next.km * 1000 - distance) / 1000).toFixed(1);
+  ctx.fillText(`NEXT: ${next.name}`, 145, 206);
+  ctx.fillStyle = "#e2e8f0";
+  ctx.fillText(`IN ${rem} KM`, 145, 232);
+ } else {
+  ctx.fillText("RANGAMATI / INANI SCENIC ROUTE", 145, 218);
+ }
+
+ // Mini lane / compass indicator on right
+ ctx.fillStyle = "#14202e";
+ ctx.fillRect(355, 22, 136, 146);
+ ctx.strokeStyle = "#38bdf8";
+ ctx.lineWidth = 3;
+ ctx.strokeRect(355, 22, 136, 146);
+
+ ctx.fillStyle = "#7ee0a3";
+ ctx.beginPath();
+ ctx.moveTo(423, 52);
+ ctx.lineTo(395, 118);
+ ctx.lineTo(423, 102);
+ ctx.lineTo(451, 118);
+ ctx.closePath();
+ ctx.fill();
+
+ ctx.fillStyle = radioPlaying ? "#39b970" : "#9aa3b2";
+ ctx.font = "bold 16px Arial, sans-serif";
+ ctx.textAlign = "center";
+ ctx.fillText(radioPlaying ? "FM LIVE" : "NAV ACTIVE", 423, 152);
+
+ cockpitNavTex.needsUpdate = true;
+}
+
+/* -------------------------------------------------------------------------
+   3. 3D ROUNDABOUTS (NEW MARKET, WASA, GEC) & ANIMATED TRAFFIC POLICE
+   ------------------------------------------------------------------------- */
+const ROUNDABOUT_SPOTS = [
+ { id: "rb_newmarket", name: "নিউ মার্কেট মোড় গোলচত্বর", meters: 220, radius: 4.4, style: "clock_tower" },
+ { id: "rb_wasa", name: "ওয়াসা মোড় ফোয়ারা চত্বর", meters: 8800, radius: 5.0, style: "fountain" },
+ { id: "rb_gec", name: "জিইসি মোড় গোলচত্বর", meters: 10500, radius: 5.2, style: "monument" }
+];
+
+function create3DRoundaboutLandmark(rb, parent, chunkCenter) {
+ if (rb.meters < 0) return;
+ const f = getRoadFrame(rb.meters);
+ const lz = f.z - chunkCenter;
+ const rw = getZoneRoadWidth(rb.meters);
+
+ const g = new THREE.Group();
+ addCylinder(g, rb.radius, 0.55, M.flyoverConcrete, 0, 0.28, 0);
+ addCylinder(g, rb.radius - 0.35, 0.16, M.gold, 0, 0.62, 0);
+ addCylinder(g, rb.radius - 0.65, 0.22, M.grass, 0, 0.72, 0);
+
+ if (rb.style === "clock_tower") {
+  addBox(g, 1.8, 5.2, 1.8, M.buildingTerra, 0, 3.2, 0);
+  addBox(g, 2.0, 0.4, 2.0, M.gold, 0, 5.9, 0);
+  addSphere(g, 0.9, 0.9, 0.9, M.white, 0, 6.8, 0);
+ } else if (rb.style === "fountain") {
+  addCylinder(g, 3.4, 0.24, M.lake, 0, 0.86, 0);
+  addCylinder(g, 0.9, 2.4, M.white, 0, 1.8, 0);
+  addSphere(g, 0.65, 1.2, 0.65, M.headLampOn, 0, 3.4, 0);
+ } else {
+  addCylinder(g, 1.1, 4.8, M.steel, 0, 3.0, 0);
+  addSphere(g, 1.3, 1.3, 1.3, M.gold, 0, 5.8, 0);
+ }
+
+ // Place just beside main traffic lanes on the wide plaza island so road lanes remain smooth
+ g.position.set(f.cx + f.rightX * (rw * 0.5 + rb.radius + 3.5), f.y, lz + f.rightZ * (rw * 0.5 + rb.radius + 3.5));
+ g.rotation.y = f.angle;
+ parent.add(g);
+}
+
+function createAnimatedTrafficPolice(parent, meters, chunkCenter, side) {
+ const f = getRoadFrame(meters);
+ const rw = getZoneRoadWidth(meters);
+ const lz = f.z - chunkCenter;
+
+ const g = new THREE.Group();
+ addCylinder(g, 0.95, 0.28, M.white, 0, 0.14, 0);
+ addCylinder(g, 1.0, 0.10, M.policeBlue, 0, 0.28, 0);
+
+ addBox(g, 0.44, 0.68, 0.24, M.policeBlue, 0, 1.25, 0);
+ addBox(g, 0.46, 0.30, 0.26, M.amber, 0, 1.30, 0);
+ addSphere(g, 0.16, 0.19, 0.16, pedSkinMats[0], 0, 1.78, 0);
+ addCylinder(g, 0.19, 0.11, M.white, 0, 1.96, 0);
+ addBox(g, 0.15, 0.68, 0.16, M.policeBlue, -0.11, 0.62, 0);
+ addBox(g, 0.15, 0.68, 0.16, M.policeBlue, 0.11, 0.62, 0);
+
+ const armLPivot = new THREE.Group();
+ armLPivot.position.set(-0.28, 1.52, 0);
+ addBox(armLPivot, 0.12, 0.54, 0.12, M.policeBlue, 0, -0.24, 0);
+ g.add(armLPivot);
+
+ const armRPivot = new THREE.Group();
+ armRPivot.position.set(0.28, 1.52, 0);
+ addBox(armRPivot, 0.12, 0.54, 0.12, M.policeBlue, 0, -0.24, 0);
+ addBox(armRPivot, 0.16, 0.22, 0.04, M.white, 0, -0.52, 0);
+ g.add(armRPivot);
+
+ const lat = side * (rw * 0.5 + 1.1);
+ g.position.set(f.cx + f.rightX * lat, f.y, lz + f.rightZ * lat);
+ g.rotation.y = f.angle - side * (Math.PI * 0.5);
+ parent.add(g);
+
+ animatedTrafficPolice.push({
+  group: g,
+  armL: armLPivot,
+  armR: armRPivot,
+  meters,
+  phase: Math.random() * Math.PI * 2
+ });
+}
+
+/* -------------------------------------------------------------------------
+   4. LIVING STREETS (WAITING BUS PASSENGERS, SCHOOL STUDENTS, BENCH GROUPS)
+   ------------------------------------------------------------------------- */
+function createLivingStreetActors(parent, startM, endM, chunkCenter) {
+ if (graphicsQuality === "low") return;
+
+ // School students near school zones
+ for (const sz of SCHOOL_ZONE_METERS) {
+  if (sz.meters >= startM && sz.meters < endM) {
+   const f = getRoadFrame(sz.meters);
+   const rw = getZoneRoadWidth(sz.meters);
+   const lz = f.z - chunkCenter;
+
+   for (let st = 0; st < 3; st++) {
+    const grp = new THREE.Group();
+    addBox(grp, 0.36, 0.58, 0.20, M.white, 0, 0.96, 0);
+    addBox(grp, 0.32, 0.38, 0.12, M.policeBlue, 0, 1.0, 0.14);
+    addSphere(grp, 0.14, 0.16, 0.14, pedSkinMats[st % pedSkinMats.length], 0, 1.44, 0);
+    addBox(grp, 0.13, 0.54, 0.14, M.policeBlue, -0.09, 0.36, 0);
+    addBox(grp, 0.13, 0.54, 0.14, M.policeBlue, 0.09, 0.36, 0);
+    const lat = rw * 0.5 + 2.0 + st * 0.9;
+    grp.position.set(f.cx + f.rightX * lat, f.y, lz + f.rightZ * lat + (st - 1) * 1.4);
+    grp.rotation.y = f.angle - Math.PI * 0.5;
+    parent.add(grp);
+   }
+  }
+ }
+
+ // Traffic police sergeants at major junctions
+ for (const jm of JUNCTION_METERS) {
+  if (jm >= startM && jm < endM) {
+   createAnimatedTrafficPolice(parent, jm - 16, chunkCenter, 1);
+  }
+ }
+
+ // 3D Roundabouts
+ for (const rb of ROUNDABOUT_SPOTS) {
+  if (rb.meters >= startM && rb.meters < endM) {
+   create3DRoundaboutLandmark(rb, parent, chunkCenter);
+  }
+ }
+}
+
+function updateAnimatedTrafficPoliceAndLOD(dt) {
+ const t = performance.now() * 0.004;
+ for (let i = animatedTrafficPolice.length - 1; i >= 0; i--) {
+  const tp = animatedTrafficPolice[i];
+  if (!tp || !tp.group || !tp.group.parent) {
+   animatedTrafficPolice.splice(i, 1);
+   continue;
+  }
+  const dist = Math.abs(tp.meters - distance);
+  const inRange = dist < 140;
+  tp.group.visible = inRange;
+  if (!inRange) continue;
+
+  const sig = getTrafficSignalPhase(tp.meters);
+  if (sig === "red") {
+   tp.armR.rotation.x = -1.45;
+   tp.armL.rotation.x = -0.25 + Math.sin(t + tp.phase) * 0.15;
+  } else {
+   tp.armR.rotation.x = -0.45 + Math.sin(t * 1.5 + tp.phase) * 0.65;
+   tp.armL.rotation.x = -0.35 - Math.sin(t * 1.5 + tp.phase) * 0.45;
+  }
+ }
+
+ // Distance-based LOD culling for pedestrians & wind sway objects beyond 150m
+ for (let i = 0; i < animatedPedestrians.length; i++) {
+  const ped = animatedPedestrians[i];
+  if (!ped || !ped.group || !ped.group.parent) continue;
+  const pz = (ped.group.parent.position.z || 0) + ped.group.position.z;
+  ped.group.visible = Math.abs(pz - worldZ) < 135;
+ }
+}
+
+/* -------------------------------------------------------------------------
+   5. DRIVABLE ELEVATED EXPRESSWAY VIADUCT & HILL BRAKE-OVERHEAT ASSIST
+   ------------------------------------------------------------------------- */
+function updateExpresswayAndHillAssist(dt) {
+ if (!running || paused) return;
+
+ // Check if player entered/exited the Lalkhan-Patenga Elevated Expressway (3,700m - 7,100m, left viaduct)
+ const f = getRoadFrame(distance);
+ const rw = getZoneRoadWidth(distance);
+ const viaductCenterLat = -(rw * 0.5 + 11.5);
+
+ if (!onExpresswayViaduct && !activeBranch && !onFlyover && distance >= 3700 && distance <= 3940) {
+  if (roadOffset < -(rw * 0.5 - 0.5) && Math.abs(speed) > 15) {
+   onExpresswayViaduct = true;
+   expresswayTollTriggered = false;
+   showToast("🛣️ ENTERED CHATTOGRAM ELEVATED EXPRESSWAY ▲");
+  }
+ }
+
+ if (onExpresswayViaduct) {
+  if (distance < 3680 || distance > 7120) {
+   onExpresswayViaduct = false;
+   showToast("🛣️ EXITED ELEVATED EXPRESSWAY ▼");
+  } else {
+   const targetY = f.y + 8.6;
+   playerY = THREE.MathUtils.lerp(playerY, targetY, Math.min(1, dt * 8));
+   player.position.y = playerY;
+   if (Math.abs(distance - 4450) < 14 && !expresswayTollTriggered) {
+    expresswayTollTriggered = true;
+    const tier = getCurrentCareerTier();
+    const toll = Math.round(80 * (1 - tier.tollDiscount));
+    coins = Math.max(0, coins - toll);
+    totalTollsPaid += toll;
+    updateStats();
+    playTickSound(true);
+    showToast(`💳 ELEVATED EXPRESSWAY E-TOLL (-${toll} BDT)`);
+   }
+  }
+ }
+
+ // Hill Tracts Steep Descent Brake-Overheat Assist
+ const area = getArea(distance);
+ if ((area.zone === "rangamati" || area.zone === "kaptai") && brakeTemp > 145 && performance.now() - lastHillBrakeWarnTime > 12000) {
+  lastHillBrakeWarnTime = performance.now();
+  showToast("⚠️ পাহাড়ি ঢালে ব্রেক গরম হচ্ছে! M1/M2 লো-গিয়ারে নামুন");
+ }
+
+ // Keep cockpit nav screen updated in cockpit view
+ if (cameraMode === 0 && !photoMode) {
+  updateCockpitNavScreen();
+ }
+}
+
+// Hook cleanly into existing lifecycle
+const _origBuildCockpit20k = buildCockpitInterior;
+buildCockpitInterior = function() {
+ _origBuildCockpit20k();
+ attachCockpitNavScreen();
+};
+
+const _origBuildVehicle20k = buildPlayerVehicle;
+buildPlayerVehicle = function() {
+ _origBuildVehicle20k();
+ setupFogLightsOnVehicle();
+};
+
+const _origExtendedProps7 = createExtendedWorldProps;
+createExtendedWorldProps = function(parent, startM, endM, chunkCenter) {
+ _origExtendedProps7(parent, startM, endM, chunkCenter);
+ createLivingStreetActors(parent, startM, endM, chunkCenter);
+};
+
+const _origCheckZoneDiscovery7 = checkZoneDiscoveryAndRest;
+checkZoneDiscoveryAndRest = function(dt) {
+ _origCheckZoneDiscovery7(dt);
+ updateAnimatedTrafficPoliceAndLOD(dt);
+ updateExpresswayAndHillAssist(dt);
+};
+
+
+function getZoneSpeedRecommendation() {
+ const area = getArea(distance);
+ const limit = ZONE_SPEED_LIMITS[area.zone] || 60;
+ return { zone: area.zone, limit, isOver: Math.abs(speed) > limit + 10 };
 }
 
 boot();
