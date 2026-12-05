@@ -1,3 +1,4 @@
+```html
 
 <!DOCTYPE html>
 <html lang="en">
@@ -748,6 +749,29 @@ input[type="range"]{min-height:32px;padding:4px 0;background:transparent;border:
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
 /* OVERLAYS (PAUSE, MISSION COMPLETE, GAME OVER, PHOTO MODE) */
+#fullMapOverlay,#careerAppOverlay{
+ position:fixed;inset:0;z-index:46;
+ display:flex;align-items:center;justify-content:center;
+ background:rgba(4,6,10,0.92);padding:12px;
+ backdrop-filter:blur(8px);
+}
+#fullMapOverlay .panel{width:min(96vw,720px);max-height:94dvh;padding:14px}
+#fullMapCanvas{
+ width:100%;height:min(56dvh,420px);
+ border-radius:12px;border:1.5px solid var(--gold);
+ background:#091118;cursor:grab;touch-action:none;
+}
+#fullMapCanvas:active{cursor:grabbing}
+.map-legend{
+ display:flex;flex-wrap:wrap;justify-content:center;gap:10px;
+ margin:8px 0;font-size:9.5px;color:#cbd5e1;
+}
+.contract-card{
+ background:var(--surface-card);border:1px solid var(--border-subtle);
+ border-radius:11px;padding:10px 12px;margin-bottom:8px;text-align:left;
+}
+.contract-card strong{color:var(--gold2);font-size:12px;display:block}
+.contract-card small{color:var(--muted);font-size:10px;display:block;margin:3px 0 7px}
 #pauseOverlay,#resultOverlay,#echallanOverlay,#rangamatiLoopOverlay{
  position:fixed;inset:0;z-index:40;
  display:flex;align-items:center;justify-content:center;
@@ -986,6 +1010,19 @@ input[type="range"]{min-height:32px;padding:4px 0;background:transparent;border:
    <div class="swatch-row" id="paintSwatches"></div>
   </div>
 
+  <div class="tune-section">
+   <div class="tune-section-title">
+    <span>UNDERGLOW NEON & WHEEL RIMS</span>
+    <span>CUSTOM</span>
+   </div>
+   <div class="swatch-row" id="neonSwatches"></div>
+   <div class="mode-pills" id="rimStylePills" style="margin-top:8px;grid-template-columns:repeat(3,1fr)">
+    <button class="mode-pill active" data-rim="chrome">CHROME</button>
+    <button class="mode-pill" data-rim="black">MATTE BLACK</button>
+    <button class="mode-pill" data-rim="gold">GOLD SPORT</button>
+   </div>
+  </div>
+
   <button class="menu-btn" id="tuningBack">APPLY TUNE & BACK</button>
  </div>
 </div>
@@ -1035,13 +1072,15 @@ input[type="range"]{min-height:32px;padding:4px 0;background:transparent;border:
   <div class="settings-group-title">ENVIRONMENT &amp; TRAFFIC</div>
   <label class="setting-label">WEATHER CONDITION</label>
   <select id="weatherSelect">
+   <option value="auto">AUTO (Dynamic Chattogram Weather)</option>
    <option value="clear">Sunny / Clear</option>
    <option value="cloudy">Cloudy</option>
    <option value="overcast">Overcast</option>
    <option value="rain">Rain (Wet Asphalt)</option>
    <option value="heavy_rain">Heavy Rain (Low Visibility)</option>
    <option value="thunderstorm">Thunderstorm (Lightning & Heavy Rain)</option>
-   <option value="fog">Morning Fog</option>
+   <option value="kalboishakhi">Kalboishakhi (Squall Wind & Storm)</option>
+   <option value="fog">Chattogram Winter Morning Fog</option>
   </select>
   <label class="setting-label">TIME OF DAY</label>
   <select id="timeSelect">
@@ -1149,6 +1188,12 @@ input[type="range"]{min-height:32px;padding:4px 0;background:transparent;border:
    <div id="gear">D</div>
   </div>
   <div id="hudRight">
+   <button class="hud-action" id="fullMapBtn" title="Full Chattogram Map (M)">
+    <svg viewBox="0 0 24 24"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+   </button>
+   <button class="hud-action" id="careerAppBtn" title="Ride-Share & Cargo Contracts">
+    <svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+   </button>
    <button class="hud-action" id="gpsBtn" title="Chattogram GPS Navigation">
     <svg viewBox="0 0 24 24"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
    </button>
@@ -1256,6 +1301,9 @@ input[type="range"]{min-height:32px;padding:4px 0;background:transparent;border:
   <button class="extra" id="carWashBtn" title="Car Wash (80 BDT)">
    <svg viewBox="0 0 24 24"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
   </button>
+  <button class="extra" id="teaBreakBtn" title="Tong Cha / Tea Break (20 BDT)">
+   <svg viewBox="0 0 24 24"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>
+  </button>
   <button class="extra" id="resetCarBtn" title="Unstuck / Reset on Lane">
    <svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
   </button>
@@ -1310,6 +1358,41 @@ input[type="range"]{min-height:32px;padding:4px 0;background:transparent;border:
  <button id="photoZoomBtn">ZOOM</button>
  <button class="gold" id="photoSnapBtn">CAPTURE</button>
  <button id="photoExitBtn">EXIT</button>
+</div>
+
+<!-- FULL-SCREEN INTERACTIVE CHATTOGRAM MAP OVERLAY -->
+<div id="fullMapOverlay" class="hidden">
+ <div class="panel">
+  <div class="logo" style="font-size:20px">CHATTOGRAM & RANGAMATI MAP</div>
+  <div class="subtitle">DRAG TO PAN • TAP ANY PIN TO NAVIGATE OR FAST-TRAVEL</div>
+  <canvas id="fullMapCanvas" width="760" height="440"></canvas>
+  <div class="map-legend">
+   <span>🟡 You</span>
+   <span>🟢 City / Highway</span>
+   <span>🔵 Branch / Sea / Dam</span>
+   <span>⛽ Fuel / CNG</span>
+   <span>🚓 CMP Checkpost</span>
+   <span>🚧 Toll Plaza</span>
+  </div>
+  <div id="fullMapSelectedInfo" class="small-note" style="color:#8cf0b4;margin:4px 0 8px">Tap a location node on the map to select it.</div>
+  <div class="menu-grid-2">
+   <button class="menu-btn" id="fullMapNavBtn">SET GPS ROUTE</button>
+   <button class="menu-btn secondary" id="fullMapTravelBtn">FAST-TRAVEL HERE</button>
+  </div>
+  <button class="menu-btn secondary" id="fullMapCloseBtn">CLOSE MAP</button>
+ </div>
+</div>
+
+<!-- CHATTOGRAM RIDE-SHARE & CARGO DISPATCH APP -->
+<div id="careerAppOverlay" class="hidden">
+ <div class="panel">
+  <div class="logo" style="font-size:21px">CTG DISPATCH APP</div>
+  <div class="subtitle">PASSENGER RIDES • PORT CARGO • BUS ROUTES</div>
+  <div class="line"></div>
+  <div id="activeContractBanner" class="small-note" style="color:#f2d477;margin-bottom:8px">No active contract. Pick a job below to earn BDT!</div>
+  <div id="contractList"></div>
+  <button class="menu-btn secondary" id="careerAppCloseBtn">CLOSE APP</button>
+ </div>
 </div>
 
 <!-- GPS DESTINATION OVERLAY -->
@@ -1384,8 +1467,9 @@ input[type="range"]{min-height:32px;padding:4px 0;background:transparent;border:
   <div class="small-note" style="color:#ddd;margin-bottom:12px">
    Congratulations! You reached the scenic Rangamati Hills summit & Kaptai Lake overlook (+2,500 BDT Tour Bonus).
   </div>
-  <button class="menu-btn" id="rangamatiUTurnBtn">U-TURN BACK TOWARD CHATTOGRAM</button>
-  <button class="menu-btn secondary" id="rangamatiFreeRoamBtn">CONTINUE ENDLESS FREE ROAM</button>
+  <button class="menu-btn" id="rangamatiCoxBtn">CONTINUE TO SOUTH CTG & COX'S BAZAR →</button>
+  <button class="menu-btn secondary" id="rangamatiUTurnBtn">U-TURN BACK TOWARD CHATTOGRAM</button>
+  <button class="menu-btn secondary" id="rangamatiFreeRoamBtn">ENDLESS FREE ROAM</button>
  </div>
 </div>
 
@@ -1585,77 +1669,92 @@ const UPGRADE_DEFS=[
 /* AUTHENTIC CHATTOGRAM-TO-RANGAMATI GEOGRAPHICAL PROGRESSION */
 const locations=[
  {name:"NEW MARKET",bn:"নিউ মার্কেট",km:0,style:"market",zone:"newmarket",density:1.0,divider:false,roadW:24,lowLying:true},
- {name:"KOTWALI",bn:"কোতোয়ালী",km:3.5,style:"urban",zone:"kotwali",density:0.92,divider:true,roadW:25,lowLying:true},
- {name:"TIGERPASS",bn:"টাইগারপাস",km:7.5,style:"hill_urban",zone:"tigerpass",density:0.76,divider:true,roadW:26},
- {name:"LALKHAN BAZAR",bn:"লালখান বাজার",km:11.5,style:"commercial",zone:"lalkhan",density:0.95,divider:true,roadW:26},
- {name:"WASA CIRCLE",bn:"ওয়াসা মোড়",km:15.5,style:"junction",zone:"wasa",density:0.92,divider:true,roadW:27},
- {name:"GEC CIRCLE",bn:"জিইসি মোড়",km:19.5,style:"cbd",zone:"gec",density:1.0,divider:true,roadW:28},
- {name:"2 NO. GATE",bn:"২ নং গেট",km:24.0,style:"junction",zone:"2nogate",density:0.95,divider:true,roadW:28},
- {name:"MURADPUR",bn:"মুরাদপুর",km:28.5,style:"urban",zone:"muradpur",density:0.94,divider:true,roadW:26,lowLying:true},
- {name:"BAHADDARHAT",bn:"বহদ্দারহাট",km:33.5,style:"junction",zone:"bahaddarhat",density:1.0,divider:true,roadW:27,lowLying:true},
- {name:"OXYGEN MORE",bn:"অক্সিজেন মোড়",km:39.5,style:"suburban",zone:"oxygen",density:0.86,divider:true,roadW:26},
- {name:"HATHAZARI",bn:"হাটহাজারী",km:48.0,style:"market",zone:"hathazari",density:0.78,divider:true,roadW:24},
- {name:"RAOZAN",bn:"রাউজান",km:58.0,style:"suburban",zone:"raozan",density:0.65,divider:false,roadW:22},
- {name:"KAPTAI ROAD",bn:"কাপ্তাই রোড",km:69.0,style:"foothills",zone:"kaptai",density:0.52,divider:false,roadW:22},
- {name:"RANGAMATI HILLS",bn:"রাঙ্গামাটি পাহাড়ি পথ",km:80.0,style:"mountain",zone:"rangamati",density:0.42,divider:false,roadW:20}
+ {name:"KOTWALI & ANDERKILLA",bn:"কোতোয়ালী ও আন্দরকিল্লা",km:1.5,style:"urban",zone:"kotwali",density:0.95,divider:true,roadW:24,lowLying:true},
+ {name:"JAMALKHAN & CHAWKBAZAR",bn:"জামালখান ও চকবাজার",km:3.2,style:"commercial",zone:"chawkbazar",density:0.92,divider:true,roadW:25,lowLying:true},
+ {name:"TIGERPASS & BATALI HILL",bn:"টাইগারপাস ও বাটালি হিল",km:5.5,style:"hill_urban",zone:"tigerpass",density:0.80,divider:true,roadW:26},
+ {name:"LALKHAN BAZAR",bn:"লালখান বাজার",km:7.2,style:"commercial",zone:"lalkhan",density:0.95,divider:true,roadW:26},
+ {name:"WASA CIRCLE",bn:"ওয়াসা মোড়",km:8.8,style:"junction",zone:"wasa",density:0.92,divider:true,roadW:27},
+ {name:"GEC CIRCLE",bn:"জিইসি মোড়",km:10.5,style:"cbd",zone:"gec",density:1.0,divider:true,roadW:28},
+ {name:"2 NO. GATE",bn:"২ নং গেট",km:12.5,style:"junction",zone:"2nogate",density:0.95,divider:true,roadW:28},
+ {name:"MURADPUR",bn:"মুরাদপুর",km:14.5,style:"urban",zone:"muradpur",density:0.94,divider:true,roadW:26,lowLying:true},
+ {name:"BAHADDARHAT",bn:"বহদ্দারহাট",km:16.8,style:"junction",zone:"bahaddarhat",density:1.0,divider:true,roadW:27,lowLying:true},
+ {name:"OXYGEN MORE",bn:"অক্সিজেন মোড়",km:21.0,style:"suburban",zone:"oxygen",density:0.88,divider:true,roadW:26},
+ {name:"FATEHABAD & CU GATE",bn:"ফতেহাবাদ ও চবি ১ নং গেট",km:26.5,style:"suburban",zone:"cu_gate",density:0.82,divider:true,roadW:25},
+ {name:"HATHAZARI",bn:"হাটহাজারী",km:31.0,style:"market",zone:"hathazari",density:0.78,divider:true,roadW:24},
+ {name:"RAOZAN",bn:"রাউজান",km:44.0,style:"suburban",zone:"raozan",density:0.65,divider:false,roadW:22},
+ {name:"RANIRHAT & BETBUNIA",bn:"রাণীরহাট ও বেতবুনিয়া",km:56.0,style:"foothills",zone:"kaptai",density:0.55,divider:false,roadW:22},
+ {name:"GHAGRA & SITAPAHAR",bn:"ঘাগড়া ও সীতাপাহাড়",km:68.0,style:"mountain",zone:"rangamati",density:0.46,divider:false,roadW:20},
+ {name:"RANGAMATI & KAPTAI LAKE",bn:"রাঙ্গামাটি ও কাপ্তাই লেক",km:78.0,style:"mountain",zone:"rangamati",density:0.42,divider:false,roadW:20},
+ {name:"PATIYA & CHANDANAISH",bn:"পটিয়া ও চন্দনাইশ",km:96.0,style:"suburban",zone:"patiya",density:0.70,divider:true,roadW:24},
+ {name:"DOHAZARI & SANGU BRIDGE",bn:"দোহাজারী ও শঙ্খ সেতু",km:104.0,style:"market",zone:"dohazari",density:0.68,divider:false,roadW:24},
+ {name:"CHUNATI WILDLIFE FOREST",bn:"চুনতি অভয়ারণ্য",km:113.0,style:"foothills",zone:"chunati",density:0.38,divider:false,roadW:22},
+ {name:"CHAKARIA & DULAHAZARA",bn:"চকরিয়া ও ডুলাহাজারা",km:122.0,style:"suburban",zone:"chakaria",density:0.62,divider:true,roadW:26},
+ {name:"COX'S BAZAR & KOLATOLI",bn:"কক্সবাজার ও কলাতলী",km:130.0,style:"cbd",zone:"coxsbazar",density:0.88,divider:true,roadW:26},
+ {name:"HIMCHARI MARINE DRIVE",bn:"হিমছড়ি মেরিন ড্রাইভ",km:136.0,style:"marine",zone:"marinedrive",density:0.45,divider:false,roadW:22},
+ {name:"INANI CORAL BEACH",bn:"ইনানী কোরাল বিচ",km:143.0,style:"marine",zone:"inani",density:0.40,divider:false,roadW:22}
 ];
 
 const flyovers=[
- {name:"NEW MARKET - KOTWALI OVERPASS",bn:"নিউ মার্কেট ওভারপাস",startM:350,endM:1950},
- {name:"LALKHAN - WASA FLYOVER",bn:"লালখান - ওয়াসা ফ্লাইওভার",startM:11300,endM:13200},
- {name:"GEC - 2 NO. GATE AKHTARUZZAMAN FLYOVER",bn:"আখতারুজ্জামান ফ্লাইওভার",startM:19200,endM:25200},
- {name:"MURADPUR - BAHADDARHAT FLYOVER",bn:"মুরাদপুর - বহদ্দারহাট ফ্লাইওভার",startM:28200,endM:34200}
+ {name:"KADAMTALI - NEW MARKET OVERPASS",bn:"কদমতলী - নিউ মার্কেট ওভারপাস",startM:350,endM:1350},
+ {name:"LALKHAN - WASA FLYOVER",bn:"লালখান - ওয়াসা ফ্লাইওভার",startM:7050,endM:8650},
+ {name:"AKHTARUZZAMAN FLYOVER (GEC-2 NO GATE)",bn:"আখতারুজ্জামান ফ্লাইওভার",startM:10200,endM:13100},
+ {name:"MURADPUR - BAHADDARHAT FLYOVER",bn:"মুরাদপুর - বহদ্দারহাট ফ্লাইওভার",startM:14250,endM:17100}
 ];
 
 /* TRAFFIC POLICE CHECKPOINTS WITH AUTHENTIC BENGALI SIGNAGE */
 const policeCheckpoints=[
- {id:"cp_1",name:"কোতোয়ালী পুলিশ চেকপোস্ট",en:"KOTWALI TRAFFIC CHECKPOINT",meters:2400,limitKmh:45},
- {id:"cp_2",name:"টাইগারপাস সিএমপি তল্লাশি চৌকি",en:"TIGERPASS CMP CHECKPOST",meters:7200,limitKmh:50},
- {id:"cp_3",name:"ওয়াসা মোড় নিরাপত্তা চেকপোস্ট",en:"WASA CIRCLE POLICE BARRICADE",meters:15200,limitKmh:40},
- {id:"cp_4",name:"২ নং গেট হাইওয়ে পুলিশ চেকপোস্ট",en:"2 NO. GATE HIGHWAY PATROL",meters:23700,limitKmh:45},
- {id:"cp_5",name:"অক্সিজেন মোড় হাইওয়ে চেকপোস্ট",en:"OXYGEN MORE HIGHWAY CHECKPOST",meters:39200,limitKmh:50},
- {id:"cp_6",name:"হাটহাজারী সড়ক নিরাপত্তা চৌকি",en:"HATHAZARI HIGHWAY CHECKPOST",meters:47600,limitKmh:45},
- {id:"cp_7",name:"রাঙ্গামাটি পাহাড়ি নিরাপত্তা চৌকি",en:"RANGAMATI HILL SECURITY CHECK",meters:81200,limitKmh:35}
+ {id:"cp_1",name:"কোতোয়ালী সিএমপি চেকপোস্ট",en:"KOTWALI CMP CHECKPOINT",meters:1850,limitKmh:45},
+ {id:"cp_2",name:"টাইগারপাস সিএমপি তল্লাশি চৌকি",en:"TIGERPASS CMP CHECKPOST",meters:5200,limitKmh:50},
+ {id:"cp_3",name:"ওয়াসা মোড় নিরাপত্তা চেকপোস্ট",en:"WASA CIRCLE POLICE BARRICADE",meters:8650,limitKmh:40},
+ {id:"cp_4",name:"২ নং গেট হাইওয়ে পুলিশ চেকপোস্ট",en:"2 NO. GATE HIGHWAY PATROL",meters:12300,limitKmh:45},
+ {id:"cp_5",name:"অক্সিজেন মোড় হাইওয়ে চেকপোস্ট",en:"OXYGEN MORE HIGHWAY CHECKPOST",meters:20700,limitKmh:50},
+ {id:"cp_6",name:"হাটহাজারী সড়ক নিরাপত্তা চৌকি",en:"HATHAZARI HIGHWAY CHECKPOST",meters:30600,limitKmh:45},
+ {id:"cp_7",name:"ঘাগড়া পাহাড়ি নিরাপত্তা চৌকি",en:"GHAGRA HILL SECURITY CHECK",meters:67500,limitKmh:35},
+ {id:"cp_8",name:"চকরিয়া হাইওয়ে পুলিশ চেকপোস্ট",en:"CHAKARIA HIGHWAY CHECKPOST",meters:121500,limitKmh:50},
+ {id:"cp_9",name:"হিমছড়ি মেরিন ড্রাইভ চেকপোস্ট",en:"HIMCHARI MARINE DRIVE CHECK",meters:135500,limitKmh:45}
 ];
 
-/* HIGHWAY TOLL PLAZAS (KARNAPHULI BRIDGE & HIGHWAYS) */
+/* HIGHWAY TOLL PLAZAS */
 const tollPlazas=[
- {id:"tp_1",name:"হাটহাজারী / হালদা সেতু টোল প্লাজা",en:"HATHAZARI / HALDA BRIDGE TOLL PLAZA",meters:50200,fee:150},
- {id:"tp_2",name:"হাটহাজারী - রাউজান হাইওয়ে টোল",en:"HATHAZARI - RAOZAN TOLL PLAZA",meters:52500,fee:200},
- {id:"tp_3",name:"কাপ্তাই - রাঙ্গামাটি সড়ক টোল প্লাজা",en:"KAPTAI - RANGAMATI HIGHWAY TOLL",meters:68200,fee:250}
+ {id:"tp_1",name:"হালদা সেতু টোল প্লাজা",en:"HALDA BRIDGE TOLL PLAZA",meters:34200,fee:150},
+ {id:"tp_2",name:"রাউজান - রাণীরহাট হাইওয়ে টোল",en:"RAOZAN - RANIRHAT TOLL PLAZA",meters:47500,fee:200},
+ {id:"tp_3",name:"রাঙ্গামাটি পাহাড়ি সড়ক টোল প্লাজা",en:"RANGAMATI HIGHWAY TOLL",meters:65500,fee:250},
+ {id:"tp_4",name:"দোহাজারী শঙ্খ সেতু টোল প্লাজা",en:"SANGU BRIDGE TOLL PLAZA",meters:103600,fee:200}
 ];
 
 /* HIGHWAY RADAR SPEED TRAPS */
 const speedTraps=[
- {id:"st_1",name:"লালখান হাইওয়ে স্পিড ক্যামেরা",en:"LALKHAN HIGHWAY CAMERA",meters:10600,limitKmh:85,fine:300},
- {id:"st_2",name:"জিইসি এক্সপ্রেস রাডার জোন",en:"GEC EXPRESS RADAR ZONE",meters:18400,limitKmh:95,fine:350},
- {id:"st_3",name:"রাউজান এক্সপ্রেসওয়ে রাডার",en:"RAOZAN EXPRESSWAY RADAR",meters:60200,limitKmh:100,fine:400},
- {id:"st_4",name:"রাঙ্গামাটি পাহাড়ি গতি সীমা ৪০",en:"RANGAMATI HILL SPEED CAMERA",meters:83500,limitKmh:45,fine:350}
+ {id:"st_1",name:"লালখান হাইওয়ে স্পিড ক্যামেরা",en:"LALKHAN HIGHWAY CAMERA",meters:6800,limitKmh:80,fine:300},
+ {id:"st_2",name:"জিইসি এক্সপ্রেস রাডার জোন",en:"GEC EXPRESS RADAR ZONE",meters:10050,limitKmh:90,fine:350},
+ {id:"st_3",name:"রাউজান এক্সপ্রেসওয়ে রাডার",en:"RAOZAN EXPRESSWAY RADAR",meters:45500,limitKmh:100,fine:400},
+ {id:"st_4",name:"সীতাপাহাড় পাহাড়ি গতি সীমা ৪০",en:"SITAPAHAR HILL SPEED CAMERA",meters:71500,limitKmh:45,fine:350},
+ {id:"st_5",name:"চুনতি অভয়ারণ্য গতি সীমা ৪০",en:"CHUNATI ELEPHANT ZONE RADAR",meters:112200,limitKmh:45,fine:400},
+ {id:"st_6",name:"মেরিন ড্রাইভ বিচ রাডার",en:"MARINE DRIVE SPEED CAMERA",meters:139500,limitKmh:70,fine:350}
 ];
 
 /* ROADWORK & CONSTRUCTION ZONES */
 const constructionZones=[
- {id:"cz_1",name:"কোতোয়ালী ড্রেনেজ উন্নয়ন কাজ চলছে",en:"KOTWALI DRAINAGE WORK",startM:4100,endM:4650,blockedSide:1},
- {id:"cz_2",name:"মুরাদপুর সড়ক সংস্কার কাজ চলছে",en:"MURADPUR ROAD REPAIR",startM:27100,endM:27650,blockedSide:-1},
- {id:"cz_3",name:"হাটহাজারী সড়ক প্রশস্তকরণ কাজ",en:"HATHAZARI ROAD EXPANSION",startM:49200,endM:49750,blockedSide:1}
+ {id:"cz_1",name:"কোতোয়ালী ড্রেনেজ উন্নয়ন কাজ চলছে",en:"KOTWALI DRAINAGE WORK",startM:2200,endM:2650,blockedSide:1},
+ {id:"cz_2",name:"মুরাদপুর সড়ক সংস্কার কাজ চলছে",en:"MURADPUR ROAD REPAIR",startM:13500,endM:14050,blockedSide:-1},
+ {id:"cz_3",name:"হাটহাজারী সড়ক প্রশস্তকরণ কাজ",en:"HATHAZARI ROAD EXPANSION",startM:32200,endM:32750,blockedSide:1}
 ];
 
 const landslideZones=[
- {id:"ls_1",name:"পাহাড় ধস সতর্কতা • পাথর এড়িয়ে চলুন",meters:72400,side:1},
- {id:"ls_2",name:"কাপ্তাই পাহাড়ি পাথর পতন জোন",meters:78900,side:1},
- {id:"ls_3",name:"রাঙ্গামাটি ভূমিধস এলাকা",meters:86200,side:-1}
+ {id:"ls_1",name:"সীতাপাহাড় ধস সতর্কতা • পাথর এড়িয়ে চলুন",meters:66200,side:1},
+ {id:"ls_2",name:"মানিকছড়ি পাহাড়ি পাথর পতন জোন",meters:70900,side:1},
+ {id:"ls_3",name:"রাঙ্গামাটি ভূমিধস এলাকা",meters:76200,side:-1}
 ];
 
 /* BENGALI COMMERCIAL BILLBOARDS & SHOP SIGNBOARDS */
 const bengaliBillboards=[
  {headline:"সেরা দামে স্মার্টফোন কিনুন",sub:"জিইসি ডিজিটাল সেন্টার • ০% ইএমআই সুবিধা",badge:"মেগা অফার",bg1:"#0c2442",bg2:"#184e77",accent:"#ffd166"},
  {headline:"ঈদ উপলক্ষে বিশেষ ছাড়!",sub:"আধুনিক ফ্যাশনের নতুন কালেকশন • নিউ মার্কেট",badge:"৫০% ছাড়",bg1:"#3b0d11",bg2:"#781d26",accent:"#f2d477"},
- {headline:"বিশুদ্ধ খাবার ও মানসম্মত সেবা",sub:"মেজবান বাড়ি রেস্টুরেন্ট • চট্টগ্রাম",badge:"ঐতিহ্যবাহী স্বাদ",bg1:"#123524",bg2:"#1f5e3e",accent:"#ffd166"},
+ {headline:"বিশুদ্ধ খাবার ও মানসম্মত সেবা",sub:"মেজবান বাড়ি রেস্টুরেন্ট • জামালখান, চট্টগ্রাম",badge:"ঐতিহ্যবাহী স্বাদ",bg1:"#123524",bg2:"#1f5e3e",accent:"#ffd166"},
  {headline:"চট্টগ্রামের বিশ্বস্ত শপিং গন্তব্য",sub:"স্যানমার ওশান সিটি • জিইসি মোড়",badge:"নতুন কালেকশন",bg1:"#1c1938",bg2:"#352f6b",accent:"#72efdd"},
- {headline:"আপনার স্বপ্নের বাড়ি গড়ুন",sub:"কর্ণফুলী প্রপার্টিজ লিমিটেড • কোতোয়ালী",badge:"বুকিং চলছে",bg1:"#1d262b",bg2:"#32434d",accent:"#e0b15e"},
+ {headline:"আপনার স্বপ্নের বাড়ি গড়ুন",sub:"কর্ণফুলী প্রপার্টিজ লিমিটেড • আগ্রাবাদ ও কোতোয়ালী",badge:"বুকিং চলছে",bg1:"#1d262b",bg2:"#32434d",accent:"#e0b15e"},
  {headline:"নতুন অফার! আজই চলে আসুন",sub:"কর্ণফুলী ইলেকট্রনিক্স • মুরাদপুর ও বহদ্দারহাট",badge:"বিশেষ মূল্যছাড়",bg1:"#2e1a0a",bg2:"#5c3515",accent:"#ffbe0b"},
  {headline:"নিরাপদ ও আধুনিক গাড়ির সমাহার",sub:"চট্টগ্রাম মোটরস • সিডিএ এভিনিউ",badge:"টেস্ট ড্রাইভ",bg1:"#0f172a",bg2:"#1e293b",accent:"#38bdf8"},
- {headline:"রাঙ্গামাটি ও কাপ্তাই ভ্রমণ প্যাকেজ",sub:"হিল ভিউ রিসোর্ট অ্যান্ড ট্যুরস • রাঙ্গামাটি",badge:"হিল রিসোর্ট",bg1:"#0d3321",bg2:"#1a5c3c",accent:"#a7f3d0"}
+ {headline:"রাঙ্গামাটি ও কাপ্তাই ভ্রমণ প্যাকেজ",sub:"হিল ভিউ রিসোর্ট অ্যান্ড ট্যুরস • কাপ্তাই লেক",badge:"হিল রিসোর্ট",bg1:"#0d3321",bg2:"#1a5c3c",accent:"#a7f3d0"}
 ];
 
 const bengaliShopSigns=[
@@ -1681,33 +1780,33 @@ const missions=[
   id:"free_explore",
   title:"EXPLORE CHATTOGRAM & RANGAMATI",
   difficulty:"FREE ROAM",
-  desc:"Drive from New Market through Chattogram city up to winding Rangamati mountain roads.",
+  desc:"Drive from New Market across all of Chattogram up to Kaptai & Rangamati mountain roads.",
   type:"free",target:0,reward:500
  },
  {
   id:"flyover_express",
   title:"CITY OVERPASS EXPRESS RUN",
   difficulty:"EASY",
-  desc:"Take the center ramp onto the New Market Flyover and drive 2.5 KM above traffic!",
-  type:"flyover_distance",targetKm:2.5,minFlyoverKm:0.7,reward:3000
+  desc:"Take the center ramp onto the Kadamtali-New Market Flyover and drive 2.5 KM above traffic!",
+  type:"flyover_distance",targetKm:2.5,minFlyoverKm:0.6,reward:3000
  },
  {
   id:"checkpoint_discipline",
   title:"DISCIPLINED HIGHWAY RUN",
   difficulty:"EASY",
-  desc:"Drive 8.0 KM past Police Checkpoints & Toll Plazas without getting a fine!",
+  desc:"Drive 8.0 KM past CMP Police Checkpoints & Toll Plazas without getting a fine!",
   type:"no_fine_distance",targetKm:8.0,reward:3500
  },
  {
   id:"chawkbazar_rush",
-  title:"KOTWALI & TIGERPASS TIMED RUN",
+  title:"CHAWKBAZAR & TIGERPASS TIMED RUN",
   difficulty:"MEDIUM",
-  desc:"Drive 6.0 KM through busy curved city traffic within 210 seconds.",
+  desc:"Drive 6.0 KM through busy Chawkbazar & Tigerpass traffic within 210 seconds.",
   type:"timed_distance",targetKm:6.0,timeLimit:210,maxDamage:40,reward:4500
  },
  {
   id:"agrabad_vip",
-  title:"GEC VIP PASSENGER",
+  title:"GEC TO BAHADDARHAT VIP",
   difficulty:"MEDIUM",
   desc:"Transport an executive passenger for 8.0 KM without major collisions.",
   type:"no_crash_distance",targetKm:8.0,maxCrashes:2,reward:6000
@@ -1721,14 +1820,14 @@ const missions=[
  },
  {
   id:"rangamati_expedition",
-  title:"KAPTAI TO RANGAMATI TOUR",
+  title:"HATHAZARI TO RANGAMATI TOUR",
   difficulty:"EXPERT",
-  desc:"Complete a 20.0 KM long-distance expedition across Chattogram & Rangamati hills.",
+  desc:"Complete a 20.0 KM expedition across Chattogram hills & Kaptai Lake.",
   type:"distance_clean",targetKm:20.0,maxDamage:50,reward:15000
  },
  {
   id:"railway_crossing_challenge",
-  title:"BANGLADESH RAILWAY CROSSING",
+  title:"SHOLOSHOHAR RAILWAY CROSSING",
   difficulty:"MEDIUM",
   desc:"Stop safely, wait for the Lal-Sabuj passenger train, then cross after the barriers rise.",
   type:"railway_crossing",reward:2500
@@ -1744,52 +1843,112 @@ const missions=[
 
 const BRANCH_ROUTES=[
  {
-  id:"branch_patenga",
-  name:"PATENGA SEA BEACH RD",
-  bn:"পতেঙ্গা সী বিচ রোড",
-  entryM:2600,
-  exitM:3350,
+  id:"branch_agrabad",
+  name:"AGRABAD WTC & JAMBURI PARK",
+  bn:"আগ্রাবাদ ওয়ার্ল্ড ট্রেড সেন্টার ও জাম্বুরি পার্ক",
+  entryM:3550,
+  exitM:4550,
   side:-1,
-  maxOffset:46,
-  theme:"beach",
-  entryNode:"loc_0",
-  exitNode:"loc_1"
- },
- {
-  id:"branch_crb",
-  name:"CRB HILL LOOP",
-  bn:"সিআরবি হিল লুপ",
-  entryM:7850,
-  exitM:8650,
-  side:-1,
-  maxOffset:44,
-  theme:"crb",
+  maxOffset:48,
+  theme:"agrabad",
   entryNode:"loc_2",
   exitNode:"loc_3"
  },
  {
+  id:"branch_patenga",
+  name:"CEPZ - PATENGA & TUNNEL - PARKI BEACH",
+  bn:"ইপিজেড - পতেঙ্গা সী বিচ, টানেল ও পারকি বিচ",
+  entryM:4900,
+  exitM:6250,
+  side:-1,
+  maxOffset:56,
+  theme:"beach",
+  entryNode:"loc_2",
+  exitNode:"loc_4"
+ },
+ {
+  id:"branch_crb",
+  name:"CRB HILL & SHIRISH TOLA LOOP",
+  bn:"সিআরবি হিল ও শিরীষতলা",
+  entryM:5650,
+  exitM:6450,
+  side:-1,
+  maxOffset:44,
+  theme:"crb",
+  entryNode:"loc_3",
+  exitNode:"loc_4"
+ },
+ {
   id:"branch_foys",
-  name:"FOY'S LAKE SCENIC RD",
-  bn:"ফয়'স লেক সিনিক রোড",
-  entryM:17500,
-  exitM:18400,
+  name:"AK KHAN - FOY'S LAKE & CITY GATE",
+  bn:"একে খান - ফয়'স লেক ও সিটি গেট",
+  entryM:10800,
+  exitM:11850,
+  side:-1,
+  maxOffset:50,
+  theme:"foys",
+  entryNode:"loc_6",
+  exitNode:"loc_7"
+ },
+ {
+  id:"branch_sitakunda",
+  name:"BHATIARI LAKES & SITAKUNDA ECO PARK",
+  bn:"ভাটিয়ারী লেক ও সীতাকুণ্ড চন্দ্রনাথ পাহাড়",
+  entryM:12900,
+  exitM:14050,
+  side:-1,
+  maxOffset:54,
+  theme:"sitakunda",
+  entryNode:"loc_7",
+  exitNode:"loc_8"
+ },
+ {
+  id:"branch_kalurghat",
+  name:"KALURGHAT - PATIYA & SHAH AMANAT RD",
+  bn:"কালুরঘাট - পটিয়া ও শাহ আমানত সড়ক",
+  entryM:17400,
+  exitM:18450,
+  side:1,
+  maxOffset:48,
+  theme:"kalurghat",
+  entryNode:"loc_9",
+  exitNode:"loc_10"
+ },
+ {
+  id:"branch_bayezid",
+  name:"BAYEZID BOSTAMI & FAUZDARHAT LINK",
+  bn:"বায়েজিদ বোস্তামী ও ফৌজদারহাট লিংক রোড",
+  entryM:21600,
+  exitM:22700,
   side:-1,
   maxOffset:48,
-  theme:"foys",
-  entryNode:"loc_4",
-  exitNode:"loc_5"
+  theme:"bayezid",
+  entryNode:"loc_10",
+  exitNode:"loc_11"
  },
  {
   id:"branch_kaptai",
-  name:"KAPTAI DAM & SPILLWAY SPUR",
-  bn:"কাপ্তাই ড্যাম ও স্পিলওয়ে",
-  entryM:69000,
-  exitM:70000,
+  name:"KAPTAI DAM, CHANDRAGHONA & ECO PARK",
+  bn:"কাপ্তাই ড্যাম, চন্দ্রঘোনা ও শেখ রাসেল ইকো পার্ক",
+  entryM:56500,
+  exitM:57850,
   side:-1,
-  maxOffset:50,
+  maxOffset:54,
   theme:"kaptai_dam",
-  entryNode:"loc_12",
-  exitNode:"loc_13"
+  entryNode:"loc_14",
+  exitNode:"loc_15"
+ },
+ {
+  id:"branch_bandarban",
+  name:"BANDARBAN - CHIMBUK & NILGIRI HILLS",
+  bn:"বান্দরবান - চিম্বুক ও নীলগিরি পাহাড়",
+  entryM:108500,
+  exitM:110400,
+  side:-1,
+  maxOffset:58,
+  theme:"bandarban",
+  entryNode:"loc_18",
+  exitNode:"loc_19"
  }
 ];
 
@@ -1817,19 +1976,21 @@ function getRoadCenterX(z){
   Math.sin(s*0.0041+0.7)*14+
   Math.cos(s*0.00085)*22;
 
- // Tigerpass sweeping S-bend around CRB / Batali Hill (6.8km - 9.8km)
- const tigerBlend=THREE.MathUtils.smoothstep(s,6600,7400)*(1-THREE.MathUtils.smoothstep(s,9200,10200));
- const tigerCurve=Math.sin((s-6600)*0.0032)*26;
+ // Tigerpass sweeping S-bend around CRB / Batali Hill (4.8km - 7.0km)
+ const tigerBlend=THREE.MathUtils.smoothstep(s,4800,5500)*(1-THREE.MathUtils.smoothstep(s,6600,7300));
+ const tigerCurve=Math.sin((s-4800)*0.0036)*26;
 
- // Kaptai & Rangamati winding mountain S-bends & hairpin curves (64km+)
- const hillBlend=THREE.MathUtils.smoothstep(s,64000,73000);
+ // Kaptai & Rangamati winding mountain S-bends (54km - 94km), then Patiya/Cox's Bazar coastal sweep (96km+)
+ const hillBlend=THREE.MathUtils.smoothstep(s,54000,64000)*(1-THREE.MathUtils.smoothstep(s,92000,97000));
  const mountainCurve=
   Math.sin(s*0.0036)*74+
   Math.sin(s*0.0086+1.1)*38+
   Math.cos(s*0.0018)*48+
   Math.sin(s*0.0135)*14;
+ const marineBlend=THREE.MathUtils.smoothstep(s,128000,134000);
+ const marineCurve=Math.sin((s-128000)*0.0021)*36+Math.cos((s-128000)*0.0009)*24;
 
- return (urbanCurve*urbanBlend*(1-hillBlend*0.60))+tigerCurve*tigerBlend+mountainCurve*hillBlend;
+ return (urbanCurve*urbanBlend*(1-hillBlend*0.60))+tigerCurve*tigerBlend+mountainCurve*hillBlend+marineCurve*marineBlend;
 }
 
 function getRoadTangentAngle(z){
@@ -1969,21 +2130,71 @@ function isClearOfRoadCorridor(worldX,worldZ,minClearance){
 function getBaseRoadY(meters){
  const s=Math.max(0,meters);
  // Tigerpass real hill climb & dip
- const tigerpassHill=Math.exp(-Math.pow((s-7600)/1350,2))*14.5+Math.exp(-Math.pow((s-8900)/700,2))*5.5;
+ const tigerpassHill=Math.exp(-Math.pow((s-5500)/1050,2))*15.5+Math.exp(-Math.pow((s-6600)/550,2))*5.5;
  // Hathazari / Raozan gentle foothills
- const foothillBump=THREE.MathUtils.smoothstep(s,55000,64000)*(Math.sin(s*0.0018)*3.8+2.5);
+ const foothillBump=THREE.MathUtils.smoothstep(s,45000,54000)*(Math.sin(s*0.0018)*3.8+2.5);
 
- if(s<=64000)return Math.max(0,tigerpassHill+foothillBump);
+ if(s<=54000)return Math.max(0,tigerpassHill+foothillBump);
 
- const mDist=s-64000;
- const climbBlend=THREE.MathUtils.smoothstep(s,64000,72000);
- const baseClimb=Math.min(110,mDist*0.0046)*climbBlend;
+ const mDist=s-54000;
+ const hillWindow=THREE.MathUtils.smoothstep(s,54000,63000)*(1-THREE.MathUtils.smoothstep(s,91000,97500));
+ const baseClimb=Math.min(110,mDist*0.0046)*hillWindow;
  const ridgeWaves=(
   Math.sin(mDist*0.0024)*19.0+
   Math.cos(mDist*0.0056)*9.5+
   Math.sin(mDist*0.0098)*4.0
- )*climbBlend;
- return Math.max(0,tigerpassHill+foothillBump+baseClimb+ridgeWaves);
+ )*hillWindow;
+ // Chunati rolling forest hills (110km - 120km) & flat sea-level Cox's Bazar Marine Drive (128km+)
+ const chunatiHills=THREE.MathUtils.smoothstep(s,109000,112000)*(1-THREE.MathUtils.smoothstep(s,118000,121000))*(Math.sin(s*0.0025)*7.5+8.5);
+ const marineElevate=THREE.MathUtils.smoothstep(s,128000,131000)*1.8;
+ return Math.max(0,tigerpassHill+foothillBump+baseClimb+ridgeWaves+chunatiHills+marineElevate);
+}
+
+/* TRUE ARC-LENGTH LOOKUP TABLE (0 - 95 KM) */
+const ROAD_ARC_STEP=25;
+const ROAD_ARC_MAX_Z=148000;
+const ROAD_ARC_LUT=(()=>{
+ const n=Math.ceil(ROAD_ARC_MAX_Z/ROAD_ARC_STEP)+1;
+ const arr=new Float32Array(n);
+ let acc=0,prevX=getRoadCenterX(0);
+ for(let i=1;i<n;i++){
+  const z=-i*ROAD_ARC_STEP;
+  const x=getRoadCenterX(z);
+  acc+=Math.hypot(x-prevX,ROAD_ARC_STEP);
+  arr[i]=acc;
+  prevX=x;
+ }
+ return arr;
+})();
+function getRoadArcLength(meters){
+ const m=Math.max(0,meters);
+ const idx=Math.min(ROAD_ARC_LUT.length-2,Math.floor(m/ROAD_ARC_STEP));
+ const t=(m-idx*ROAD_ARC_STEP)/ROAD_ARC_STEP;
+ return THREE.MathUtils.lerp(ROAD_ARC_LUT[idx],ROAD_ARC_LUT[idx+1],t);
+}
+
+/* 4-WHEEL INDEPENDENT GROUND HEIGHT SAMPLER */
+function sampleWheelGroundY(wx,wz,refM,onFly){
+ const proj=projectToHighway(wx,wz,refM);
+ const m=proj.m;
+ const base=getBaseRoadY(m)+(onFly?getFlyoverDeckY(m):0);
+ if(onFly)return base;
+ let delta=0;
+ const area=getArea(m);
+ const isWet=(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm"||weather==="kalboishakhi");
+ if(!isIntersectionAt(m)&&!isSpecialZoneAt(m)){
+  if((area.style==="market"||area.style==="junction")&&Math.abs((m%CONFIG.CHUNK_LENGTH)-36)<0.9){
+   delta+=0.075;
+  }
+  if((area.lowLying||isWet)&&Math.abs((m%190)-95)<1.1&&Math.abs(proj.roadOffset)>3.8){
+   delta-=0.065;
+  }
+ }
+ const rw=getZoneRoadWidth(m)*0.5;
+ if(Math.abs(proj.roadOffset)>rw-0.5){
+  delta-=0.04+Math.sin(m*2.7+proj.roadOffset*3.1)*0.025;
+ }
+ return base+delta;
 }
 
 function getBaseRoadSlope(meters){
@@ -2033,11 +2244,11 @@ function getFlyoverSlope(meters){
 }
 
 function isInKarnaphuliTunnel(meters){
- return meters>=2050&&meters<=2450;
+ return meters>=5420&&meters<=5820;
 }
 
 function isSpecialZoneAt(meters){
- if(meters>=2030&&meters<=2470)return true;
+ if(meters>=5400&&meters<=5840)return true;
  if(getFlyoverDeckY(meters)>0.05)return true;
  for(const cp of policeCheckpoints){
   if(Math.abs(meters-cp.meters)<54)return true;
@@ -2052,7 +2263,7 @@ function isSpecialZoneAt(meters){
 }
 
 const JUNCTION_METERS=[
- 3500,7500,11500,15500,19500,24000,28500,33500,39500,48000
+ 1500,3200,5500,7200,8800,10500,12500,14500,16800,21000,31000
 ];
 
 function isIntersectionAt(meters){
@@ -2077,12 +2288,15 @@ let selectedCharacter=0;
 let selectedVehicle=0;
 let activeMissionIndex=0;
 let completedMissions=[];
+let ownedVehicles=new Set([0,2,4,5,10]);
+const VEHICLE_PRICES=[0,8500,0,6500,0,0,4200,12000,7500,9800,0,14500,11000,16000,13500];
 let coins=2500;
 let totalCollisions=0;
 let totalFines=0;
 let totalTollsPaid=0;
 
-let vehicleTunes=vehicles.map(v=>({turbo:0,tires:0,brakes:0,nitroTank:0,paintHex:v.color}));
+let vehicleTunes=vehicles.map(v=>({turbo:0,tires:0,brakes:0,nitroTank:0,paintHex:v.color,neonHex:0,rimStyle:"chrome"}));
+let underglowLight=null;
 let autoResScaling=true;
 let activeBranch=null;
 let branchSteerPrompted=null;
@@ -2132,6 +2346,11 @@ let worldZ=0;
 let carHeading=0;
 let lateralVel=0;
 let engineStallTimer=0;
+let tirePunctured=false;
+let driverFatigue=0;
+let lastTeaBreakTime=0;
+let puncturePullDir=1;
+let cockpitDrops=[];
 let playerVehicleDims={halfW:1.07,halfL:2.38};
 let playerY=0;
 let onFlyover=false;
@@ -2143,6 +2362,7 @@ let engineRPM=750;
 let engineTemp=82;
 let brakeTemp=35;
 let tireWear=0;
+ tirePunctured=false;
 let suspCompression=0;
 let suspVelocity=0;
 let shiftCooldown=0;
@@ -2200,6 +2420,10 @@ let lastRefuelWasEmpty=false;
 let cameraMode=2;
 
 let weather="clear";
+let weatherMode="manual";
+let weatherCycleClock=0;
+let activeRoadblock=null;
+let lastBusBoardTime=0;
 let timeOfDay="day";
 let timeMode="manual";
 let graphicsQuality="ultra";
@@ -2248,6 +2472,9 @@ let missionState={
 let traffic=[];
 let chunks=new Map();
 let particles=[];
+let ambientCritters=[];
+let lastRadioNewsTime=0;
+let lastFerryHornTime=0;
 let rainPoints=null;
 let toastTimer=null;
 let steeringPointer=null;
@@ -2264,6 +2491,8 @@ let headlightCones=[];
 let headlightBulbs=[];
 let headlightGlows=[];
 let brakeGlows=[];
+let visualDamageParts=[];
+let windLeafParticles=[];
 let streetLightPools=[];
 let streetLightAnchors=[];
 let streetLightFactor=0;
@@ -2392,7 +2621,9 @@ function loadSave(){
      tires:clampInt(t?.tires,0,3),
      brakes:clampInt(t?.brakes,0,3),
      nitroTank:clampInt(t?.nitroTank,0,3),
-     paintHex:Number.isFinite(t?.paintHex)?t.paintHex:v.color
+     paintHex:Number.isFinite(t?.paintHex)?t.paintHex:v.color,
+     neonHex:Number.isFinite(t?.neonHex)?t.neonHex:0,
+     rimStyle:["chrome","black","gold"].includes(t?.rimStyle)?t.rimStyle:"chrome"
     };
    });
   }
@@ -2424,10 +2655,14 @@ function loadSave(){
   if(DRIVE_MODES[d.driveMode])driveMode=d.driveMode;
   if(["touch","tilt"].includes(d.steerAssist))steerAssist=d.steerAssist;
   if(["wheel","buttons"].includes(d.steerControlType))steerControlType=d.steerControlType;
+  if(Array.isArray(d.ownedVehicles)){
+   ownedVehicles=new Set([0,2,4,5,10,...d.ownedVehicles.map(x=>clampInt(x,0,vehicles.length-1))]);
+  }
   if(Array.isArray(d.completedMissions)){
    completedMissions=[...new Set(d.completedMissions.filter(id=>typeof id==="string"))];
   }
-  const validWeathers=["clear","cloudy","overcast","rain","heavy_rain","thunderstorm","fog"];
+  const validWeathers=["clear","cloudy","overcast","rain","heavy_rain","thunderstorm","kalboishakhi","fog"];
+  weatherMode=(d.weatherMode==="auto"||d.weather==="auto")?"auto":"manual";
   weather=validWeathers.includes(d.weather)?d.weather:"clear";
   if(["low","medium","high"].includes(d.trafficDensity))trafficDensity=d.trafficDensity;
   worldZ=Number.isFinite(d.worldZ)?d.worldZ:-distance;
@@ -2444,7 +2679,7 @@ function loadSave(){
   graphicsQuality=["low","medium","high","ultra"].includes(d.quality)?d.quality:"ultra";
   fuel=THREE.MathUtils.clamp(finiteOr(d.fuel,100),0,100);
   damage=THREE.MathUtils.clamp(finiteOr(d.damage,0),0,100);
-  cameraMode=clampInt(d.camera,0,2);
+  cameraMode=clampInt(d.camera,0,3);
   if(typeof d.music==="boolean")musicEnabled=d.music;
   if(typeof d.sfxVolume==="number")sfxVolume=THREE.MathUtils.clamp(d.sfxVolume,0,1);
   if(typeof d.bgmVolume==="number")bgmVolume=THREE.MathUtils.clamp(d.bgmVolume,0,1);
@@ -2486,6 +2721,7 @@ function saveGame(){
    vehicle:selectedVehicle,
    activeMission:activeMissionIndex,
    completedMissions,
+   ownedVehicles:Array.from(ownedVehicles),
    vehicleTunes,
    driveMode,
    steerAssist,
@@ -2497,6 +2733,7 @@ function saveGame(){
    distance,
    totalDistance,
    weather,
+   weatherMode,
    trafficDensity,
    worldX,
    worldZ,
@@ -3292,6 +3529,9 @@ const M={
  tree:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.88,metalness:0.0,map:createFoliageTexture("#2d5731","#3e6f3f")}),
  treeLight:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.86,metalness:0.0,map:createFoliageTexture("#3b6b3e","#4e824f")}),
  sirishTree:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.88,metalness:0.0,map:createFoliageTexture("#214a27","#306035")}),
+ krishnachuraTree:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.82,metalness:0.0,map:createFoliageTexture("#d9381e","#f56f2a")}),
+ jarulTree:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.84,metalness:0.0,map:createFoliageTexture("#7b3fa0","#a76cd1")}),
+ potholeMat:new THREE.MeshStandardMaterial({color:0x111316,roughness:0.95,metalness:0.04,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}),
  trunk:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.94,metalness:0.0,map:createOrganicTerrainTexture("#5c3e28","#422b1a"),normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.45,0.45)}),
  building1:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.92,metalness:0.04,map:bTex1,roughnessMap:bTex1.userData.roughnessMap,emissive:0xffd27d,emissiveMap:bTex1.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:0.95}),
  building2:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.92,metalness:0.04,map:bTex2,roughnessMap:bTex2.userData.roughnessMap,emissive:0xffd27d,emissiveMap:bTex2.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:0.95}),
@@ -3730,9 +3970,11 @@ function makeWheel(x,z,r=.42){
  pivot.add(bGlow);
  brakeGlows.push(bGlow);
 
+ const rStyle=vehicleTunes[selectedVehicle]?.rimStyle||"chrome";
+ const rimMat=rStyle==="gold"?M.gold:(rStyle==="black"?M.black:chrome);
  const rim=new THREE.Mesh(
   new THREE.CylinderGeometry(r*.58,r*.58,.278,20),
-  chrome
+  rimMat
  );
  rim.rotation.z=Math.PI/2;
  pivot.add(rim);
@@ -3740,7 +3982,7 @@ function makeWheel(x,z,r=.42){
  for(let i=0;i<5;i++){
   const angle=i*Math.PI*2/5;
   const spoke=addBox(
-   pivot,.08,.045,r*.92,chrome,
+   pivot,.08,.045,r*.92,rimMat,
    0,Math.cos(angle)*r*.24,
    Math.sin(angle)*r*.24
   );
@@ -3895,6 +4137,7 @@ function setupVehicleLights(){
  headlightBulbs=[];
  headlightGlows=[];
  brakeGlows=[];
+ visualDamageParts=[];
 
  const hw=playerVehicleDims.halfW||1.07;
  const hl=playerVehicleDims.halfL||2.38;
@@ -3962,6 +4205,39 @@ function setupVehicleLights(){
  pShadow.rotation.x=-Math.PI/2;
  pShadow.position.set(0,0.035,0);
  player.add(pShadow);
+ const nHex=vehicleTunes[selectedVehicle]?.neonHex||0;
+ if(nHex>0){
+  underglowLight=new THREE.PointLight(nHex,2.4,9.5,1.8);
+  underglowLight.position.set(0,0.28,0);
+  player.add(underglowLight);
+ }else{
+  underglowLight=null;
+ }
+}
+
+function attachBangladeshiLicensePlate(parent,vType,dims){
+ const isCommercial=["coach","minibus","leguna","truck","covered_van","cng","ebike_rick"].includes(vType);
+ const isGov=["police_car","ambulance"].includes(vType);
+ const bg=isGov?"#0f2957":(isCommercial?"#14532d":"#f3f4f6");
+ const fg=isGov||isCommercial?"#ffffff":"#111827";
+ const prefix=isCommercial?"চট্ট মেট্রো-ব":(vType==="bike"?"চট্ট মেট্রো-ল":"চট্ট মেট্রো-গ");
+ const plateNum=`${prefix} ১১-৪৭২৯`;
+ const tex=getCachedCanvasTexture("bd-plate:"+plateNum+bg,256,64,(ctx)=>{
+  ctx.fillStyle=bg;ctx.fillRect(0,0,256,64);
+  ctx.strokeStyle=fg;ctx.lineWidth=4;ctx.strokeRect(3,3,250,58);
+  ctx.fillStyle=fg;ctx.font="bold 24px 'Noto Sans Bengali',sans-serif";
+  ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.fillText(plateNum,128,33);
+ });
+ const mat=getCachedCanvasMaterial("bd-plate:"+plateNum+bg,tex);
+ const hl=dims.halfL||2.38;
+ const pGeo=new THREE.PlaneGeometry(0.54,0.14);
+ const frontP=new THREE.Mesh(pGeo,mat);
+ frontP.rotation.y=Math.PI;
+ frontP.position.set(0,0.46,-(hl+0.04));
+ const rearP=new THREE.Mesh(pGeo,mat);
+ rearP.position.set(0,0.52,hl+0.04);
+ parent.add(frontP,rearP);
 }
 
 function buildPlayerVehicle(){
@@ -4287,8 +4563,10 @@ function buildPlayerVehicle(){
  addBox(vehicleBody,1.65,.16,.38,interiorMat,0,1.35,-.75);
  addBox(vehicleBody,.55,.2,.2,chrome,0,1.45,-.95);
 
- addBox(vehicleBody,width*1.03,.19,.16,chrome,0,.55,-2.42);
- addBox(vehicleBody,width*1.03,.19,.16,chrome,0,.55,2.42);
+ const fBump=addBox(vehicleBody,width*1.03,.19,.16,chrome,0,.55,-2.42);
+ fBump.userData.baseY=0.55;visualDamageParts.push({mesh:fBump,kind:"frontBumper"});
+ const rBump=addBox(vehicleBody,width*1.03,.19,.16,chrome,0,.55,2.42);
+ rBump.userData.baseY=0.55;visualDamageParts.push({mesh:rBump,kind:"rearBumper"});
 
  addBox(vehicleBody,1.08,.24,.06,M.black,0,.86,-2.44);
  for(let i=0;i<5;i++){
@@ -4340,6 +4618,7 @@ function buildPlayerVehicle(){
   }
  }
 
+ attachBangladeshiLicensePlate(vehicleBody,v.type,playerVehicleDims);
  buildDriver();
  if(typeof buildCockpitInterior==="function")buildCockpitInterior();
  syncHeadlightVisuals();
@@ -4394,6 +4673,32 @@ function createTree(parent,x,y,z,seed){
  windSwayObjects.push({obj:group,phase:seeded(seed)*Math.PI*2,amp:0.016,baseZ:group.rotation.z});
 }
 
+function createKrishnachuraTree(parent,x,y,z,seed){
+ const group=new THREE.Group();
+ addCylinder(group,.24,3.4,M.trunk,0,1.7,0);
+ const mat=seeded(seed+5)>.32?M.krishnachuraTree:M.jarulTree;
+ addSphere(group,2.8,1.5,2.8,mat,0,4.2,0);
+ addSphere(group,2.0,1.2,2.0,M.tree,-1.1,3.7,0.4);
+ addSphere(group,1.9,1.2,1.9,mat,1.1,4.4,-0.3);
+ group.position.set(x,y,z);
+ parent.add(group);
+ windSwayObjects.push({obj:group,phase:seeded(seed)*Math.PI*2,amp:0.015,baseZ:group.rotation.z});
+}
+
+function createBanyanTree(parent,x,y,z,seed){
+ const group=new THREE.Group();
+ addCylinder(group,.52,4.4,M.trunk,0,2.2,0);
+ for(let r=0;r<4;r++){
+  const a=r*Math.PI*0.5+0.4;
+  addCylinder(group,.09,3.6,M.trunk,Math.cos(a)*1.7,1.8,Math.sin(a)*1.7);
+ }
+ addSphere(group,4.6,2.5,4.4,M.sirishTree,0,5.4,0);
+ addSphere(group,3.2,2.0,3.2,M.tree,1.8,5.0,0.8);
+ group.position.set(x,y,z);
+ parent.add(group);
+ windSwayObjects.push({obj:group,phase:seeded(seed)*Math.PI*2,amp:0.008,baseZ:group.rotation.z});
+}
+
 /* Century-old spreading Sirish tree canopy for CRB / Tigerpass */
 function createSirishCanopyTree(parent,x,y,z,side,seed){
  const group=new THREE.Group();
@@ -4429,8 +4734,11 @@ function createTongTeaStall(parent,x,y,z,angle,seed){
  addBox(group,2.4,.08,.48,M.trunk,0,0.45,1.45,false);
  addBox(group,.1,.45,.42,M.trunk,-0.95,0.22,1.45,false);
  addBox(group,.1,.45,.42,M.trunk,0.95,0.22,1.45,false);
- // Warm bulb at night (dynamically driven by streetLightFactor)
+ // Warm bulb & festive night-market string lights
  addBox(group,.22,.22,.22,M.streetLampBulb,0,2.2,0.5,false);
+ for(let b=-1.3;b<=1.3;b+=0.65){
+  addBox(group,.10,.10,.10,M.streetLampBulb,b,2.32,1.18,false);
+ }
  const stallPool=new THREE.Mesh(streetPoolGeo,M.streetPool);
  stallPool.rotation.x=-Math.PI/2;
  stallPool.scale.set(0.55,0.55,1);
@@ -5634,7 +5942,7 @@ function buildContinuousRoadGeometry(startM,endM,chunkCenter,steps,roadMat,isMou
  const dividerPos=[],dividerIdx=[];
  const laneDashPos=[],laneDashIdx=[];
 
- const apronWidth=isMountain?46:40;
+ const apronWidth=isMountain?220:180;
 
  for(let i=0;i<=steps;i++){
   const t=i/steps;
@@ -5824,6 +6132,61 @@ function buildContinuousRoadGeometry(startM,endM,chunkCenter,steps,roadMat,isMou
 }
 
 /* =========================================================
+   INSTANCED CHATTOGRAM FOREST & HILL UNDERGROWTH (HIGH FPS)
+   ========================================================= */
+const instCanopyGeo=new THREE.DodecahedronGeometry(1.0,1);
+const instTrunkGeo=new THREE.CylinderGeometry(0.18,0.26,1.0,6);
+protectedGeos.add(instCanopyGeo);
+protectedGeos.add(instTrunkGeo);
+
+function createInstancedNatureChunk(parent,startM,endM,chunkCenter,isMountain,area){
+ const count=isMountain?52:(area.density<0.75?38:24);
+ const trunkMat=M.trunk;
+ const canopyMat=isMountain?M.hillGrass:(area.zone==="chawkbazar"||area.zone==="cu_gate"?M.krishnachuraTree:M.tree);
+ const trunks=new THREE.InstancedMesh(instTrunkGeo,trunkMat,count);
+ const canopies=new THREE.InstancedMesh(instCanopyGeo,canopyMat,count);
+ trunks.castShadow=false;trunks.receiveShadow=true;
+ canopies.castShadow=false;canopies.receiveShadow=true;
+
+ const dummy=new THREE.Object3D();
+ let placed=0;
+ for(let i=0;i<count*2&&placed<count;i++){
+  const m=startM+seeded(startM+i*13)*CONFIG.CHUNK_LENGTH;
+  const side=seeded(startM+i*7)>0.5?1:-1;
+  const f=getRoadFrame(m);
+  const rw=getZoneRoadWidth(m)*0.5;
+  const distOut=rw+16+seeded(startM+i*29)*(isMountain?135:105);
+  const wx=f.cx+f.rightX*(side*distOut);
+  const lz=(f.z-chunkCenter)+f.rightZ*(side*distOut);
+  if(!isClearOfRoadCorridor(wx,chunkCenter+lz,9))continue;
+
+  const slopeY=isMountain?(side<0?f.y-Math.min(12,(distOut-rw)*0.11):f.y+Math.min(10,(distOut-rw)*0.08)):f.y-0.25;
+  const h=3.2+seeded(startM+i*19)*4.2;
+  const r=1.8+seeded(startM+i*31)*2.4;
+
+  dummy.position.set(wx,slopeY+h*0.45,lz);
+  dummy.rotation.set(0,seeded(i)*Math.PI*2,0);
+  dummy.scale.set(1,h,1);
+  dummy.updateMatrix();
+  trunks.setMatrixAt(placed,dummy.matrix);
+
+  dummy.position.set(wx,slopeY+h+r*0.45,lz);
+  dummy.scale.set(r*1.15,r*0.95,r*1.15);
+  dummy.updateMatrix();
+  canopies.setMatrixAt(placed,dummy.matrix);
+  placed++;
+ }
+ trunks.count=placed;
+ canopies.count=placed;
+ trunks.instanceMatrix.needsUpdate=true;
+ canopies.instanceMatrix.needsUpdate=true;
+ if(placed>0){
+  parent.add(trunks);
+  parent.add(canopies);
+ }
+}
+
+/* =========================================================
    SMOOTH CURVED ROAD CHUNKS WITH CHATTOGRAM & RANGAMATI TERRAIN
    ========================================================= */
 
@@ -5835,7 +6198,9 @@ function createRoadChunk(index){
  const endM=(index+1)*CONFIG.CHUNK_LENGTH;
  const area=getArea(startM);
  const isMountain=(area.zone==="rangamati"||area.zone==="kaptai");
- const isWet=weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm";
+ const isMarine=(area.zone==="marinedrive"||area.zone==="inani");
+ const isChunati=(area.zone==="chunati");
+ const isWet=weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm"||weather==="kalboishakhi";
  const roadMat=isWet?M.wetRoad:M.road;
  const flyoverMat=isWet?M.wetRoad:M.flyoverAsphalt;
  const isStreetLit=timeOfDay==="night"||timeOfDay==="evening";
@@ -5905,6 +6270,18 @@ function createRoadChunk(index){
   if(s===4&&!isMountain&&!hasFlyover&&!isIntersectionAt(sliceMidM)&&!isSpecialZoneAt(sliceMidM)&&(area.style==="market"||area.style==="junction")){
    const sb=addBox(group,rWidth*.88,.11,.95,M.yellow,frame.cx,frame.y+.04,localZ,false);
    sb.rotation.y=frame.angle;
+  }
+  // Visible 3D Potholes matching physics pothole positions
+  if(!hasFlyover&&!isIntersectionAt(sliceMidM)&&!isSpecialZoneAt(sliceMidM)&&(area.lowLying||isWet)&&Math.abs((sliceMidM%190)-95)<4.2){
+   for(const pSide of [-1,1]){
+    const pOff=pSide*(4.4+seeded(index*7+s+pSide)*2.2);
+    const px=frame.cx+frame.rightX*pOff;
+    const pz=localZ+frame.rightZ*pOff;
+    const ph=new THREE.Mesh(cylGeo,isWet?M.puddleWater:M.potholeMat);
+    ph.scale.set(1.15,0.03,1.35);
+    ph.position.set(px,frame.y+0.024,pz);
+    group.add(ph);
+   }
   }
   // Roadside Storm Drain Covers in Urban/Market Areas
   if(!isMountain&&!hasFlyover&&(s===8||s===20)&&(area.style==="market"||area.style==="urban"||area.style==="junction")){
@@ -5983,7 +6360,25 @@ function createRoadChunk(index){
     z:fLocalZ+f.rightZ*(side*offset)
    });
 
-   if(isMountain){
+   if(isMarine){
+    // Bay of Bengal Ocean Surf on Left (-1), Steep Green Himchari Hills on Right (+1)
+    if(side===1&&i%2===0){
+     const hRad=20+seeded(index*31+i)*12;
+     const hPos=placeAt(rWidth/2+hRad+12,-1.0);
+     createMountainHill(group,hPos.x,hPos.y,hPos.z,index*31+i+side,{radX:hRad,radY:26+seeded(index+i)*16,chunkCenter:center});
+    }else if(side===-1){
+     const pPos=placeAt(rWidth/2+5.0,0);
+     if(isClearOfRoadCorridor(pPos.x,center+pPos.z,3)){
+      createPalm(group,pPos.x,pPos.y,pPos.z,index*37+i);
+     }
+    }
+   }else if(isChunati){
+    const vegPos=placeAt(rWidth/2+4.2,0);
+    if(isClearOfRoadCorridor(vegPos.x,center+vegPos.z,3.2)){
+     if(seeded(index*19+i)>0.45)createBambooClump(group,vegPos.x,vegPos.y,vegPos.z,index*19+i);
+     else createSirishCanopyTree(group,vegPos.x,vegPos.y,vegPos.z,side,index*19+i);
+    }
+   }else if(isMountain){
     // Valley / Lake on left (side === -1), Tall Steep Hills on right (side === +1) + distant layered ridges
     if(side===1&&i%2===0){
      const hRad=20+seeded(index*31+i)*12;
@@ -6043,7 +6438,13 @@ function createRoadChunk(index){
     if(i%3===0){
      const tPos=placeAt(rWidth/2+3.6,0);
      if(isClearOfRoadCorridor(tPos.x,center+tPos.z,3.5)){
-      createTree(group,tPos.x,tPos.y,tPos.z,index*40+i);
+      if((area.zone==="chawkbazar"||area.zone==="wasa"||area.zone==="cu_gate"||area.zone==="lalkhan")&&seeded(index*23+i)>.45){
+       createKrishnachuraTree(group,tPos.x,tPos.y,tPos.z,index*40+i);
+      }else if((area.zone==="hathazari"||area.zone==="raozan")&&seeded(index*31+i)>.72){
+       createBanyanTree(group,tPos.x,tPos.y,tPos.z,index*40+i);
+      }else{
+       createTree(group,tPos.x,tPos.y,tPos.z,index*40+i);
+      }
      }
      if(i===0&&side===-1&&area.density>=0.8&&slotRoll>0.48){
       const shedPos=placeAt(rWidth/2+4.4,0);
@@ -6325,8 +6726,16 @@ function createRoadChunk(index){
     const midBr=(bStart+bEnd)*0.5;
     const mf=getRoadFrame(midBr);
     const mLat=getBranchLateralOffset(br,midBr);
-    if(br.theme==="beach")createPalm(group,mf.cx+mf.rightX*(mLat-7),mf.y,(mf.z-center)+mf.rightZ*(mLat-7),Math.floor(midBr));
+    if(br.theme==="beach"){
+     createPalm(group,mf.cx+mf.rightX*(mLat-7),mf.y,(mf.z-center)+mf.rightZ*(mLat-7),Math.floor(midBr));
+     createTree(group,mf.cx+mf.rightX*(mLat-13),mf.y,(mf.z-center)+mf.rightZ*(mLat-13),Math.floor(midBr)+9); // Parki Jhau-bon
+    }
     if(br.theme==="crb")createSirishCanopyTree(group,mf.cx+mf.rightX*(mLat-7),mf.y,(mf.z-center)+mf.rightZ*(mLat-7),-1,Math.floor(midBr));
+    if(br.theme==="agrabad")createBuilding(group,mf.cx+mf.rightX*(mLat-14),mf.y,(mf.z-center)+mf.rightZ*(mLat-14),Math.floor(midBr),{zone:"gec",style:"cbd"},mf.angle,-1);
+    if(br.theme==="sitakunda")createBambooClump(group,mf.cx+mf.rightX*(mLat-8),mf.y,(mf.z-center)+mf.rightZ*(mLat-8),Math.floor(midBr));
+    if(br.theme==="bayezid")createKrishnachuraTree(group,mf.cx+mf.rightX*(mLat-7),mf.y,(mf.z-center)+mf.rightZ*(mLat-7),Math.floor(midBr));
+    if(br.theme==="kalurghat")createBanyanTree(group,mf.cx+mf.rightX*(mLat+8),mf.y,(mf.z-center)+mf.rightZ*(mLat+8),Math.floor(midBr));
+    if(br.theme==="bandarban")createBambooClump(group,mf.cx+mf.rightX*(mLat-8),mf.y,(mf.z-center)+mf.rightZ*(mLat-8),Math.floor(midBr));
     if(br.theme==="foys"){
      const fw=new THREE.Mesh(new THREE.PlaneGeometry(42,64),M.lake);
      fw.rotation.x=-Math.PI/2;fw.position.set(mf.cx+mf.rightX*(mLat-26),mf.y-0.8,(mf.z-center)+mf.rightZ*(mLat-26));
@@ -6362,6 +6771,7 @@ function createRoadChunk(index){
   }
  }
 
+ createInstancedNatureChunk(group,startM,endM,center,isMountain,area);
  createChattogramLandmarks(group,startM,endM,center);
  group.position.z=center;
  scene.add(group);
@@ -6818,7 +7228,7 @@ function clearTraffic(){
  }
 }
 
-const BUS_STOP_METERS=[3500,15500,19500,28500,33500];
+const BUS_STOP_METERS=[1500,5500,8800,10500,14500,16800,21000];
 
 function getTrafficSignalPhase(worldMeters){
  // 14s cycle per intersection (staggered slightly by meters): 0-7s GREEN, 7-9s AMBER, 9-14s RED
@@ -6932,7 +7342,9 @@ function updateTraffic(dt){
  updateTrafficSignals();
  const travelDir=getPlayerTravelDir();
  const area=getArea(distance);
- const densityMult=trafficDensity==="low"?0.55:trafficDensity==="high"?1.15:0.85;
+ const isRushZone=(area.zone==="newmarket"||area.zone==="gec"||area.zone==="bahaddarhat"||area.zone==="chawkbazar");
+ const rushBoost=(isRushZone&&(timeOfDay==="evening"||timeOfDay==="day"))?1.18:1.0;
+ const densityMult=(trafficDensity==="low"?0.55:trafficDensity==="high"?1.15:0.85)*rushBoost;
  const perfCap=perfState.tier>=2?14:perfState.tier===1?20:CONFIG.TRAFFIC_COUNT;
  const qualityCap=Math.min(perfCap,graphicsQuality==="low"?16:graphicsQuality==="medium"?24:CONFIG.TRAFFIC_COUNT);
  const activeLimit=Math.min(qualityCap,Math.max(8,Math.round(CONFIG.TRAFFIC_COUNT*(area.density||0.85)*densityMult)));
@@ -7136,6 +7548,14 @@ function updateTraffic(dt){
   }
 
   if(leadVehicle){
+   // Realistic Dhaka/Chattogram Lane-Filtering for CNG & Bikes behind slow buses/trucks
+   if((car.type==="BIKE"||car.type==="CNG")&&!carOnFlyover&&leadAheadDist<11&&leadVehicle.speed<4.5&&!nearSignalZone){
+    const filterShift=(car.laneOffset<0?1:-1)*1.45;
+    const candidateLane=THREE.MathUtils.clamp(car.homeLaneOffset+filterShift,-11.5,11.5);
+    if(Math.sign(candidateLane)===Math.sign(car.homeLaneOffset)&&isLaneSafeForChange(car,candidateLane,false,carMeters)){
+     car.targetLaneOffset=candidateLane;
+    }
+   }
    const desiredGap=beh.minGap+car.speed*beh.headway;
    if(leadAheadDist<desiredGap*1.75){
     if(leadAheadDist<=1.8){
@@ -7407,8 +7827,9 @@ function updateHighwayEvents(dt){
   if(Math.abs(distance-sigM)>500)triggeredRedLights.delete(sigM);
  }
 
+ const headingBack=Math.cos(carHeading-getRoadTangentAngle(worldZ))<-0.2;
  for(const cp of policeCheckpoints){
-  const distToCp=cp.meters-distance;
+  const distToCp=headingBack?(distance-cp.meters):(cp.meters-distance);
   if(distToCp>0&&distToCp<190&&!onFlyover){
    activeBanner={
     text:`🚓 সামনে পুলিশ তল্লাশি (${Math.round(distToCp)}M) • গতি ${cp.limitKmh} KM/H রাখুন`,
@@ -7436,7 +7857,7 @@ function updateHighwayEvents(dt){
  }
 
  for(const tp of tollPlazas){
-  const distToTp=tp.meters-distance;
+  const distToTp=headingBack?(distance-tp.meters):(tp.meters-distance);
   if(distToTp>0&&distToTp<210&&!onFlyover){
    activeBanner={
     text:`🚧 সামনে টোল বুথ (${Math.round(distToTp)}M) • টোল ফি: ${tp.fee} BDT`,
@@ -7488,7 +7909,7 @@ function updateHighwayEvents(dt){
     policeHeat=Math.min(100,policeHeat+25);
     missionState.fines++;
     playPoliceChirp();
-    flashPoliceOverlay();
+    flashSpeedCameraOverlay();
     showToast(`📷 ওভারস্পিড রাডার ফ্ল্যাশ! ${Math.round(spd)} KM/H (-${st.fine} BDT)`);
     updateStats();
    }
@@ -7556,6 +7977,8 @@ function updateHighwayEvents(dt){
  }
 
  updatePassengerSystem();
+ updateBusBayBoarding();
+ updateAutoWeatherCycle(dt);
  updateAutoEnvironment(dt);
 }
 
@@ -7563,6 +7986,16 @@ function flashPoliceOverlay(){
  const el=$("policeFlash");
  el.style.opacity="0.9";
  setTimeout(()=>{el.style.opacity="0";},180);
+}
+function flashSpeedCameraOverlay(){
+ const el=$("impactFlash");
+ const prevBg=el.style.background;
+ el.style.background="rgba(255,255,255,0.88)";
+ el.style.opacity="1";
+ setTimeout(()=>{
+  el.style.opacity="0";
+  setTimeout(()=>{el.style.background=prevBg;},150);
+ },110);
 }
 
 /* =========================================================
@@ -7712,8 +8145,8 @@ function updateParticles(dt){
   }
  }
 
- // Engine hood smoke when vehicle damage > 60%
- if(damage>60&&particles.length<75&&Math.random()<0.35){
+ // Engine hood smoke/steam when vehicle damage > 60% or overheating (>= 114°C)
+ if((damage>60||engineTemp>=114)&&particles.length<75&&Math.random()<0.38){
   const ang=player.rotation.y;
   const smoke=acquireParticleMesh(damage>82?M.black:M.sidewalk);
   smoke.scale.set(0.28,0.24,0.28);
@@ -7823,13 +8256,14 @@ function updateStreetAndBuildingLights(factor){
 }
 
 function getWeatherLightingProfile(){
+ if(weather==="kalboishakhi")return{sunMult:0.26,hemiMult:0.80,fogDensity:0.0038,wetEnv:0.72,isStorm:true,cloudHex:0x313847};
  if(weather==="thunderstorm")return{sunMult:0.32,hemiMult:0.86,fogDensity:0.0034,wetEnv:0.78,isStorm:true,cloudHex:0x4b5563};
  if(weather==="heavy_rain")return{sunMult:0.42,hemiMult:0.92,fogDensity:0.0030,wetEnv:0.86,isStorm:true,cloudHex:0x64748b};
  if(weather==="overcast")return{sunMult:0.48,hemiMult:0.96,fogDensity:0.0014,wetEnv:0.95,isStorm:true,cloudHex:0x94a3b8};
  if(weather==="rain")return{sunMult:0.65,hemiMult:0.94,fogDensity:0.0018,wetEnv:0.98,isStorm:false,cloudHex:0x94a3b8};
- if(weather==="cloudy")return{sunMult:0.74,hemiMult:0.98,fogDensity:0.00072,wetEnv:1.05,isStorm:false,cloudHex:0xdbe4ee};
- if(weather==="fog")return{sunMult:0.62,hemiMult:1.02,fogDensity:0.0082,wetEnv:0.90,isStorm:false,cloudHex:0xe2e8f0};
- return{sunMult:1.0,hemiMult:1.0,fogDensity:0.00046,wetEnv:1.15,isStorm:false,cloudHex:0xf8fafc};
+ if(weather==="cloudy")return{sunMult:0.74,hemiMult:0.98,fogDensity:0.00085,wetEnv:1.05,isStorm:false,cloudHex:0xdbe4ee};
+ if(weather==="fog")return{sunMult:0.58,hemiMult:1.02,fogDensity:0.0105,wetEnv:0.88,isStorm:false,cloudHex:0xe2e8f0};
+ return{sunMult:1.0,hemiMult:1.0,fogDensity:0.00062,wetEnv:1.15,isStorm:false,cloudHex:0xf8fafc};
 }
 
 function applyEnvironment(autoLights=false){
@@ -7840,7 +8274,8 @@ function applyEnvironment(autoLights=false){
   rain:"🌧 RAIN",
   heavy_rain:"⛈ HEAVY RAIN",
   thunderstorm:"⚡ THUNDERSTORM",
-  fog:"🌫 FOG"
+  kalboishakhi:"🌪 KALBOISHAKHI",
+  fog:"🌫 MORNING FOG"
  };
  $("weatherBadge").textContent=`${weatherLabelMap[weather]||"☀ CLEAR"} • ${timeOfDay.toUpperCase()}`;
 
@@ -7945,7 +8380,8 @@ function applyEnvironment(autoLights=false){
  if(timeOfDay==="evening"&&weather==="clear")fogDensity=0.00068;
  else if(timeOfDay==="night"&&weather==="clear")fogDensity=0.00078;
  if(scene.fog instanceof THREE.FogExp2){
-  scene.fog.density=fogDensity;
+  const valleyFogMult=(weather==="fog")?THREE.MathUtils.clamp(1.35-(playerY/75),0.48,1.35):1.0;
+  scene.fog.density=fogDensity*valleyFogMult;
  }
  scene.fog.color.copy(scene.background);
 
@@ -8002,7 +8438,7 @@ function createRain(){
  }
 
  const rainCanvas=$("rainOverlay");
- const isRainingW=(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm");
+ const isRainingW=(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm"||weather==="kalboishakhi");
  if(!isRainingW){
   rainCanvas.style.display="none";
   return;
@@ -8085,7 +8521,7 @@ function playThunderSound(){
 }
 
 function updateRain(dt){
- if(weather==="thunderstorm"){
+ if(weather==="thunderstorm"||weather==="kalboishakhi"){
   nextLightningTime-=dt;
   if(nextLightningTime<=0){
    lightningAlpha=1.0;
@@ -8162,7 +8598,7 @@ const cameraPosition=new THREE.Vector3();
 const camRaycaster=new THREE.Raycaster();
 const camRayOrigin=new THREE.Vector3();
 const camRayDir=new THREE.Vector3();
-const FOOTBRIDGE_METERS=[280,14200,26400];
+const FOOTBRIDGE_METERS=[280,6850,13600];
 let activeCamPullBack=14.8;
 
 function getOverheadCeilingY(meters,baseY){
@@ -8259,7 +8695,19 @@ function updateCamera(dt){
 
   // Overhead clearance is handled analytically via getOverheadCeilingY() for zero-stutter 60 FPS
 
-  if(cameraMode===1){
+  if(cameraMode===3){
+   // Low Hood / Bumper Speed Camera
+   cameraPosition.set(
+    player.position.x-sinA*1.65,
+    playerY+1.28,
+    player.position.z-cosA*1.65
+   );
+   cameraTarget.set(
+    player.position.x-sinA*28,
+    playerY+0.95,
+    player.position.z-cosA*28
+   );
+  }else if(cameraMode===1){
    cameraTarget.set(
     player.position.x-sinA*14,
     playerY+1.1,
@@ -8856,11 +9304,12 @@ function updateEngine(){
  }
  lastThrottleState=accelerator;
 
- const filterCutoff=isElectric
+ const inTunnelAudio=isInKarnaphuliTunnel(distance);
+ const filterCutoff=(isElectric
   ?(280+absSpeed*9)
-  :(115+rpmNorm*340+throttleInput*145+(nitroActive?85:0)+(tune.turbo*28));
+  :(115+rpmNorm*340+throttleInput*145+(nitroActive?85:0)+(tune.turbo*28)))*(inTunnelAudio?1.42:1.0);
  engineFilter.frequency.setTargetAtTime(filterCutoff,now,0.08);
- engineFilter.Q.setTargetAtTime(vTypeAudio==="cng"?4.2:2.5,now,0.1);
+ engineFilter.Q.setTargetAtTime(inTunnelAudio?6.2:(vTypeAudio==="cng"?4.2:2.5),now,0.1);
 
  const idleLevel=isElectric?0.004:0.019;
  const loadLevel=throttleInput*(isElectric?0.016:0.022)+(rpmNorm*0.020);
@@ -9357,8 +9806,8 @@ function updatePlayerStep(dt,isFinalStep){
  sanitizePhysicsState();
  const vehicle=getTunedVehicleStats();
  const area=getArea(distance);
- const isWet=(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm");
- const isHeavyRain=(weather==="heavy_rain"||weather==="thunderstorm");
+ const isWet=(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm"||weather==="kalboishakhi");
+ const isHeavyRain=(weather==="heavy_rain"||weather==="thunderstorm"||weather==="kalboishakhi");
  const isMountain=(area.zone==="kaptai"||area.zone==="rangamati");
  const prevSpeed=speed;
 
@@ -9386,7 +9835,8 @@ function updatePlayerStep(dt,isFinalStep){
  if(isMountain&&!onDirtShoulder&&driveMode!=="offroad")targetSurfaceGrip*=0.94;
  smoothSurfaceGrip=THREE.MathUtils.lerp(smoothSurfaceGrip,targetSurfaceGrip,Math.min(1,dt*7.5));
 
- const enginePenalty=1-((100-componentHealth.engine)/100)*0.32;
+ const overheatPenalty=engineTemp>=114?0.74:1.0;
+ const enginePenalty=(1-((100-componentHealth.engine)/100)*0.32)*overheatPenalty;
  const damagePenalty=(1-(damage/100)*0.35)*enginePenalty;
  const tireGripPenalty=1-(tireWear/100)*0.26-((100-componentHealth.tires)/100)*0.18;
  const hydroplaneRisk=(isHeavyRain&&Math.abs(speed)>92&&tireWear>20)?0.74:1.0;
@@ -9607,6 +10057,26 @@ function updatePlayerStep(dt,isFinalStep){
  const rollStiffScale=THREE.MathUtils.clamp((vehicle.cogHeight||0.85)*(38/(vehicle.suspStiff||38)),0.55,1.55);
  bodyRoll=THREE.MathUtils.lerp(bodyRoll,THREE.MathUtils.clamp(lateralG*0.040*rollStiffScale,-0.075,0.075),Math.min(1,dt*8.5));
 
+ // Nighttime Driver Fatigue (cured by Tea Break or FM Radio)
+ if(timeOfDay==="night"&&absSpdNow>10&&!radioPlaying){
+  driverFatigue=Math.min(100,driverFatigue+0.55*dt);
+  if(driverFatigue>=82){
+   carHeading+=Math.sin(performance.now()*0.0022)*0.028*dt;
+   if(Math.floor(performance.now()/1000)%12===0&&Math.random()<0.05){
+    showToast("😴 NIGHT FATIGUE! DRINK TONG CHA [☕] OR TURN ON FM RADIO");
+   }
+  }
+ }else if(radioPlaying||timeOfDay!=="night"){
+  driverFatigue=Math.max(0,driverFatigue-1.5*dt);
+ }
+
+ // Kalboishakhi & Thunderstorm Coastal Crosswind Gusts
+ if((weather==="kalboishakhi"||weather==="thunderstorm")&&absSpdNow>25&&!isInKarnaphuliTunnel(distance)){
+  const gust=Math.sin(performance.now()*0.0018)*0.038*(weather==="kalboishakhi"?1.45:0.9);
+  carHeading+=gust*dt;
+  lateralVel+=gust*2.4*dt;
+ }
+
  // True World-Space Steering & Motion (ZERO auto-turn on curves!)
  if(engineStallTimer>0){
   engineStallTimer=Math.max(0,engineStallTimer-dt);
@@ -9702,11 +10172,23 @@ function updatePlayerStep(dt,isFinalStep){
   $("rangamatiLoopOverlay").classList.remove("hidden");
  }
 
- // Tire wear accumulation under heavy braking, drifting, and high speed
+ // Tire wear accumulation & realistic Tire Puncture at critical wear
  if(absSpdNow>15){
   const driftMult=(driveMode==="drift"&&Math.abs(smoothSteer)>0.4)?3.2:1.0;
   const brakeWear=(braking||handbrake)?2.4:0.4;
   tireWear=Math.min(100,tireWear+0.0018*absSpdNow*driftMult*brakeWear*dt);
+ }
+ if(!tirePunctured&&(tireWear>=96||componentHealth.tires<=30)&&absSpdNow>28){
+  tirePunctured=true;
+  puncturePullDir=(Math.random()>0.5?1:-1);
+  cameraShake=Math.max(cameraShake,0.42);
+  playCrashSound(false);
+  showToast("🛞 TIRE PUNCTURED! STOP & PRESS REPAIR [WRENCH] TO FIX");
+ }
+ if(tirePunctured&&absSpdNow>6){
+  carHeading+=puncturePullDir*0.095*dt;
+  speed=Math.min(speed,58);
+  suspVelocity+=Math.sin(performance.now()*0.04)*0.35*dt;
  }
 
  velocityX=lateralVel;
@@ -9716,7 +10198,7 @@ function updatePlayerStep(dt,isFinalStep){
  const flyHalfW=CONFIG.FLYOVER_WIDTH/2-1.1;
 
  if(!onFlyover){
-  if(deckY>0.03&&deckY<3.6&&Math.abs(roadOffset)<flyHalfW){
+  if(deckY>0.03&&deckY<1.35&&Math.abs(roadOffset)<flyHalfW){
    onFlyover=true;
    showToast("ASCENDING FLYOVER RAMP ▲");
   }
@@ -9803,15 +10285,15 @@ function updatePlayerStep(dt,isFinalStep){
    }
   }
   for(const cz of constructionZones){
-   const midM=(cz.startM+cz.endM)*0.5;
-   if(Math.abs(distance-midM)<3.2){
-    const ex=cz.blockedSide*9.8;
-    if(Math.abs(roadOffset-ex)<2.3){
-     roadOffset=ex+(roadOffset>=ex?2.3:-2.3);
+   if(distance>=cz.startM&&distance<=cz.endM){
+    const barrierEdge=cz.blockedSide*7.0;
+    const hitBlocked=(cz.blockedSide>0&&roadOffset>barrierEdge)||(cz.blockedSide<0&&roadOffset<barrierEdge);
+    if(hitBlocked){
+     roadOffset=barrierEdge-(cz.blockedSide*0.18);
      lateralVel*=0.2;
      velocityX=lateralVel;
-     if(Math.abs(speed)>12&&performance.now()-lastCollision>800){
-      handleCollision(Math.abs(speed)*0.8,mainFrame.cx+mainFrame.rightX*ex,mainFrame.z+mainFrame.rightZ*ex);
+     if(Math.abs(speed)>14&&performance.now()-lastCollision>850){
+      handleCollision(Math.abs(speed)*0.65,mainFrame.cx+mainFrame.rightX*barrierEdge,mainFrame.z+mainFrame.rightZ*barrierEdge);
      }
     }
    }
@@ -9851,9 +10333,9 @@ function updatePlayerStep(dt,isFinalStep){
   roadOffset=roadLimit;
   lateralVel=Math.min(0,lateralVel)*0.25;
   velocityX=lateralVel;
-  carHeading=THREE.MathUtils.lerp(carHeading,alignAngle,0.32);
-  speed*=.95;
-  if(Math.abs(speed)>32&&performance.now()-lastCollision>950){
+  carHeading=THREE.MathUtils.lerp(carHeading,alignAngle,0.08);
+  speed*=.97;
+  if(Math.abs(speed)>36&&performance.now()-lastCollision>950){
    handleCollision(Math.abs(speed)*0.35,player.position.x,player.position.z);
   }
  }
@@ -9861,9 +10343,9 @@ function updatePlayerStep(dt,isFinalStep){
   roadOffset=-leftLimit;
   lateralVel=Math.max(0,lateralVel)*0.25;
   velocityX=lateralVel;
-  carHeading=THREE.MathUtils.lerp(carHeading,alignAngle,0.32);
-  speed*=.95;
-  if(Math.abs(speed)>32&&performance.now()-lastCollision>950){
+  carHeading=THREE.MathUtils.lerp(carHeading,alignAngle,0.08);
+  speed*=.97;
+  if(Math.abs(speed)>36&&performance.now()-lastCollision>950){
    handleCollision(Math.abs(speed)*0.35,player.position.x,player.position.z);
   }
  }
@@ -9909,9 +10391,20 @@ function updatePlayerStep(dt,isFinalStep){
  const targetRotation=carHeading+(carYawOffset*0.35-smoothSteer*driftYawBonus)*motionYawScale;
  player.rotation.y=targetRotation;
 
- // Motorcycles lean INTO the turn (-smoothSteer), cars roll OUTWARD (+bodyRoll)
+ // 4-Wheel Independent Ground Contact Sampling (FL, FR, RL, RR)
+ const halfTrack=(vehicle.width||2.1)*0.44;
+ const halfWB=(vehicle.wheelbase||2.75)*0.5;
+ const sinH=Math.sin(carHeading),cosH=Math.cos(carHeading);
+ const flY=sampleWheelGroundY(worldX-sinH*halfWB-cosH*halfTrack,worldZ-cosH*halfWB+sinH*halfTrack,distance,onFlyover);
+ const frY=sampleWheelGroundY(worldX-sinH*halfWB+cosH*halfTrack,worldZ-cosH*halfWB-sinH*halfTrack,distance,onFlyover);
+ const rlY=sampleWheelGroundY(worldX+sinH*halfWB-cosH*halfTrack,worldZ+cosH*halfWB+sinH*halfTrack,distance,onFlyover);
+ const rrY=sampleWheelGroundY(worldX+sinH*halfWB+cosH*halfTrack,worldZ+cosH*halfWB-sinH*halfTrack,distance,onFlyover);
+ const terrainRoll=Math.atan2((flY+rlY)*0.5-(frY+rrY)*0.5,Math.max(0.8,halfTrack*2));
+ const wheelSlope=Math.atan2((flY+frY)*0.5-(rlY+rrY)*0.5,Math.max(1.2,halfWB*2));
+
+ // Motorcycles lean INTO the turn (-smoothSteer), cars roll OUTWARD (+bodyRoll) + terrain camber
  const bikeLean=isBike?(-smoothSteer*0.38*Math.min(1,absSpdNow/45)):0;
- const carRoll=isBike?0:(bodyRoll+smoothSteer*0.014*motionYawScale);
+ const carRoll=isBike?0:(bodyRoll+terrainRoll*0.85+smoothSteer*0.014*motionYawScale);
  vehicleBody.rotation.z=THREE.MathUtils.lerp(
   vehicleBody.rotation.z,carRoll+bikeLean,1-Math.pow(.015,dt)
  );
@@ -9920,9 +10413,6 @@ function updatePlayerStep(dt,isFinalStep){
  const shiftKick=(shiftCooldown>0.35&&gear==="D")?-0.011:0;
  const suspPitchScale=THREE.MathUtils.clamp((vehicle.cogHeight||0.85)*(38/(vehicle.suspStiff||38)),0.6,1.45);
  const accelPitch=THREE.MathUtils.clamp(-smoothLongG*0.036*suspPitchScale,-0.032,0.044)+shiftKick;
- const fPitchY=getBaseRoadY(distance+1.55)+(onFlyover?getFlyoverDeckY(distance+1.55):0);
- const rPitchY=getBaseRoadY(Math.max(0,distance-1.55))+(onFlyover?getFlyoverDeckY(Math.max(0,distance-1.55)):0);
- const wheelSlope=Math.atan2(fPitchY-rPitchY,3.1);
  const targetPitch=wheelSlope+accelPitch;
  suspensionPhase+=Math.abs(ms)*dt*2.0;
 
@@ -9990,8 +10480,10 @@ function updatePlayerStep(dt,isFinalStep){
  const targetRPM=gear==="N"||parked?(750+(accelerator?2800:0)):(780+Math.abs(speed)*24*ratio+(accelerator?420:0)+(nitroActive?650:0));
  engineRPM=THREE.MathUtils.lerp(engineRPM,Math.min(7800,targetRPM),Math.min(1,dt*8));
  // Thermal simulation: Engine Temp & Brake Fade Temp
- const engTarget=82+(engineRPM/7800)*22+(nitroActive?14:0)+(isMountain?6:0)-(absSpdNow*0.04);
- engineTemp=THREE.MathUtils.lerp(engineTemp,THREE.MathUtils.clamp(engTarget,78,122),dt*0.35);
+ const prevEng=engineTemp;
+ const engTarget=82+(engineRPM/7800)*24+(nitroActive?16:0)+(isMountain?7:0)-(absSpdNow*0.04);
+ engineTemp=THREE.MathUtils.lerp(engineTemp,THREE.MathUtils.clamp(engTarget,78,124),dt*0.35);
+ if(prevEng<114&&engineTemp>=114)showToast("🌡️ ENGINE OVERHEATING! EASE THROTTLE OR STOP TO COOL");
  const brkHeatGain=(braking||handbrake)&&absSpdNow>15?(absSpdNow*0.42):0;
  const brkCool=(35+absSpdNow*0.05);
  brakeTemp=THREE.MathUtils.clamp(brakeTemp+(brkHeatGain-(brakeTemp-brkCool)*0.18)*dt,32,240);
@@ -10013,6 +10505,23 @@ function updatePlayerStep(dt,isFinalStep){
   _hudDomCache.brk=brkInt;
   $("brkTemp").textContent=brkInt+"°C";
   $("brkTemp").style.color=brkInt>155?"#f59e0b":"var(--gold2)";
+ }
+ // Glowing hot brake discs under heavy braking (110°C -> 240°C)
+ const discGlowAlpha=THREE.MathUtils.clamp((brakeTemp-105)/120,0,0.88);
+ for(let bi=0;bi<brakeGlows.length;bi++){
+  brakeGlows[bi].material.opacity=discGlowAlpha;
+ }
+ // Visual bumper sag/tilt on structural damage
+ for(let di=0;di<visualDamageParts.length;di++){
+  const dp=visualDamageParts[di];
+  const dmgNorm=THREE.MathUtils.clamp((damage-25)/75,0,1);
+  if(dp.kind==="frontBumper"){
+   dp.mesh.rotation.z=dmgNorm*0.11;
+   dp.mesh.position.y=(dp.mesh.userData.baseY||0.55)-dmgNorm*0.14;
+  }else if(dp.kind==="rearBumper"){
+   dp.mesh.rotation.z=-dmgNorm*0.09;
+   dp.mesh.position.y=(dp.mesh.userData.baseY||0.55)-dmgNorm*0.11;
+  }
  }
  if(carPaint){
   carPaint.roughness=THREE.MathUtils.clamp(0.20+(carDirt/100)*0.55,0.20,0.75);
@@ -10081,19 +10590,44 @@ function updatePlayerStep(dt,isFinalStep){
   }
   const cr=$("cockpitRain");
   if(cr){
-   if(wipersOn){
+   const isRainingNow=(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm"||weather==="kalboishakhi");
+   if(showCockpit&&(isRainingNow||manualWiper)){
     if(cr.width!==innerWidth||cr.height!==innerHeight){cr.width=innerWidth;cr.height=innerHeight;}
     cr.style.display="block";
     const cctx=cr.getContext("2d");
     cctx.clearRect(0,0,cr.width,cr.height);
-    cctx.fillStyle="rgba(200,230,255,0.38)";
-    for(let d=0;d<24;d++){
-     const rx=((d*173+Math.floor(performance.now()*0.04))%cr.width);
-     const ry=((d*97+Math.floor(performance.now()*0.09))%cr.height);
-     cctx.beginPath();cctx.arc(rx,ry,2.2+(d%3),0,Math.PI*2);cctx.fill();
+    if(cockpitDrops.length<55&&isRainingNow){
+     for(let k=0;k<3;k++){
+      cockpitDrops.push({
+       x:Math.random()*cr.width,
+       y:Math.random()*cr.height*0.85,
+       r:2.0+Math.random()*3.4,
+       vy:18+Math.random()*32
+      });
+     }
+    }
+    const sweepAngle=wipersOn?(0.35+Math.sin(performance.now()*(weather==="heavy_rain"||weather==="thunderstorm"||weather==="kalboishakhi"?0.0085:0.0055))*0.75):-99;
+    const pivotX=cr.width*0.5,pivotY=cr.height*0.95;
+    for(let di=cockpitDrops.length-1;di>=0;di--){
+     const d=cockpitDrops[di];
+     d.y+=(d.vy+Math.abs(speed)*0.65)*dt;
+     if(wipersOn){
+      const dx=d.x-pivotX,dy=pivotY-d.y;
+      const distP=Math.hypot(dx,dy);
+      const angP=Math.atan2(dx,dy);
+      if(distP<cr.height*0.78&&Math.abs(angP-sweepAngle)<0.18){
+       cockpitDrops.splice(di,1);
+       continue;
+      }
+     }
+     if(d.y>cr.height){cockpitDrops.splice(di,1);continue;}
+     cctx.fillStyle="rgba(210,235,255,0.44)";
+     cctx.beginPath();cctx.arc(d.x,d.y,d.r,0,Math.PI*2);cctx.fill();
+     cctx.strokeStyle="rgba(255,255,255,0.22)";cctx.lineWidth=1;cctx.stroke();
     }
    }else{
     cr.style.display="none";
+    if(cockpitDrops.length)cockpitDrops.length=0;
    }
   }
  }
@@ -10105,7 +10639,7 @@ function updatePlayerStep(dt,isFinalStep){
     if(coins<cost){
      showToast(`⛽ ${ps.name}: NEED ${cost} BDT FOR SERVICE`);
     }else{
-     coins-=cost;fuel=100;damage=0;tireWear=0;fuelOutPromptShown=false;
+     coins-=cost;fuel=100;damage=0;tireWear=0;tirePunctured=false;fuelOutPromptShown=false;
      updateStats();saveGame();
      showToast(`⛽ ${ps.name}: REFUEL & REPAIR (-${cost} BDT)`);
     }
@@ -10315,7 +10849,8 @@ function updateLocation(){
  const next=getNextLocation(distance);
  const altTag=playerY>3&&!onFlyover?` • ALT ${Math.round(playerY)}M`:"";
  const levelTag=onFlyover?"FLYOVER ▲":driveMode.toUpperCase()+altTag;
- const distText=`DISTANCE: ${(distance/1000).toFixed(2)} KM • ${levelTag}`;
+ const trueKm=(getRoadArcLength(distance)/1000).toFixed(2);
+ const distText=`DISTANCE: ${trueKm} KM • ${levelTag}`;
  if(_hudDomCache.dist!==distText){_hudDomCache.dist=distText;$("distanceBox").textContent=distText;}
 
  const m=missions[activeMissionIndex];
@@ -10527,6 +11062,19 @@ function drawMap(){
  }
  ctx.restore();
 
+ // Live Doppler Weather Radar Overlay on Minimap during Rain/Storm/Fog
+ if(weather!=="clear"){
+  const sweep=(performance.now()*0.0022)%(Math.PI*2);
+  ctx.save();
+  ctx.translate(cx,cy);
+  ctx.rotate(sweep);
+  const rg=ctx.createLinearGradient(0,0,W*0.45,0);
+  rg.addColorStop(0,weather==="kalboishakhi"?"rgba(245,158,11,0.32)":"rgba(56,189,248,0.28)");
+  rg.addColorStop(1,"rgba(56,189,248,0)");
+  ctx.fillStyle=rg;
+  ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,W*0.46,-0.35,0.35);ctx.closePath();ctx.fill();
+  ctx.restore();
+ }
  // Upright Zone & Next Destination Labels
  ctx.fillStyle="#ffffff";
  ctx.font="bold 10px Arial";
@@ -10658,7 +11206,7 @@ function triggerMissionComplete(m,drivenKm,avgSpd,firstCompletion=true){
  $("resultTitle").textContent="MISSION COMPLETE";
  $("resultTitle").style.color="var(--gold2)";
  $("resultSubtitle").textContent=m.title;
- $("resultContinueBtn").textContent="CONTINUE DRIVING";
+ $("resultContinueBtn").textContent=(damage>=100&&coins>=350)?"CALL TOW TRUCK & REPAIR (-350 BDT)":"CONTINUE DRIVING";
  $("resultDetails").innerHTML=`
   <div class="info-row"><span>DRIVER</span><span>${characters[selectedCharacter].name}</span></div>
   <div class="info-row"><span>DISTANCE DRIVEN</span><span>${drivenKm.toFixed(2)} KM</span></div>
@@ -10978,6 +11526,35 @@ function renderTuningWorkshop(){
   });
   swatchBox.appendChild(dot);
  });
+
+ const neonBox=$("neonSwatches");
+ if(neonBox){
+  neonBox.innerHTML="";
+  [{name:"Neon Off",hex:0},{name:"Cyan Nitro",hex:0x00e5ff},{name:"Champagne Gold",hex:0xf2d477},{name:"Crimson",hex:0xff2820},{name:"Emerald",hex:0x22ee66}].forEach(n=>{
+   const nd=document.createElement("div");
+   nd.className="swatch"+((tune.neonHex||0)===n.hex?" active":"");
+   nd.style.backgroundColor=n.hex===0?"#1a1d24":("#"+n.hex.toString(16).padStart(6,"0"));
+   nd.title=n.name;
+   nd.addEventListener("click",()=>{
+    tune.neonHex=n.hex;
+    buildPlayerVehicle();
+    renderTuningWorkshop();
+    saveGame();
+    showToast("UNDERGLOW: "+n.name.toUpperCase());
+   });
+   neonBox.appendChild(nd);
+  });
+ }
+ document.querySelectorAll("#rimStylePills .mode-pill").forEach(btn=>{
+  btn.classList.toggle("active",btn.dataset.rim===(tune.rimStyle||"chrome"));
+  btn.onclick=()=>{
+   tune.rimStyle=btn.dataset.rim;
+   buildPlayerVehicle();
+   renderTuningWorkshop();
+   saveGame();
+   showToast("RIMS: "+btn.dataset.rim.toUpperCase());
+  };
+ });
 }
 
 document.querySelectorAll("#tuneModePills .mode-pill").forEach(btn=>{
@@ -11051,6 +11628,8 @@ function renderVehicles(){
  if($("glbStatusNote"))$("glbStatusNote").textContent=glbLoadStatus;
 
  vehicles.forEach((v,index)=>{
+  const isOwned=ownedVehicles.has(index);
+  const price=VEHICLE_PRICES[index]||0;
   const card=document.createElement("div");
   card.className="veh-card"+(index===selectedVehicle?" selected":"");
 
@@ -11062,7 +11641,7 @@ function renderVehicles(){
   card.innerHTML=`
    <div class="veh-card-header">
     <div class="veh-card-title">${v.name}${index===selectedVehicle?" ✓":""}</div>
-    <div class="veh-card-tag">${v.tag}</div>
+    <div class="veh-card-tag">${isOwned?v.tag:`🔒 ${price.toLocaleString()} BDT`}</div>
    </div>
    <div class="veh-card-desc">${v.desc}</div>
    <div class="spec-grid">
@@ -11074,6 +11653,17 @@ function renderVehicles(){
   `;
 
   card.addEventListener("click",()=>{
+   if(!isOwned){
+    if(coins<price){
+     showToast(`NEED ${price.toLocaleString()} BDT TO BUY ${v.name}`);
+     return;
+    }
+    coins-=price;
+    ownedVehicles.add(index);
+    updateMenuSummary();
+    playTickSound(true);
+    showToast(`🎉 PURCHASED ${v.name} FOR ${price.toLocaleString()} BDT!`);
+   }
    changeVehicle(index);
    renderVehicles();
   });
@@ -11167,7 +11757,7 @@ function openSettings(fromPause=false){
  $("pauseOverlay").classList.add("hidden");
  $("settingsScreen").classList.remove("hidden");
 
- $("weatherSelect").value=weather;
+ $("weatherSelect").value=weatherMode==="auto"?"auto":weather;
  $("timeSelect").value=timeMode==="auto"?"auto":timeOfDay;
  $("qualitySelect").value=graphicsQuality;
  if($("autoResSelect"))$("autoResSelect").value=autoResScaling?"on":"off";
@@ -11195,8 +11785,10 @@ function openSettings(fromPause=false){
 }
 
 function saveSettings(){
- weather=$("weatherSelect").value;
- if(!["clear","cloudy","overcast","rain","heavy_rain","thunderstorm","fog"].includes(weather))weather="clear";
+ const selW=$("weatherSelect").value;
+ weatherMode=selW==="auto"?"auto":"manual";
+ weather=weatherMode==="auto"?"clear":selW;
+ if(!["clear","cloudy","overcast","rain","heavy_rain","thunderstorm","kalboishakhi","fog"].includes(weather))weather="clear";
  if($("autoResSelect"))autoResScaling=($("autoResSelect").value==="on");
  if($("trafficDensitySelect"))trafficDensity=$("trafficDensitySelect").value;
  const selectedTime=$("timeSelect").value;
@@ -11432,6 +12024,7 @@ window.addEventListener("keydown",e=>{
   syncKeyboardInputs();
  }
  if(key==="h")triggerHornReaction();
+ if(key==="f")triggerHeadlightDipper();
  if(key==="q")toggleTurnSignal(-1);
  if(key==="e")toggleTurnSignal(1);
  if(key==="n"&&nitro>5){
@@ -11443,6 +12036,7 @@ window.addEventListener("keydown",e=>{
  if(key==="c"&&$("cruiseBtn"))$("cruiseBtn").click();
  if(key==="["&&transmissionMode==="manual")shiftManualGear(-1);
  if(key==="]"&&transmissionMode==="manual")shiftManualGear(1);
+ if(key==="m"&&running)openFullMap();
  if(key==="escape"&&running)paused?resumeGame():pauseGame();
 });
 
@@ -11619,7 +12213,16 @@ $("resultContinueBtn").addEventListener("click",()=>{
   return;
  }
  if(damage>=100){
-  restartGame();
+  if(coins>=350){
+   coins-=350;
+   damage=15;tireWear=0;tirePunctured=false;engineTemp=82;
+   componentHealth={engine:85,tires:85,suspension:85,brakes:85};
+   relocatePlayerTo(distance,{roadOffset:-6.8,branch:activeBranch,onFlyoverDeck:onFlyover});
+   updateStats();saveGame();resumeGame();
+   showToast("🚛 TOW RECOVERY COMPLETE (-350 BDT) • DRIVE CAREFULLY!");
+  }else{
+   restartGame();
+  }
  }else{
   activeMissionIndex=0;
   startMission(0);
@@ -11637,10 +12240,11 @@ $("musicBtn").addEventListener("click",()=>{
 });
 
 $("cameraBtn").addEventListener("click",()=>{
- cameraMode=(cameraMode+1)%3;
+ cameraMode=(cameraMode+1)%4;
  showToast(
-  cameraMode===0?"COCKPIT / HOOD VIEW":
-  cameraMode===1?"CHASE CAMERA":"HIGH FOLLOW CAMERA"
+  cameraMode===0?"COCKPIT VIEW":
+  cameraMode===1?"CHASE CAMERA":
+  cameraMode===2?"HIGH FOLLOW CAMERA":"LOW HOOD / BUMPER CAM"
  );
  saveGame();
 });
@@ -11743,6 +12347,7 @@ $("parkBtn").addEventListener("click",()=>{
     coins-=repairCost;
     damage=0;
     tireWear=0;
+    tirePunctured=false;
     engineTemp=82;
     componentHealth={engine:100,tires:100,suspension:100,brakes:100};
     updateStats();
@@ -11907,6 +12512,7 @@ function initializeWorld(){
  applyGraphics();
  updateWorld();
  createRailwaySystem();
+ createAmbientWildlife();
  createTraffic();
  updateLocation();
  updateStats();
@@ -11940,6 +12546,8 @@ function animate(now){
    updatePolicePursuit(dt);
    updateRailwaySystem(dt);
    updateParticles(dt);
+   updateAmbientWildlife(dt);
+   updateWindLeavesAndMist(dt);
    updateRain(dt);
    waterTexture.offset.x=(waterTexture.offset.x+dt*0.015)%1;
    waterTexture.offset.y=(waterTexture.offset.y+dt*0.008)%1;
@@ -12167,9 +12775,18 @@ function buildCockpitInterior(){
  const dashY=isBus?1.52:(vType==="cng"?1.02:1.18);
  const dashZ=isBus?-1.65:(vType==="cng"?-0.68:-0.78);
  const dashW=isBus?2.25:(vType==="cng"?1.15:1.72);
- // Full Dashboard & Center Console
- addBox(cockpitGroup,dashW,0.30,0.52,vType==="cng"?M.green:interiorMat,0,dashY,dashZ);
- addBox(cockpitGroup,0.28,0.35,0.62,interiorMat,0,1.08,-0.45);
+ // Vehicle-Specific Dashboard & Cockpit Framing
+ if(vType==="cng"||vType==="ebike_rick"){
+  addBox(cockpitGroup,1.16,0.20,0.36,M.green,0,dashY,dashZ);
+  addBox(cockpitGroup,0.24,0.12,0.10,M.policeBlue,-0.28,dashY+0.16,dashZ+0.08);
+  addBox(cockpitGroup,0.12,0.06,0.06,M.red,-0.28,dashY+0.25,dashZ+0.08); // CNG Fare Meter
+ }else if(isBus){
+  addBox(cockpitGroup,2.28,0.34,0.64,interiorMat,0,dashY,dashZ);
+  addBox(cockpitGroup,0.34,0.24,0.34,M.gold,-0.35,dashY+0.22,dashZ+0.12); // Bus Ticket/Cash Box
+ }else{
+  addBox(cockpitGroup,dashW,0.30,0.52,interiorMat,0,dashY,dashZ);
+  addBox(cockpitGroup,0.28,0.35,0.62,interiorMat,0,1.08,-0.45);
+ }
  // A-Pillars & Upper Visor
  const pL=addBox(cockpitGroup,0.07,0.72,0.08,interiorMat,-0.86,1.68,-0.75);
  pL.rotation.x=-0.58;
@@ -12244,7 +12861,7 @@ buildCockpitInterior();
 // Drivable Karnaphuli Tunnel directly on main corridor (2,050m - 2,450m)
 function createKarnaphuliTunnelSegment(parent,sliceStartM,sliceEndM,chunkCenter){
  const midM=(sliceStartM+sliceEndM)*0.5;
- if(midM<2050||midM>2450)return;
+ if(midM<5420||midM>5820)return;
  const worldZ=-midM;
  const cx=getRoadCenterX(worldZ);
  const ang=getRoadTangentAngle(worldZ);
@@ -12286,8 +12903,8 @@ function createKarnaphuliTunnelSegment(parent,sliceStartM,sliceEndM,chunkCenter)
   addBox(tGroup,0.25,0.25,0.25,M.amber,halfW-0.5,2.2,0);
  }
 
- // Portal Bengali signage at tunnel entrance (2050m) and exit (2450m)
- if(midM<2060||midM>2440){
+ // Portal Bengali signage at tunnel entrance (5420m) and exit (5820m)
+ if(midM<5430||midM>5810){
   addBox(tGroup,rw+2.4,2.1,0.45,M.green,0,6.6,0);
   const pTex=getCachedCanvasTexture("karnaphuli-tunnel-portal",1024,180,(ctx)=>{
    ctx.fillStyle="#0d3b24";ctx.fillRect(0,0,1024,180);
@@ -12301,8 +12918,8 @@ function createKarnaphuliTunnelSegment(parent,sliceStartM,sliceEndM,chunkCenter)
    new THREE.PlaneGeometry(rw+1.8,1.85),
    getCachedCanvasMaterial("karnaphuli-tunnel-portal",pTex)
   );
-  pFace.position.set(0,6.6,midM<2060?0.26:-0.26);
-  if(midM>2440)pFace.rotation.y=Math.PI;
+  pFace.position.set(0,6.6,midM<5430?0.26:-0.26);
+  if(midM>5810)pFace.rotation.y=Math.PI;
   tGroup.add(pFace);
  }
 
@@ -12311,7 +12928,7 @@ function createKarnaphuliTunnelSegment(parent,sliceStartM,sliceEndM,chunkCenter)
 
 // Kaptai Lake, Shoreline, Islands, Ghat, Sampan Boats & Rangamati Hanging Bridge (65,000m - 95,000m)
 function createKaptaiLandmark(parent,startM,endM,chunkCenter){
- if(endM<65000||startM>95000)return;
+ if(endM<55000||startM>88000)return;
  const midM=(startM+endM)*0.5;
  const f=getRoadFrame(midM);
  const localZ=f.z-chunkCenter;
@@ -12412,9 +13029,9 @@ function createKaptaiLandmark(parent,startM,endM,chunkCenter){
   parent.add(ghat);
  }
 
- // Rangamati Hanging Bridge (Jhulonto Setu) at 74,000m
- if(startM<=74000&&endM>=74000){
-  const bf=getRoadFrame(74000);
+ // Rangamati Hanging Bridge (Jhulonto Setu) at 74,500m
+ if(startM<=74500&&endM>=74500){
+  const bf=getRoadFrame(74500);
   const bGroup=new THREE.Group();
   addBox(bGroup,1.2,15,1.2,M.gold,-12,7.5,0);
   addBox(bGroup,1.2,15,1.2,M.gold,12,7.5,0);
@@ -12436,11 +13053,11 @@ function createKaptaiLandmark(parent,startM,endM,chunkCenter){
 }
 
 const petrolStations=[
- {id:"ps_1",name:"PADMA OIL STATION • KOTWALI",meters:2900,isCNG:false},
- {id:"ps_2",name:"CHATTOGRAM CNG & FUEL • LALKHAN",meters:10900,isCNG:true},
- {id:"ps_3",name:"MEGHNA PETROL PUMP • GEC",meters:18800,isCNG:false},
- {id:"ps_4",name:"KARNAFULI CNG FILLING STATION • MURADPUR",meters:29200,isCNG:true},
- {id:"ps_5",name:"JAMUNA SERVICE STATION • OXYGEN",meters:40200,isCNG:false}
+ {id:"ps_1",name:"PADMA OIL STATION • KOTWALI",meters:1950,isCNG:false},
+ {id:"ps_2",name:"CHATTOGRAM CNG & FUEL • LALKHAN",meters:6900,isCNG:true},
+ {id:"ps_3",name:"MEGHNA PETROL PUMP • GEC",meters:10100,isCNG:false},
+ {id:"ps_4",name:"KARNAFULI CNG STATION • MURADPUR",meters:14900,isCNG:true},
+ {id:"ps_5",name:"JAMUNA SERVICE STATION • OXYGEN",meters:21400,isCNG:false}
 ];
 let lastStationInteract=0;
 
@@ -12603,9 +13220,9 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
   }
  }
 
- // Patenga Sea Beach & Elevated Expressway Coastline (1,200m - 2,000m)
- if(endM>1200&&startM<2000){
-  const mid=(Math.max(startM,1200)+Math.min(endM,2000))*.5;
+ // Patenga Sea Beach & Elevated Expressway Coastline (4,900m - 6,100m)
+ if(endM>4900&&startM<6100){
+  const mid=(Math.max(startM,4900)+Math.min(endM,6100))*.5;
   const f=getRoadFrame(mid);
   const rw=getZoneRoadWidth(mid);
   const sea=new THREE.Mesh(new THREE.PlaneGeometry(240,Math.max(40,endM-startM+4)),M.lake);
@@ -12619,12 +13236,12 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
   beach.position.set(f.cx-f.rightX*(rw/2+12),f.y-0.5,(f.z-chunkCenter)-f.rightZ*(rw/2+12));
   parent.add(beach);
   for(let tb=-80;tb<=80;tb+=28){
-   const tm=THREE.MathUtils.clamp(mid+tb,1210,1990);
+   const tm=THREE.MathUtils.clamp(mid+tb,4910,6090);
    const tf=getRoadFrame(tm);
    const b=addBox(parent,2.4,1.6,2.4,M.flyoverConcrete,tf.cx-tf.rightX*(rw/2+19),tf.y-0.3,(tf.z-chunkCenter)-tf.rightZ*(rw/2+19));
    b.rotation.y=tf.angle;
   }
-  if(mid>1400&&mid<1800){
+  if(mid>5100&&mid<5900){
    const ship=new THREE.Group();
    addBox(ship,8,4.2,34,M.black,0,2.1,0);
    addBox(ship,7.6,1.2,32,M.trainRed,0,0.8,0);
@@ -12637,9 +13254,9 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
   createStreetFoodCart(parent,f.cx-f.rightX*(rw/2+4.2),f.y,(f.z-chunkCenter)-f.rightZ*(rw/2+4.2),f.angle+Math.PI/2);
  }
 
- // Patenga / Karnaphuli Riverfront & Port Container Yard Corridor (1.8km - 3.3km)
- if(endM>1800&&startM<3300){
-  const mid=(Math.max(startM,1800)+Math.min(endM,3300))*.5;
+ // Agrabad / Karnaphuli Riverfront & Port Container Yard Corridor (4.9km - 6.1km)
+ if(endM>4900&&startM<6100){
+  const mid=(Math.max(startM,4900)+Math.min(endM,6100))*.5;
   const f=getRoadFrame(mid);
   const river=new THREE.Mesh(new THREE.PlaneGeometry(180,Math.max(30,endM-startM+2)),M.lake);
   river.rotation.x=-Math.PI/2;
@@ -12656,7 +13273,7 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
    placeAtRoadNormal(box,cMeters,chunkCenter,cLat);
    parent.add(box);
   }
-  if(mid>2100&&mid<2800){
+  if(mid>5050&&mid<5750){
    const crane=new THREE.Group();
    addBox(crane,1.0,14,.9,M.trainRed,-18,7,0);
    addBox(crane,1.0,14,.9,M.trainRed,18,7,0);
@@ -12666,8 +13283,8 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
    parent.add(crane);
   }
  }
- if(1850>=startM&&1850<endM){
-  createBengaliRoadsideBoard(parent,1850,chunkCenter,"কর্ণফুলী রিভারফ্রন্ট ও পোর্ট স্পার");
+ if(4950>=startM&&4950<endM){
+  createBengaliRoadsideBoard(parent,4950,chunkCenter,"আগ্রাবাদ ও কর্ণফুলী পোর্ট স্পার");
  }
  // Chattogram Railway Station (Station Road / New Market ~450m)
  if(450>=startM&&450<endM){
@@ -12679,29 +13296,200 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
   parent.add(st);
   createBengaliRoadsideBoard(parent,450,chunkCenter,"চট্টগ্রাম রেলওয়ে স্টেশন");
  }
- // Biplob Udyan (2 No. Gate ~23,950m)
- if(23950>=startM&&23950<endM){
+ // Biplob Udyan (2 No. Gate ~12,450m)
+ if(12450>=startM&&12450<endM){
   const park=new THREE.Group();
   addBox(park,14,0.4,18,M.grass,0,0.2,0,false);
   addCylinder(park,0.8,5.5,M.gold,0,2.75,0);
   addBox(park,3.2,0.5,3.2,M.white,0,0.6,0);
-  placeAtRoadNormal(park,23950,chunkCenter,getZoneRoadWidth(23950)/2+11);
+  placeAtRoadNormal(park,12450,chunkCenter,getZoneRoadWidth(12450)/2+11);
   parent.add(park);
-  createBengaliRoadsideBoard(parent,23950,chunkCenter,"বিপ্লব উদ্যান • ২ নং গেট");
+  createBengaliRoadsideBoard(parent,12450,chunkCenter,"বিপ্লব উদ্যান • ২ নং গেট");
  }
- // Bahaddarhat Bus Terminal (~33,450m)
- if(33450>=startM&&33450<endM){
+ // Laldighi Maidan & Kotwali Historic Pavilion (~1,420m)
+ if(1420>=startM&&1420<endM){
+  const laldighi=new THREE.Group();
+  addBox(laldighi,24,0.3,22,M.grass,0,0.15,0,false);
+  addBox(laldighi,14,0.25,12,M.lake,-4,0.28,0,false);
+  addBox(laldighi,6,3.5,5,M.white,7,1.75,0);
+  addBox(laldighi,6.4,0.4,5.4,M.trainRed,7,3.6,0);
+  placeAtRoadNormal(laldighi,1420,chunkCenter,getZoneRoadWidth(1420)/2+18,0,-Math.PI/2);
+  parent.add(laldighi);
+  createBengaliRoadsideBoard(parent,1420,chunkCenter,"লালদিঘি ময়দান • কোতোয়ালী");
+ }
+ // Bahaddarhat Bus Terminal & Swadhinata Complex Tower (~16,750m)
+ if(16750>=startM&&16750<endM){
   const term=new THREE.Group();
   addBox(term,24,0.4,18,M.sidewalk,0,0.2,0,false);
   addBox(term,22,1.2,16,M.green,0,6.2,0);
   for(const px of [-8,0,8])addCylinder(term,0.35,6.0,M.steel,px,3.0,6);
-  placeAtRoadNormal(term,33450,chunkCenter,-(getZoneRoadWidth(33450)/2+16),0,Math.PI/2);
+  placeAtRoadNormal(term,16750,chunkCenter,-(getZoneRoadWidth(16750)/2+16),0,Math.PI/2);
   parent.add(term);
-  createBengaliRoadsideBoard(parent,33450,chunkCenter,"বহদ্দারহাট বাস টার্মিনাল");
+  // Swadhinata Complex Revolving Tower Silhouette
+  const swTower=new THREE.Group();
+  addCylinder(swTower,1.8,28,M.white,0,14,0);
+  addCylinder(swTower,4.2,2.6,M.policeBlue,0,26,0);
+  addCylinder(swTower,0.4,6.5,M.gold,0,31,0);
+  placeAtRoadNormal(swTower,16950,chunkCenter,getZoneRoadWidth(16950)/2+20);
+  parent.add(swTower);
+  createBengaliRoadsideBoard(parent,16750,chunkCenter,"বহদ্দারহাট বাস টার্মিনাল ও স্বাধীনতা কমপ্লেক্স");
+ }
+ // Shah Amanat (3rd Karnaphuli) Cable-Stayed Bridge Monument (~17,900m near Kalurghat branch)
+ if(17900>=startM&&17900<endM){
+  const saBridge=new THREE.Group();
+  for(const pz of [-14,14]){
+   addBox(saBridge,1.2,16,1.2,M.white,0,8,pz);
+   for(let c=1;c<=3;c++){
+    const cable=addBox(saBridge,0.08,13,0.08,M.steel,0,8,pz+(pz<0?c*2.4:-c*2.4));
+    cable.rotation.x=(pz<0?-0.52:0.52);
+   }
+  }
+  placeAtRoadNormal(saBridge,17900,chunkCenter,getZoneRoadWidth(17900)/2+28);
+  parent.add(saBridge);
+ }
+ // Agrabad World Trade Center & Jamburi Park (~3,950m)
+ if(3950>=startM&&3950<endM){
+  const wtc=new THREE.Group();
+  addBox(wtc,16,38,14,M.buildingComm,0,19,0);
+  addBox(wtc,16.6,1.2,14.6,M.gold,0,38.4,0);
+  addBox(wtc,26,0.3,22,M.grass,-22,0.15,0,false); // Jamburi Park
+  addBox(wtc,14,0.22,12,M.lake,-22,0.26,0,false);
+  placeAtRoadNormal(wtc,3950,chunkCenter,-(getZoneRoadWidth(3950)/2+26));
+  parent.add(wtc);
+  createBengaliRoadsideBoard(parent,3950,chunkCenter,"আগ্রাবাদ ওয়ার্ল্ড ট্রেড সেন্টার ও জাম্বুরি পার্ক",-1);
+ }
+ // Chattogram City Gate Arch (~11,300m on AK Khan / City Gate spur)
+ if(11300>=startM&&11300<endM){
+  const cg=new THREE.Group();
+  addBox(cg,2.2,9.5,2.2,M.white,-7.5,4.75,0);
+  addBox(cg,2.2,9.5,2.2,M.white,7.5,4.75,0);
+  addBox(cg,18.5,2.6,2.4,M.green,0,9.2,0);
+  addBox(cg,19.0,0.4,2.6,M.gold,0,10.7,0);
+  placeAtRoadNormal(cg,11300,chunkCenter,-(getZoneRoadWidth(11300)/2+28));
+  parent.add(cg);
+  createBengaliRoadsideBoard(parent,11300,chunkCenter,"চট্টগ্রাম সিটি গেট • ফয়'স লেক",-1);
+ }
+ // Sitakunda Chandranath Hill Temple & Sahasradhara Waterfall (~13,500m)
+ if(13500>=startM&&13500<endM){
+  const sk=new THREE.Group();
+  createMountainHill(sk,0,0,0,13500,{radX:26,radY:38,radZ:24,chunkCenter});
+  addBox(sk,6,7,6,M.white,0,38,0);
+  const dome=new THREE.Mesh(coneGeo,M.trainRed);
+  dome.scale.set(4.5,5.5,4.5);dome.position.set(0,44,0);sk.add(dome);
+  addBox(sk,3.2,24,0.5,M.headLampOn,-12,14,14); // Sahasradhara Waterfall
+  addBox(sk,6.5,0.4,5.0,M.lake,-12,0.3,16);
+  placeAtRoadNormal(sk,13500,chunkCenter,-(getZoneRoadWidth(13500)/2+42));
+  parent.add(sk);
+  createBengaliRoadsideBoard(parent,13500,chunkCenter,"সীতাকুণ্ড চন্দ্রনাথ পাহাড় ও সহস্রধারা ঝরনা",-1);
+ }
+ // Dohazari Sangu River Bridge (104,000m)
+ if(104000>=startM&&104000<endM){
+  const rw=getZoneRoadWidth(104000);
+  const sangu=new THREE.Group();
+  const river=new THREE.Mesh(new THREE.PlaneGeometry(260,48),M.lake);
+  river.rotation.x=-Math.PI/2;river.position.set(0,-1.8,0);sangu.add(river);
+  for(const side of [-1,1]){
+   addBox(sangu,0.6,1.6,50,M.flyoverConcrete,side*(rw/2+0.4),0.8,0);
+   addBox(sangu,0.65,0.22,50,M.gold,side*(rw/2+0.4),1.65,0);
+  }
+  placeAtRoadNormal(sangu,104000,chunkCenter,0);
+  parent.add(sangu);
+  createBengaliRoadsideBoard(parent,104000,chunkCenter,"দোহাজারী শঙ্খ নদী সেতু",1);
+ }
+ // Chunati Wildlife Sanctuary Wild Elephants & Warning Gate (112,500m - 114,500m)
+ if(endM>112500&&startM<114500){
+  const midE=(Math.max(startM,112500)+Math.min(endM,114500))*0.5;
+  createBengaliRoadsideBoard(parent,midE,chunkCenter,"সাবধান! চুনতি বন্য হাতি পারাপার জোন",1);
+  for(let el=0;el<2;el++){
+   const eGrp=new THREE.Group();
+   const matE=M.building3;
+   addBox(eGrp,1.9,1.8,3.2,matE,0,1.9,0); // torso
+   addSphere(eGrp,0.85,0.85,0.9,matE,0,2.45,1.8); // head
+   addBox(eGrp,0.32,1.45,0.32,matE,0,1.55,2.55); // trunk
+   addBox(eGrp,0.12,0.55,0.55,M.white,-0.35,1.9,2.45); // left tusk
+   addBox(eGrp,0.12,0.55,0.55,M.white,0.35,1.9,2.45); // right tusk
+   for(const lx of [-0.65,0.65])for(const lz of [-1.0,1.0])addCylinder(eGrp,0.26,1.5,matE,lx,0.75,lz);
+   placeAtRoadNormal(eGrp,midE+(el===0?-25:30),chunkCenter,(el===0?-1:1)*(getZoneRoadWidth(midE)/2+7.5),0,el===0?Math.PI/2:-Math.PI/2);
+   parent.add(eGrp);
+  }
+ }
+ // Cox's Bazar Dolphin More Roundabout Sculpture (130,000m)
+ if(130000>=startM&&130000<endM){
+  const dm=new THREE.Group();
+  addCylinder(dm,6.0,0.8,M.white,0,0.4,0);
+  addCylinder(dm,5.2,0.25,M.lake,0,0.85,0);
+  for(let d=0;d<3;d++){
+   const angD=d*(Math.PI*2/3);
+   const dol=addBox(dm,0.65,2.6,1.3,M.policeBlue,Math.cos(angD)*2.2,2.4,Math.sin(angD)*2.2);
+   dol.rotation.y=angD;dol.rotation.x=0.35;
+  }
+  placeAtRoadNormal(dm,130000,chunkCenter,getZoneRoadWidth(130000)/2+14);
+  parent.add(dm);
+  createBengaliRoadsideBoard(parent,130000,chunkCenter,"কক্সবাজার ডলফিন মোড় • মেরিন ড্রাইভ",1);
+ }
+ // Cox's Bazar Marine Drive Bay of Bengal Ocean, Sea Foam & Himchari Waterfall + Inani Coral Rocks (132km - 147km)
+ if(endM>132000&&startM<147000){
+  const midM=(Math.max(startM,132000)+Math.min(endM,147000))*0.5;
+  const f=getRoadFrame(midM);
+  const rw=getZoneRoadWidth(midM);
+  const sea=new THREE.Mesh(new THREE.PlaneGeometry(340,CONFIG.CHUNK_LENGTH+24),M.lake);
+  sea.rotation.x=-Math.PI/2;sea.rotation.z=f.angle;
+  sea.position.set(f.cx-f.rightX*(rw/2+185),f.y-1.6,(f.z-chunkCenter)-f.rightZ*(rw/2+185));
+  parent.add(sea);
+  const beach=new THREE.Mesh(new THREE.PlaneGeometry(28,CONFIG.CHUNK_LENGTH+24),M.sand);
+  beach.rotation.x=-Math.PI/2;beach.rotation.z=f.angle;
+  beach.position.set(f.cx-f.rightX*(rw/2+18),f.y-0.7,(f.z-chunkCenter)-f.rightZ*(rw/2+18));
+  parent.add(beach);
+  // White sea-foam surf line
+  const foam=new THREE.Mesh(new THREE.PlaneGeometry(4.5,CONFIG.CHUNK_LENGTH+24),M.white);
+  foam.rotation.x=-Math.PI/2;foam.rotation.z=f.angle;
+  foam.position.set(f.cx-f.rightX*(rw/2+32),f.y-1.45,(f.z-chunkCenter)-f.rightZ*(rw/2+32));
+  parent.add(foam);
+  if(midM>135000&&midM<137500){
+   const wf=new THREE.Group();
+   addBox(wf,8,22,6,M.hillRockCut,0,11,0);
+   addBox(wf,3.0,21,0.5,M.headLampOn,0,11,3.1);
+   addBox(wf,5.5,0.5,3.5,M.lake,0,0.3,4.2);
+   placeAtRoadNormal(wf,midM,chunkCenter,rw/2+14,0,-Math.PI/2);
+   parent.add(wf);
+   createBengaliRoadsideBoard(parent,midM,chunkCenter,"হিমছড়ি ঝরনা ও জাতীয় উদ্যান",1);
+  }
+  if(midM>141000){
+   for(let cr=0;cr<5;cr++){
+    const rock=new THREE.Mesh(sphereGeo,M.black);
+    const sz=1.2+seeded(midM+cr)*1.4;
+    rock.scale.set(sz*1.4,sz*0.65,sz*1.2);
+    placeAtRoadNormal(rock,midM-60+cr*30,chunkCenter,-(rw/2+24+seeded(cr)*8),-1.1);
+    parent.add(rock);
+   }
+  }
+ }
+ // Bandarban Golden Temple (Buddha Dhatu Jadi) & Nilgiri Cloud Viewpoint (~109,400m)
+ if(endM>108700&&startM<110300){
+  const midB=(Math.max(startM,108700)+Math.min(endM,110300))*0.5;
+  const gTemple=new THREE.Group();
+  createMountainHill(gTemple,0,0,0,109400,{radX:24,radY:32,radZ:22,chunkCenter});
+  addBox(gTemple,8,5,8,M.gold,0,32,0);
+  const spire=new THREE.Mesh(coneGeo,M.gold);
+  spire.scale.set(3.5,8.0,3.5);spire.position.set(0,38.5,0);gTemple.add(spire);
+  placeAtRoadNormal(gTemple,midB,chunkCenter,-(getZoneRoadWidth(midB)/2+48));
+  parent.add(gTemple);
+  createBengaliRoadsideBoard(parent,midB,chunkCenter,"বান্দরবান স্বর্ণমন্দির ও নীলগিরি মেঘের রাজ্য",-1);
+ }
+ // Betbunia Satellite Earth Station Dish (~56,000m)
+ if(56000>=startM&&56000<endM){
+  const dish=new THREE.Group();
+  addCylinder(dish,1.4,6.0,M.white,0,3,0);
+  const bowl=new THREE.Mesh(sphereGeo,M.white);
+  bowl.scale.set(5.5,1.8,5.5);bowl.position.set(0,7.2,0);bowl.rotation.x=-0.55;
+  dish.add(bowl);
+  placeAtRoadNormal(dish,56000,chunkCenter,-(getZoneRoadWidth(56000)/2+24));
+  parent.add(dish);
+  createBengaliRoadsideBoard(parent,56000,chunkCenter,"বেতবুনিয়া ভূ-উপগ্রহ কেন্দ্র");
  }
 
- // Anderkilla / Jamiatul Falah Mosque Silhouette (around 4,500m & 12,200m)
- for(const mm of [4500,12200]){
+ // Anderkilla Shahi Mosque (1,550m) & Jamiatul Falah Mosque (8,650m)
+ for(const mm of [1550,8650]){
   if(mm<startM||mm>=endM)continue;
   const mosque=new THREE.Group();
   addBox(mosque,16,7.5,14,M.white,0,3.75,0);
@@ -12716,9 +13504,9 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
   parent.add(mosque);
  }
 
- // CRB / Tigerpass Century-Old Sirish Canopy, Dual Tiger Sculptures & CRB Red-Brick Colonial Arches (7.0km - 9.8km)
- if(endM>7000&&startM<9800){
-  const mid=(Math.max(startM,7000)+Math.min(endM,9800))*.5;
+ // CRB / Tigerpass Century-Old Sirish Canopy, Dual Tiger Sculptures & CRB Red-Brick Colonial Arches (5.0km - 6.8km)
+ if(endM>5000&&startM<6800){
+  const mid=(Math.max(startM,5000)+Math.min(endM,6800))*.5;
   const tf=getRoadFrame(mid);
   const tlz=tf.z-chunkCenter;
   const trw=getZoneRoadWidth(mid);
@@ -12736,8 +13524,8 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
    }
   }
  }
- if(7450>=startM&&7450<endM){
-  const rw=getZoneRoadWidth(7450);
+ if(5480>=startM&&5480<endM){
+  const rw=getZoneRoadWidth(5480);
   for(const side of [-1,1]){
    const tg=new THREE.Group();
    addBox(tg,2.8,2.2,4.2,M.flyoverConcrete,0,1.1,0);
@@ -12745,7 +13533,7 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
    addBox(tg,1.1,1.1,2.6,M.amber,0,2.9,0);
    addBox(tg,0.9,0.9,0.9,M.amber,0,3.6,1.1);
    for(let st=-2;st<=2;st++)addBox(tg,1.15,0.8,0.16,M.black,0,2.95,st*0.42);
-   placeAtRoadNormal(tg,7450,chunkCenter,side*(rw/2+4.5));
+   placeAtRoadNormal(tg,5480,chunkCenter,side*(rw/2+4.5));
    parent.add(tg);
   }
   const crb=new THREE.Group();
@@ -12754,47 +13542,47 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
   }
   addBox(crb,11.5,1.2,1.4,M.buildingTerra,0,5.8,0);
   addBox(crb,11.8,0.3,1.5,M.white,0,6.5,0);
-  placeAtRoadNormal(crb,7472,chunkCenter,-(rw/2+14),0,Math.PI/2);
+  placeAtRoadNormal(crb,5510,chunkCenter,-(rw/2+14),0,Math.PI/2);
   parent.add(crb);
  }
 
- // WASA Circle Roundabout Fountain (15,480m)
- if(15480>=startM&&15480<endM){
+ // WASA Circle Roundabout Fountain (8,780m)
+ if(8780>=startM&&8780<endM){
   const ftn=new THREE.Group();
   addCylinder(ftn,5.2,0.7,M.flyoverConcrete,0,0.35,0);
   addCylinder(ftn,4.6,0.2,M.lake,0,0.72,0);
   addCylinder(ftn,1.4,2.4,M.white,0,1.4,0);
   addCylinder(ftn,0.45,3.2,M.lamp,0,2.8,0);
-  placeAtRoadNormal(ftn,15480,chunkCenter,getZoneRoadWidth(15480)/2+11);
+  placeAtRoadNormal(ftn,8780,chunkCenter,getZoneRoadWidth(8780)/2+11);
   parent.add(ftn);
  }
 
- // Glowing Sanmar / GEC Glass Towers at Night (19,400m)
- if(19400>=startM&&19400<endM){
+ // Glowing Sanmar / GEC Glass Towers at Night (10,450m)
+ if(10450>=startM&&10450<endM){
   const isLit=(timeOfDay==="night"||timeOfDay==="evening");
   const tower=new THREE.Group();
   addBox(tower,14,44,14,M.buildingComm,0,22,0);
   addBox(tower,14.4,0.8,14.4,isLit?M.lamp:M.gold,0,43.6,0);
   addBox(tower,14.2,1.6,14.2,isLit?M.windowLight:M.steel,0,28,0);
-  placeAtRoadNormal(tower,19400,chunkCenter,-(getZoneRoadWidth(19400)/2+18));
+  placeAtRoadNormal(tower,10450,chunkCenter,-(getZoneRoadWidth(10450)/2+18));
   parent.add(tower);
  }
 
- // Chittagong University (CU) 1 No. Gate Arch (45,500m)
- if(45500>=startM&&45500<endM){
+ // Chittagong University (CU) 1 No. Gate Arch (26,500m)
+ if(26500>=startM&&26500<endM){
   const cuGate=new THREE.Group();
   addBox(cuGate,1.4,8.0,1.4,M.white,-5.5,4.0,0);
   addBox(cuGate,1.4,8.0,1.4,M.white,5.5,4.0,0);
   addBox(cuGate,13.5,1.8,1.6,M.green,0,7.6,0);
   addBox(cuGate,13.7,0.3,1.7,M.gold,0,8.6,0);
-  placeAtRoadNormal(cuGate,45500,chunkCenter,getZoneRoadWidth(45500)/2+10,0,-Math.PI/2);
+  placeAtRoadNormal(cuGate,26500,chunkCenter,getZoneRoadWidth(26500)/2+10,0,-Math.PI/2);
   parent.add(cuGate);
-  createBengaliRoadsideBoard(parent,45500,chunkCenter,"চট্টগ্রাম বিশ্ববিদ্যালয় ১ নং গেট");
+  createBengaliRoadsideBoard(parent,26500,chunkCenter,"চট্টগ্রাম বিশ্ববিদ্যালয় ১ নং গেট");
  }
 
- // Halda River Bridge (50,500m)
- if(50500>=startM&&50500<endM){
-  const rw=getZoneRoadWidth(50500);
+ // Halda River Bridge (34,200m)
+ if(34200>=startM&&34200<endM){
+  const rw=getZoneRoadWidth(34200);
   const halda=new THREE.Group();
   const river=new THREE.Mesh(new THREE.PlaneGeometry(240,36),M.lake);
   river.rotation.x=-Math.PI/2;
@@ -12804,7 +13592,7 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
    addBox(halda,0.5,1.4,38,M.flyoverConcrete,side*(rw/2+0.4),0.7,0);
    addBox(halda,0.55,0.2,38,M.gold,side*(rw/2+0.4),1.45,0);
   }
-  placeAtRoadNormal(halda,50500,chunkCenter,0);
+  placeAtRoadNormal(halda,34200,chunkCenter,0);
   parent.add(halda);
  }
 
@@ -12880,8 +13668,8 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
    BANGLADESH RAILWAY — LAL-SABUJ CROSSING SYSTEM
    ========================================================= */
 const railwayCrossings=[
- {id:"rail_battali",name:"BATTALI RAILWAY CROSSING",meters:6400},
- {id:"rail_sholoshahar",name:"SHOLOSHOHAR RAILWAY CROSSING",meters:25800}
+ {id:"rail_battali",name:"BATTALI / CRB RAILWAY CROSSING",meters:4700},
+ {id:"rail_sholoshahar",name:"SHOLOSHOHAR RAILWAY CROSSING",meters:12900}
 ];
 let railwaySystemBuilt=false;
 let worldRailGroup=null;
@@ -13239,9 +14027,44 @@ function updatePolicePursuit(dt){
    triggerEchallanPopup();
   }
  }
- // Police Roadblock alert at >= 75% heat
- if(policeHeat>=75&&Math.floor(distance/900)!==Math.floor((distance-2)/900)){
-  showToast("🚧 POLICE ROADBLOCK AHEAD • WATCH BARRICADES!");
+ // Physical 3D CMP Police Roadblock at >= 75% heat
+ if(policeHeat>=75&&!onFlyover&&!activeBranch&&!activeRoadblock){
+  const rbM=distance+240;
+  const rf=getRoadFrame(rbM);
+  const rbGroup=new THREE.Group();
+  const gapSide=(Math.random()>0.5?1:-1);
+  for(const lat of [-8.5,-4.5,4.5,8.5]){
+   if(Math.sign(lat)===gapSide&&Math.abs(lat)>6.0)continue; // narrow escape gap on outer shoulder
+   addBox(rbGroup,2.8,1.05,0.65,M.policeBlue,lat,0.52,0);
+   addBox(rbGroup,2.85,0.22,0.68,M.white,lat,0.75,0);
+   addCylinder(rbGroup,0.22,0.75,M.orangeCone,lat,0.38,0.9);
+  }
+  const bL=addBox(rbGroup,0.4,0.18,0.24,M.policeBeaconBlue,-3.2,1.2,0);
+  const bR=addBox(rbGroup,0.4,0.18,0.24,M.policeBeaconRed,3.2,1.2,0);
+  policeCarLights.push({blue:bL,red:bR});
+  rbGroup.position.set(rf.cx,rf.y,rf.z);
+  rbGroup.rotation.y=rf.angle;
+  scene.add(rbGroup);
+  activeRoadblock={group:rbGroup,meters:rbM,gapSide,hit:false};
+  showToast("🚧 CMP POLICE ROADBLOCK AHEAD • FIND THE SHOULDER GAP!");
+ }
+ if(activeRoadblock){
+  if(Math.abs(distance-activeRoadblock.meters)<2.6&&!onFlyover&&!activeRoadblock.hit){
+   const inGap=(Math.sign(roadOffset)===activeRoadblock.gapSide&&Math.abs(roadOffset)>6.0);
+   if(!inGap){
+    activeRoadblock.hit=true;
+    handleCollision(Math.abs(speed)*0.85+22,player.position.x,player.position.z);
+    showToast("🚓 SMASHED THROUGH POLICE BARRICADE!");
+   }else{
+    coins+=250;updateStats();
+    activeRoadblock.hit=true;
+    showToast("🔥 CLEAN ROADBLOCK EVASION +250 BDT");
+   }
+  }
+  if(Math.abs(distance-activeRoadblock.meters)>320||policeHeat<25){
+   disposeGroup(activeRoadblock.group);
+   activeRoadblock=null;
+  }
  }
 }
 
@@ -13286,8 +14109,16 @@ function updateCrossTraffic(dt){
   for(let i=0;i<2;i++){
    const g=new THREE.Group();
    const mat=getTrafficPaintMat(i===0?0x1f7a48:0xd4ad32);
-   addBox(g,1.8,1.1,3.6,mat,0,0.7,0);
-   addBox(g,1.5,0.6,1.8,M.glass,0,1.4,0);
+   addBox(g,1.8,0.85,3.7,mat,0,0.68,0);
+   addBox(g,1.5,0.62,1.85,M.glass,0,1.35,0);
+   for(const wx of [-0.9,0.9])for(const wz of [-1.2,1.2]){
+    const w=new THREE.Mesh(cylGeo,rubber);
+    w.scale.set(0.35,0.16,0.35);w.rotation.z=Math.PI/2;w.position.set(wx,0.35,wz);g.add(w);
+   }
+   for(const lx of [-0.6,0.6]){
+    addBox(g,0.28,0.14,0.06,M.trafficHead,lx,0.72,-1.86);
+    addBox(g,0.28,0.14,0.06,M.trafficTail,lx,0.72,1.86);
+   }
    scene.add(g);
    crossTrafficPool.push({group:g,lat:(i===0?-32:32),dir:(i===0?1:-1),spd:11+i*3});
   }
@@ -13339,9 +14170,10 @@ function updateAmbulanceDoppler(dist,approachDir,ambSpeed){
 
 const passengerStops=[
  {name:"NEW MARKET",meters:200},
- {name:"GEC CIRCLE",meters:19500},
- {name:"MURADPUR",meters:28500},
- {name:"BAHADDARHAT",meters:33500}
+ {name:"CHAWKBAZAR",meters:3200},
+ {name:"GEC CIRCLE",meters:10500},
+ {name:"MURADPUR",meters:14500},
+ {name:"BAHADDARHAT",meters:16800}
 ];
 let activePassenger=null;
 function updatePassengerSystem(){
@@ -14224,6 +15056,15 @@ if($("rangamatiUTurnBtn")){
   showToast("🔄 U-TURN COMPLETE • DRIVING BACK TO CHATTOGRAM!");
  });
 }
+if($("rangamatiCoxBtn")){
+ $("rangamatiCoxBtn").addEventListener("click",()=>{
+  $("rangamatiLoopOverlay").classList.add("hidden");
+  relocatePlayerTo(96000,{roadOffset:-6.8,branch:null,onFlyoverDeck:false});
+  gpsDestinationIndex=locations.length-1;
+  rebuildGpsRoute();drawMap();saveGame();resumeGame();
+  showToast("🌊 ENTERING SOUTH CHATTOGRAM → COX'S BAZAR MARINE DRIVE!");
+ });
+}
 if($("rangamatiFreeRoamBtn")){
  $("rangamatiFreeRoamBtn").addEventListener("click",()=>{
   $("rangamatiLoopOverlay").classList.add("hidden");
@@ -14233,7 +15074,450 @@ if($("rangamatiFreeRoamBtn")){
 }
 
 
+/* =========================================================
+   INTERACTIVE FULL-SCREEN CHATTOGRAM MAP & CAREER DISPATCH
+   ========================================================= */
+let fullMapPanX=0,fullMapPanY=0,fullMapZoom=1.0,fullMapSelectedNode=null;
+let fullMapDrag=false,fullMapLastX=0,fullMapLastY=0,fullMapPinNodes=[];
+
+function openFullMap(){
+ if(!$("fullMapOverlay"))return;
+ if(running&&!paused)paused=true;
+ resetControls();
+ updateEngine();
+ fullMapPanX=0;fullMapPanY=0;fullMapZoom=1.0;fullMapSelectedNode=null;
+ $("fullMapSelectedInfo").textContent="Tap any location circle on the map to select it.";
+ $("fullMapOverlay").classList.remove("hidden");
+ drawFullChattogramMap();
+}
+
+function drawFullChattogramMap(){
+ const canvas=$("fullMapCanvas");
+ if(!canvas)return;
+ const ctx=canvas.getContext("2d");
+ const W=canvas.width,H=canvas.height;
+ ctx.clearRect(0,0,W,H);
+ ctx.fillStyle="#08131a";
+ ctx.fillRect(0,0,W,H);
+
+ // Subtle Bay of Bengal & Kaptai Lake water zones
+ ctx.fillStyle="rgba(16,66,94,0.45)";
+ ctx.beginPath();
+ ctx.ellipse(W*0.18+fullMapPanX,H*0.72+fullMapPanY,120*fullMapZoom,70*fullMapZoom,0,0,Math.PI*2);
+ ctx.fill();
+ ctx.beginPath();
+ ctx.ellipse(W*0.84+fullMapPanX,H*0.24+fullMapPanY,130*fullMapZoom,85*fullMapZoom,0.3,0,Math.PI*2);
+ ctx.fill();
+
+ const mapProj=(meters,latShift=0)=>{
+  const t=THREE.MathUtils.clamp(meters/145000,0,1);
+  const curve=Math.sin(t*Math.PI*2.4)*44;
+  const x=(W*0.10+t*(W*0.80)+curve+latShift)*fullMapZoom+fullMapPanX+(1-fullMapZoom)*W*0.5;
+  const y=(H*0.82-t*(H*0.64)+Math.cos(t*Math.PI*3)*22)*fullMapZoom+fullMapPanY+(1-fullMapZoom)*H*0.5;
+  return{x,y};
+ };
+
+ // Main Corridor
+ ctx.strokeStyle="#475569";ctx.lineWidth=8*Math.min(1.4,fullMapZoom);ctx.lineCap="round";
+ ctx.beginPath();
+ for(let m=0;m<=145000;m+=1000){
+  const p=mapProj(m);
+  if(m===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
+ }
+ ctx.stroke();
+
+ // Branch Spurs
+ BRANCH_ROUTES.forEach(br=>{
+  ctx.strokeStyle="#38bdf8";ctx.lineWidth=4*Math.min(1.4,fullMapZoom);
+  ctx.beginPath();
+  const p0=mapProj(br.entryM);
+  const pm=mapProj((br.entryM+br.exitM)*0.5,br.side*34);
+  const p1=mapProj(br.exitM);
+  ctx.moveTo(p0.x,p0.y);ctx.quadraticCurveTo(pm.x,pm.y,p1.x,p1.y);ctx.stroke();
+ });
+
+ // Active GPS Route Highlight
+ if(gpsDestinationIndex>=0){
+  const dObj=getPlaceByGpsValue(gpsDestinationIndex);
+  if(dObj){
+   const m0=Math.min(distance,dObj.meters),m1=Math.max(distance,dObj.meters);
+   ctx.strokeStyle="#39e682";ctx.lineWidth=4.5;
+   ctx.beginPath();
+   for(let m=m0;m<=m1;m+=600){
+    const p=mapProj(m);
+    if(m===m0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
+   }
+   ctx.stroke();
+  }
+ }
+
+ fullMapPinNodes=[];
+ // Locations
+ locations.forEach((loc,idx)=>{
+  const p=mapProj(loc.km*1000);
+  fullMapPinNodes.push({x:p.x,y:p.y,gpsVal:idx,place:getPlaceByGpsValue(idx)});
+  const isSel=fullMapSelectedNode&&fullMapSelectedNode.gpsVal===idx;
+  ctx.fillStyle=isSel?"#ffffff":"#39b970";
+  ctx.beginPath();ctx.arc(p.x,p.y,isSel?7:5,0,Math.PI*2);ctx.fill();
+  if(idx%2===0||isSel){
+   ctx.fillStyle="#e2e8f0";ctx.font="bold 10px Arial";ctx.textAlign="center";
+   ctx.fillText(loc.name,p.x,p.y-9);
+  }
+ });
+
+ // Branches
+ BRANCH_ROUTES.forEach((br,bi)=>{
+  const gpsVal=locations.length+bi;
+  const p=mapProj((br.entryM+br.exitM)*0.5,br.side*34);
+  fullMapPinNodes.push({x:p.x,y:p.y,gpsVal,place:getPlaceByGpsValue(gpsVal)});
+  const isSel=fullMapSelectedNode&&fullMapSelectedNode.gpsVal===gpsVal;
+  ctx.fillStyle=isSel?"#ffffff":"#38bdf8";
+  ctx.beginPath();ctx.arc(p.x,p.y,isSel?7:5.5,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="#bae6fd";ctx.font="bold 9px Arial";ctx.textAlign="center";
+  ctx.fillText(br.name.split(" ")[0],p.x,p.y+14);
+ });
+
+ // Petrol, Checkpoints, Tolls
+ petrolStations.forEach(ps=>{
+  const p=mapProj(ps.meters,-10);
+  ctx.fillStyle="#22c55e";ctx.fillRect(p.x-3,p.y-3,6,6);
+ });
+ policeCheckpoints.forEach(cp=>{
+  const p=mapProj(cp.meters,10);
+  ctx.fillStyle="#3b82f6";ctx.fillRect(p.x-3,p.y-3,6,6);
+ });
+ tollPlazas.forEach(tp=>{
+  const p=mapProj(tp.meters,12);
+  ctx.fillStyle="#f2d477";ctx.fillRect(p.x-3.5,p.y-3.5,7,7);
+ });
+
+ // Player Pin
+ const pp=mapProj(distance);
+ ctx.fillStyle="#facc15";ctx.strokeStyle="#000";ctx.lineWidth=2;
+ ctx.beginPath();ctx.arc(pp.x,pp.y,7.5,0,Math.PI*2);ctx.fill();ctx.stroke();
+}
+
+if($("fullMapBtn"))$("fullMapBtn").addEventListener("click",openFullMap);
+if($("fullMapCloseBtn"))$("fullMapCloseBtn").addEventListener("click",()=>{
+ $("fullMapOverlay").classList.add("hidden");
+ if(running)resumeGame();
+});
+if($("fullMapNavBtn"))$("fullMapNavBtn").addEventListener("click",()=>{
+ if(!fullMapSelectedNode){showToast("SELECT A LOCATION PIN FIRST");return;}
+ gpsDestinationIndex=fullMapSelectedNode.gpsVal;
+ rebuildGpsRoute();drawMap();saveGame();
+ $("fullMapOverlay").classList.add("hidden");
+ if(running)resumeGame();
+ showToast("🧭 GPS SET TO "+fullMapSelectedNode.place.name);
+});
+if($("fullMapTravelBtn"))$("fullMapTravelBtn").addEventListener("click",()=>{
+ if(!fullMapSelectedNode){showToast("SELECT A LOCATION PIN FIRST");return;}
+ const pl=fullMapSelectedNode.place;
+ if(!initialized)initializeWorld();
+ teleportToPlace(pl);
+ $("fullMapOverlay").classList.add("hidden");
+ if(!running)startGame();else resumeGame();
+ showToast("📍 ARRIVED AT "+pl.name);
+});
+
+const fmCanvas=$("fullMapCanvas");
+if(fmCanvas){
+ fmCanvas.addEventListener("pointerdown",e=>{
+  fullMapDrag=true;fullMapLastX=e.clientX;fullMapLastY=e.clientY;
+  const r=fmCanvas.getBoundingClientRect();
+  const cx=(e.clientX-r.left)*(fmCanvas.width/r.width);
+  const cy=(e.clientY-r.top)*(fmCanvas.height/r.height);
+  let best=null,bestD=22;
+  for(const node of fullMapPinNodes){
+   const d=Math.hypot(node.x-cx,node.y-cy);
+   if(d<bestD){bestD=d;best=node;}
+  }
+  if(best){
+   fullMapSelectedNode=best;
+   $("fullMapSelectedInfo").textContent=`SELECTED: ${best.place.name} (${best.place.bn}) • ${best.place.km.toFixed(1)} KM`;
+   drawFullChattogramMap();
+  }
+ });
+ fmCanvas.addEventListener("pointermove",e=>{
+  if(!fullMapDrag)return;
+  fullMapPanX+=(e.clientX-fullMapLastX);
+  fullMapPanY+=(e.clientY-fullMapLastY);
+  fullMapLastX=e.clientX;fullMapLastY=e.clientY;
+  drawFullChattogramMap();
+ });
+ window.addEventListener("pointerup",()=>{fullMapDrag=false;});
+ fmCanvas.addEventListener("wheel",e=>{
+  e.preventDefault();
+  fullMapZoom=THREE.MathUtils.clamp(fullMapZoom+(e.deltaY<0?0.15:-0.15),0.75,2.6);
+  drawFullChattogramMap();
+ },{passive:false});
+}
+
+/* CHATTOGRAM RIDE-SHARE & CARGO DISPATCH CONTRACTS */
+const CAREER_CONTRACTS=[
+ {id:"c_gec_ride",title:"🚕 VIP Ride: New Market → GEC Circle",desc:"Smooth executive passenger drop-off",fromM:200,toM:10500,fare:950},
+ {id:"c_chawk_ride",title:"🚕 Express Ride: Chawkbazar → Bahaddarhat",desc:"City rush hour ride-share contract",fromM:3200,toM:16800,fare:1200},
+ {id:"c_cu_bus",title:"🚌 Shuttle Duty: 2 No. Gate → CU 1 No. Gate",desc:"University commuter shuttle run",fromM:12500,toM:26500,fare:1850},
+ {id:"c_port_cargo",title:"🚚 Port Cargo: Oxygen → Hathazari → Raozan",desc:"Heavy commercial freight delivery",fromM:21000,toM:44000,fare:3200},
+ {id:"c_hill_tour",title:"🏔️ Tourist Charter: Betbunia → Rangamati Lake",desc:"Scenic hill charter to Kaptai Lake",fromM:56000,toM:78000,fare:4800},
+ {id:"c_agrabad_corp",title:"🏢 Corporate Drop: New Market → Agrabad WTC",desc:"Morning financial district commute",fromM:200,toM:4100,fare:750},
+ {id:"c_patenga_sunset",title:"🌊 Beach Cruise: Tigerpass → Patenga & Parki",desc:"Coastal expressway & tunnel tourist ride",fromM:4900,toM:6200,fare:1100},
+ {id:"c_sitakunda_eco",title:"⛰️ Eco Tour: GEC → Bhatiari → Sitakunda Hills",desc:"North Chattogram hill & waterfall tour",fromM:10500,toM:14000,fare:1650},
+ {id:"c_kalurghat_freight",title:"🚛 Industrial Freight: Bahaddarhat → Kalurghat → Patiya",desc:"Heavy industrial corridor delivery",fromM:16800,toM:18400,fare:1400},
+ {id:"c_sangu_coach",title:"🚌 AC Coach: Patiya → Dohazari → Chakaria",desc:"South Chattogram N1 highway express",fromM:96000,toM:122000,fare:3600},
+ {id:"c_marine_drive",title:"🌊 Marine Drive Tour: Kolatoli → Himchari → Inani",desc:"Scenic Bay of Bengal coastal drive",fromM:130000,toM:143000,fare:5500},
+ {id:"c_bandarban_nilgiri",title:"☁️ Cloud Drive: Dohazari → Bandarban → Nilgiri",desc:"Climb into the Bandarban clouds & Golden Temple",fromM:104000,toM:110000,fare:4200}
+];
+
+function renderCareerContracts(){
+ const box=$("contractList");
+ if(!box)return;
+ box.innerHTML="";
+ $("activeContractBanner").textContent=activePassenger
+  ?`ACTIVE TRIP: ${activePassenger.from} → ${activePassenger.to} (${activePassenger.fare} BDT)`
+  :"Choose a ride-share or cargo contract across Chattogram:";
+ CAREER_CONTRACTS.forEach(c=>{
+  const card=document.createElement("div");
+  card.className="contract-card";
+  card.innerHTML=`<strong>${c.title}</strong><small>${c.desc} • Reward: ${c.fare.toLocaleString()} BDT</small><button class="mission-select-btn">ACCEPT & START</button>`;
+  card.querySelector("button").addEventListener("click",()=>{
+   activePassenger={from:c.title.split(":")[1]?.split("→")[0]?.trim()||"START",to:c.title.split("→")[1]?.trim()||"DEST",destMeters:c.toM,fare:c.fare,startCrashes:missionState.crashes};
+   if(!initialized)initializeWorld();
+   relocatePlayerTo(c.fromM,{roadOffset:-6.8,branch:null,onFlyoverDeck:false});
+   const targetLocIdx=locations.findIndex(l=>Math.abs(l.km*1000-c.toM)<1500);
+   if(targetLocIdx>=0){gpsDestinationIndex=targetLocIdx;rebuildGpsRoute();}
+   $("careerAppOverlay").classList.add("hidden");
+   if(!running)startGame();else resumeGame();
+   showToast(`📲 CONTRACT ACCEPTED: DRIVE TO ${activePassenger.to} (${c.fare} BDT)`);
+  });
+  box.appendChild(card);
+ });
+}
+if($("careerAppBtn"))$("careerAppBtn").addEventListener("click",()=>{
+ if(running&&!paused)paused=true;
+ resetControls();updateEngine();
+ renderCareerContracts();
+ $("careerAppOverlay").classList.remove("hidden");
+});
+if($("careerAppCloseBtn"))$("careerAppCloseBtn").addEventListener("click",()=>{
+ $("careerAppOverlay").classList.add("hidden");
+ if(running)resumeGame();
+});
+
+/* =========================================================
+   CHATTOGRAM AMBIENT WILDLIFE (BIRDS & NIGHT FIREFLIES)
+   ========================================================= */
+function createAmbientWildlife(){
+ if(ambientCritters.length)return;
+ for(let i=0;i<18;i++){
+  const isFirefly=(i>=10);
+  const mesh=new THREE.Mesh(
+   boxGeo,
+   isFirefly?M.signalGreen:M.white
+  );
+  mesh.scale.set(isFirefly?0.10:0.42,isFirefly?0.10:0.10,isFirefly?0.10:0.22);
+  mesh.castShadow=false;mesh.receiveShadow=false;
+  scene.add(mesh);
+  ambientCritters.push({
+   mesh,
+   isFirefly,
+   offX:(Math.random()-0.5)*70,
+   offY:isFirefly?(1.2+Math.random()*3.5):(14+Math.random()*16),
+   offZ:(Math.random()-0.5)*110,
+   phase:Math.random()*Math.PI*2,
+   spd:isFirefly?(1.5+Math.random()*1.5):(6+Math.random()*5)
+  });
+ }
+}
+
+function updateAmbientWildlife(dt){
+ const isNightNow=(timeOfDay==="night"||timeOfDay==="evening");
+ const isStormNow=(weather==="thunderstorm"||weather==="kalboishakhi"||weather==="heavy_rain");
+ const tSec=performance.now()*0.001;
+ for(const c of ambientCritters){
+  if(c.isFirefly){
+   c.mesh.visible=isNightNow&&!isStormNow&&(distance>4800||activeBranch?.theme==="crb"||activeBranch?.theme==="foys");
+   if(!c.mesh.visible)continue;
+   c.phase+=dt*c.spd;
+   c.mesh.position.set(
+    player.position.x+c.offX+Math.sin(c.phase)*3.2,
+    playerY+c.offY+Math.cos(c.phase*1.4)*0.8,
+    player.position.z+c.offZ+Math.cos(c.phase)*3.2
+   );
+   c.mesh.visible=(Math.sin(tSec*5+c.phase)>-0.2);
+  }else{
+   c.mesh.visible=!isNightNow&&!isStormNow;
+   if(!c.mesh.visible)continue;
+   c.phase+=dt*0.8;
+   c.offZ+=c.spd*dt;
+   if(c.offZ>75)c.offZ=-95;
+   c.mesh.position.set(
+    player.position.x+c.offX+Math.sin(c.phase)*8,
+    playerY+c.offY+Math.sin(c.phase*3)*1.2,
+    player.position.z+c.offZ
+   );
+   c.mesh.scale.y=0.06+Math.abs(Math.sin(tSec*11+c.phase))*0.18;
+  }
+ }
+ // Deep Coastal Cargo Ship / Kaptai Ferry Horn near water zones
+ const nearWaterZone=(activeBranch?.theme==="beach"||activeBranch?.theme==="kaptai_dam"||distance>=58000);
+ if(nearWaterZone&&performance.now()-lastFerryHornTime>24000&&Math.random()<0.012){
+  lastFerryHornTime=performance.now();
+  playFerryShipHorn();
+ }
+ // Periodic Live Chattogram FM Traffic & Weather Bulletins when Radio is ON
+ if(radioPlaying&&performance.now()-lastRadioNewsTime>28000){
+  lastRadioNewsTime=performance.now();
+  const bulletins=[
+   "📻 সিএমপি ট্রাফিক আপডেট: নিউ মার্কেট ও বহদ্দারহাটে সতর্কতার সাথে গাড়ি চালান",
+   "📻 আবহাওয়া বার্তা: পতেঙ্গা ও কর্ণফুলী উপকূলে বাতাসের গতিবেগ বাড়ছে",
+   "📻 হাইওয়ে সতর্কতা: সীতাপাহাড় ও ঘাগড়া পাহাড়ি রাস্তায় লো-গিয়ারে চালান",
+   "📻 চট্টগ্রাম এফএম: আখতারুজ্জামান ফ্লাইওভারে যান চলাচল স্বাভাবিক আছে"
+  ];
+  showToast(bulletins[Math.floor(Math.random()*bulletins.length)]);
+ }
+}
+
+/* BUS-BAY PASSENGER BOARDING FOR BUS / COACH / LEGUNA / MICROBUS */
+function updateBusBayBoarding(){
+ const vType=vehicles[selectedVehicle]?.type||"car";
+ if(!["coach","minibus","leguna","microbus"].includes(vType))return;
+ if(Math.abs(speed)>5||performance.now()-lastBusBoardTime<12000)return;
+ for(const bm of BUS_STOP_METERS){
+  if(Math.abs(distance-bm)<18){
+   lastBusBoardTime=performance.now();
+   const count=2+Math.floor(Math.random()*5);
+   const fare=count*(vType==="coach"?65:35);
+   coins+=fare;
+   updateStats();
+   saveGame();
+   playTickSound(true);
+   showToast(`🚌 ${count} PASSENGERS BOARDED AT STOP • +${fare} BDT`);
+   break;
+  }
+ }
+}
+
+/* DYNAMIC AUTO CHATTOGRAM WEATHER PROGRESSION */
+const AUTO_WEATHER_SEQ=["clear","cloudy","overcast","rain","kalboishakhi","rain","fog"];
+function updateAutoWeatherCycle(dt){
+ if(weatherMode!=="auto")return;
+ weatherCycleClock+=dt;
+ if(weatherCycleClock>=75){
+  weatherCycleClock=0;
+  const nextIdx=(AUTO_WEATHER_SEQ.indexOf(weather)+1)%AUTO_WEATHER_SEQ.length;
+  weather=AUTO_WEATHER_SEQ[nextIdx];
+  applyEnvironment(true);
+  createRain();
+  showToast(`🌦️ WEATHER SHIFTING: ${weather.toUpperCase()}`);
+ }
+}
+
+function playFerryShipHorn(){
+ if(!audioContext||paused||!running)return;
+ try{
+  const now=audioContext.currentTime;
+  const bus=audioBuses.environment||audioContext.destination;
+  const g=audioContext.createGain();
+  g.gain.setValueAtTime(0.001,now);
+  g.gain.linearRampToValueAtTime(Math.max(0.004,0.05*sfxVolume),now+0.15);
+  g.gain.exponentialRampToValueAtTime(0.0005,now+1.75);
+  g.connect(bus);
+  for(const freq of [92,138]){
+   const osc=audioContext.createOscillator();
+   osc.type="sawtooth";
+   osc.frequency.setValueAtTime(freq,now);
+   osc.connect(g);
+   osc.start(now);
+   osc.stop(now+1.8);
+  }
+ }catch(_){}
+}
+
+function triggerHeadlightDipper(){
+ if(!running||paused)return;
+ const prevHL=headlights,prevHB=highBeam;
+ headlights=true;highBeam=true;syncHeadlightVisuals();playTickSound(true);
+ setTimeout(()=>{
+  headlights=prevHL;highBeam=prevHB;syncHeadlightVisuals();
+ },220);
+ const travelDir=getPlayerTravelDir();
+ for(const car of traffic){
+  if(!car.group.visible)continue;
+  const distZ=(car.z-player.position.z)*travelDir;
+  if(distZ>0&&distZ<55&&Math.abs(car.laneOffset-roadOffset)<3.5){
+   const carM=Math.max(0,-car.z);
+   const lanes=getTrafficLanes(car.direction,false,carM);
+   const alt=lanes.find(l=>Math.abs(l-car.targetLaneOffset)>1.5);
+   if(alt!==undefined&&isLaneSafeForChange(car,alt,false,carM)){
+    car.targetLaneOffset=alt;
+   }
+  }
+ }
+ showToast("🔦 DIPPER FLASH!");
+}
+
+if($("teaBreakBtn")){
+ $("teaBreakBtn").addEventListener("click",()=>{
+  if(Math.abs(speed)>5){showToast("STOP ROADSIDE FOR TONG CHA BREAK");return;}
+  if(coins<20){showToast("NEED 20 BDT FOR TONG CHA");return;}
+  coins-=20;
+  driverFatigue=0;
+  lastTeaBreakTime=performance.now();
+  updateStats();saveGame();playTickSound(true);
+  showToast("☕ গরম টং চা (-20 BDT) • DRIVER 100% FRESH!");
+ });
+}
+
+/* =========================================================
+   MEGA-UPDATE 3: KALBOISHAKHI WIND LEAVES & WATERFALL MIST
+   ========================================================= */
+function updateWindLeavesAndMist(dt){
+ const isSquall=(weather==="kalboishakhi"||weather==="thunderstorm"||weather==="heavy_rain");
+ const nearWaterfall=(Math.abs(distance-13500)<90||Math.abs(distance-136000)<140||(distance>=65000&&distance<=78000&&Math.floor(distance/900)!==Math.floor((distance-40)/900)));
+
+ if((isSquall||nearWaterfall)&&windLeafParticles.length<42){
+  const isMist=nearWaterfall&&!isSquall;
+  const m=acquireParticleMesh(isMist?M.white:(weather==="kalboishakhi"?M.krishnachuraTree:M.tree));
+  const sz=isMist?(0.45+Math.random()*0.4):(0.14+Math.random()*0.10);
+  m.scale.set(sz,isMist?sz*0.6:0.04,sz);
+  m.position.set(
+   player.position.x+(Math.random()-0.5)*34,
+   playerY+(isMist?(1.2+Math.random()*5):(0.8+Math.random()*6)),
+   player.position.z-12-Math.random()*36
+  );
+  windLeafParticles.push({
+   mesh:m,
+   vx:isMist?(Math.random()-0.5)*2.0:(weather==="kalboishakhi"?14:7),
+   vy:isMist?(1.8+Math.random()*1.6):(-0.6+Math.random()*1.4),
+   vz:isMist?(Math.random()-0.5)*2.0:(4+Math.random()*5),
+   life:isMist?1.1:1.6,
+   isMist
+  });
+ }
+
+ for(let i=windLeafParticles.length-1;i>=0;i--){
+  const p=windLeafParticles[i];
+  p.life-=dt;
+  if(p.life<=0){
+   releaseParticleMesh(p.mesh);
+   windLeafParticles.splice(i,1);
+   continue;
+  }
+  p.mesh.position.x+=p.vx*dt;
+  p.mesh.position.y+=p.vy*dt;
+  p.mesh.position.z+=p.vz*dt;
+  if(!p.isMist){
+   p.mesh.rotation.x+=dt*5;
+   p.mesh.rotation.z+=dt*4;
+  }else{
+   p.mesh.scale.multiplyScalar(1.015);
+  }
+ }
+}
+
 boot();
 </script>
 </body>
  </html>
+```
