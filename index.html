@@ -2346,7 +2346,7 @@ function projectToHighway(wx,wz,hintM){
 }
 
 function isClearOfRoadCorridor(worldX,worldZ,minClearance){
- for(let dz=-64;dz<=64;dz+=5){
+ for(let dz=-60;dz<=60;dz+=10){
   const checkZ=worldZ+dz;
   const checkM=Math.max(0,-checkZ);
   const rcx=getRoadCenterX(checkZ);
@@ -2361,7 +2361,7 @@ function isClearOfRoadCorridor(worldX,worldZ,minClearance){
    const ez=ef.z+ef.rightZ*elat;
    if(Math.hypot(worldX-ex,worldZ-ez)<5.4+minClearance)return false;
   }
-  if(typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"){
+  if(checkM>=12180&&checkM<=17120&&typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"){
    for(const lp of DRIVABLE_FLYOVER_LOOPS){
     if(checkM>=lp.mStart-20&&checkM<=lp.mEnd+20){
      const lt=THREE.MathUtils.clamp((checkM-lp.mStart)/Math.max(1,lp.mEnd-lp.mStart),0,1);
@@ -3189,7 +3189,7 @@ let mirrorRenderTick=0;
 let glbReflectiveMats=[];
 function renderOnce(){
  if(renderer&&scene&&camera){
-  const cubeInterval=graphicsQuality==="ultra"?60:90;
+  const cubeInterval=graphicsQuality==="ultra"?120:180;
   if((graphicsQuality==="ultra"||graphicsQuality==="high")&&running&&!paused&&cameraMode!==0){
    cubeCamTick=(cubeCamTick+1)%cubeInterval;
    if(cubeCamTick===1){
@@ -4066,7 +4066,7 @@ function disposeGroup(group){
   }
  }
  group.traverse(o=>{
-  if(!o.isMesh&&!o.isLine)return;
+  if(!o.isMesh&&!o.isLine&&!o.isSprite)return;
   if(o.geometry&&!protectedGeos.has(o.geometry)){
    o.geometry.dispose();
   }
@@ -7826,13 +7826,17 @@ function createTrafficVehicle(type,laneOffset,z,direction=1,useFlyover=false){
   trafBrakeLamps.push(tLamp);
   addBox(group,type==="BIKE"?.2:.32,.22,.09,M.trafficHead,side*w*.34,h*.62,-l/2-.05);
   if(type!=="RICKSHAW"){
-   const cGeo=new THREE.PlaneGeometry(2.6,12.5);
-   const cMat=new THREE.MeshBasicMaterial({
-    map:beamTexture,color:0xfff4cc,transparent:true,opacity:0.20,
-    blending:THREE.AdditiveBlending,depthWrite:false,
-    polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3
-   });
-   const cMesh=new THREE.Mesh(cGeo,cMat);
+   if(!window._sharedTrafficConeGeo){
+    window._sharedTrafficConeGeo=new THREE.PlaneGeometry(2.6,12.5);
+    protectedGeos.add(window._sharedTrafficConeGeo);
+    window._sharedTrafficConeMat=new THREE.MeshBasicMaterial({
+     map:beamTexture,color:0xfff4cc,transparent:true,opacity:0.20,
+     blending:THREE.AdditiveBlending,depthWrite:false,
+     polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3
+    });
+    protectedMats.add(window._sharedTrafficConeMat);
+   }
+   const cMesh=new THREE.Mesh(window._sharedTrafficConeGeo,window._sharedTrafficConeMat);
    cMesh.rotation.x=-Math.PI/2;
    cMesh.position.set(side*w*.30,0.055,-l/2-6.4);
    cMesh.visible=(timeOfDay==="night"||timeOfDay==="evening");
@@ -7990,6 +7994,7 @@ function createTraffic(){
 function clearTraffic(){
  for(const c of traffic)if(c&&c.group)disposeGroup(c.group);
  traffic=[];
+ if(typeof clearUltraTrafficPools==="function")clearUltraTrafficPools();
  if(typeof pursuitUnits!=="undefined")pursuitUnits.length=0;
  if(typeof crossTrafficPool!=="undefined"){
   for(const ct of crossTrafficPool){if(ct.group&&ct.group.parent)disposeGroup(ct.group);}
@@ -8360,6 +8365,18 @@ function updateTraffic(dt){
     if(leadAheadDist<0.9){
      car.speed=0;
      car.z=leadVehicle.z+car.direction*((car.length+leadVehicle.length)*0.5+0.95);
+    }
+   }
+  }
+
+  // Yield / slow down if VIP convoy is ahead in same lane
+  if(typeof activeVipConvoy!=="undefined"&&activeVipConvoy&&!carOnFlyover&&car.direction===-1){
+   const vipLeadM=activeVipConvoy.meters;
+   const vipRearM=activeVipConvoy.meters-9.5;
+   if(Math.abs(car.laneOffset-activeVipConvoy.lat)<(car.width*0.5+1.4)){
+    const vGap=(carMeters<vipRearM)?(vipRearM-carMeters):(vipLeadM-carMeters);
+    if(vGap>0&&vGap<28){
+     target=Math.min(target,Math.max(0,activeVipConvoy.speedMs*(vGap/28)));
     }
    }
   }
@@ -8817,15 +8834,17 @@ function updateHighwayEvents(dt){
   }
  }
 
- const nextBannerKey=activeBanner?`${activeBanner.text}|${activeBanner.cls}`:"";
- if(updateHighwayEvents._lastBannerKey!==nextBannerKey){
-  updateHighwayEvents._lastBannerKey=nextBannerKey;
-  if(activeBanner){
-   banner.style.display="block";
-   banner.textContent=activeBanner.text;
-   banner.className=activeBanner.cls;
-  }else{
-   banner.style.display="none";
+ if(!(railwayActive&&railwayActive.state!=="idle"&&railwayActive.state!=="clearing")){
+  const nextBannerKey=activeBanner?`${activeBanner.text}|${activeBanner.cls}`:"";
+  if(updateHighwayEvents._lastBannerKey!==nextBannerKey){
+   updateHighwayEvents._lastBannerKey=nextBannerKey;
+   if(activeBanner){
+    banner.style.display="block";
+    banner.textContent=activeBanner.text;
+    banner.className=activeBanner.cls;
+   }else{
+    banner.style.display="none";
+   }
   }
  }
 
@@ -10202,13 +10221,13 @@ function updateEngine(){
  const speedNorm=Math.min(1,absSpeed/170);
  const isWetWeather=(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm"||weather==="kalboishakhi");
  const isStormWeather=(weather==="heavy_rain"||weather==="thunderstorm"||weather==="kalboishakhi");
- const onBridgeAudio=!inTunnelAudio&&(areaNow.style==="bridge"||areaNow.zone==="sangu_bridge"||areaNow.zone==="karnaphuli"||currentSurfaceRoadState.onFlyover);
+ const onBridgeAudio=!inTunnelAudio&&(areaNow.zone==="dohazari"||Math.abs(distance-17900)<350||Math.abs(distance-34200)<180||currentSurfaceRoadState.onFlyover);
  const tunnelDamp=inTunnelAudio?0.25:1.0;
 
  if(tireRollGain&&tireRollFilter){
   const rollOn=active&&absSpeed>2.5&&!currentSurfaceRoadState.onDirt;
   const wearNoise=1+(tireWear/100)*0.35;
-  const surfacePitch=onBridgeAudio?1.18:(areaNow.style==="rural"?0.88:1.0);
+  const surfacePitch=onBridgeAudio?1.18:((areaNow.zone==="hathazari"||areaNow.zone==="raozan"||areaNow.zone==="dohazari")?0.88:1.0);
   tireRollFilter.frequency.setTargetAtTime((160+absSpeed*3.4)*surfacePitch,now,0.12);
   tireRollGain.gain.setTargetAtTime(rollOn?(0.004+speedNorm*0.022)*wearNoise*(onBridgeAudio?1.15:1.0)*sfxVolume:0,now,0.10);
  }
@@ -10268,9 +10287,9 @@ function updateEngine(){
 
  // 4. Context-Aware Bangladesh Environmental Audio (City vs Suburban vs Hill/Forest vs Lake/Coastal)
  const brTheme=activeBranch?.theme||"";
- const isMountainOrForest=(areaNow.style==="hill"||areaNow.style==="forest"||brTheme==="crb"||brTheme==="foys"||brTheme==="kaptai_dam"||brTheme==="hill"||brTheme==="forest"||brTheme==="sitakunda"||brTheme==="bandarban");
- const isWaterZone=(areaNow.zone==="kaptai"||areaNow.zone==="rangamati"||areaNow.zone==="cox"||areaNow.zone==="himchari"||areaNow.zone==="inani"||brTheme==="foys"||brTheme==="kaptai_dam"||brTheme==="beach"||brTheme==="patenga");
- const isSuburban=(areaNow.style==="rural"||areaNow.zone==="oxygen"||areaNow.zone==="hathazari"||areaNow.zone==="raozan");
+ const isMountainOrForest=(areaNow.style==="mountain"||areaNow.style==="foothills"||areaNow.style==="hill_urban"||areaNow.zone==="chunati"||brTheme==="crb"||brTheme==="foys"||brTheme==="kaptai_dam"||brTheme==="sitakunda"||brTheme==="bandarban");
+ const isWaterZone=(areaNow.zone==="kaptai"||areaNow.zone==="rangamati"||areaNow.zone==="coxsbazar"||areaNow.zone==="marinedrive"||areaNow.zone==="inani"||brTheme==="foys"||brTheme==="kaptai_dam"||brTheme==="beach");
+ const isSuburban=(areaNow.style==="suburban"||areaNow.zone==="oxygen"||areaNow.zone==="hathazari"||areaNow.zone==="raozan");
  const urbanWeight=isMountainOrForest?0.05:(isSuburban?0.42:1.0);
  const forestWeight=isMountainOrForest?1.0:(isSuburban?0.45:0.08);
  const waterWeight=isWaterZone?1.0:0.0;
@@ -10714,9 +10733,9 @@ function updatePlayerStep(dt,isFinalStep){
  currentSurfaceRoadState.onDirt=onDirtShoulder;
  currentSurfaceRoadState.inPuddle=inPuddle;
  currentSurfaceRoadState.onFlyover=onFlyover;
- const isRural=(area.style==="rural"||(activeBranch&&activeBranch.theme&&activeBranch.theme.includes("rural")));
- const isCoastal=(area.zone==="cox"||area.zone==="himchari"||area.zone==="inani");
- const onBridge=!onFlyover&&(area.style==="bridge"||area.zone==="sangu_bridge"||area.zone==="karnaphuli");
+ const isRural=(area.zone==="hathazari"||area.zone==="raozan"||area.zone==="dohazari");
+ const isCoastal=(area.zone==="coxsbazar"||area.zone==="marinedrive"||area.zone==="inani"||(activeBranch&&activeBranch.theme==="beach"));
+ const onBridge=!onFlyover&&(area.zone==="dohazari"||Math.abs(distance-17900)<350||Math.abs(distance-34200)<180);
  let targetSurfaceGrip=1.0;
  if(inPuddle)targetSurfaceGrip=0.48;
  else if(onDirtShoulder)targetSurfaceGrip=(driveMode==="offroad")?0.78:0.62;
@@ -11056,10 +11075,10 @@ function updatePlayerStep(dt,isFinalStep){
       branchSteerPrompted=br.id;
       showToast(`↰ ${br.name} (${br.bn}) • STEER ${br.side<0?"LEFT":"RIGHT"} OR STAY STRAIGHT`);
      }
-     if(prevBranch!==br&&distance>=br.entryM+25){
+     if(prevBranch!==br&&distance>=br.entryM+15){
       const brLat=getBranchLateralOffset(br,THREE.MathUtils.clamp(distance,br.entryM,br.exitM));
       const distToBranch=Math.abs(mainOffset-brLat);
-      if(Math.abs(brLat)>mainHalfW+0.2&&(mainOffset*br.side)>(mainHalfW-0.8)&&distToBranch<6.2){
+      if((mainOffset*br.side)>(mainHalfW-2.4)&&distToBranch<6.8){
        activeBranch=br;
        roadOffset=THREE.MathUtils.clamp(mainOffset-brLat,-5.5,5.5);
        if(turnSignal===br.side){coins+=75;showToast(`✅ ENTERED ${br.name} • +75 BDT SIGNAL BONUS`);}
@@ -11247,20 +11266,22 @@ function updatePlayerStep(dt,isFinalStep){
   carDirt=Math.min(100,carDirt+1.8*dt);
   if(Math.random()<0.15)spawnImpactParticles(player.position.x,player.position.z,1,false);
  }
- let branchMouthExtra=0;
+ let leftBranchMouthExtra=0,rightBranchMouthExtra=0;
  if(!activeBranch&&!onFlyover){
   for(const br of BRANCH_ROUTES){
    if((distance>=br.entryM-12&&distance<=br.entryM+180)||(distance>=br.exitM-120&&distance<=br.exitM+20)){
     const brLat=getBranchLateralOffset(br,THREE.MathUtils.clamp(distance,br.entryM,br.exitM));
-    branchMouthExtra=Math.max(branchMouthExtra,Math.abs(brLat)+5.8-activeRoadW/2);
+    const extra=Math.max(0,Math.abs(brLat)+5.8-activeRoadW/2);
+    if(br.side<0)leftBranchMouthExtra=Math.max(leftBranchMouthExtra,extra);
+    else rightBranchMouthExtra=Math.max(rightBranchMouthExtra,extra);
    }
   }
  }
  const nearExpRamp=(distance>=3690&&distance<=3860)||(distance>=6940&&distance<=7110);
  const expresswayExtra=(onExpresswayViaduct||nearExpRamp)?16.5:0;
  const vehEdgePad=Math.min(0.6,playerVehicleDims.halfW*0.35);
- const leftLimit=activeRoadW/2+0.65-vehEdgePad+leftExtra+branchMouthExtra+expresswayExtra;
- const roadLimit=activeRoadW/2+0.65-vehEdgePad;
+ const leftLimit=activeRoadW/2+0.65-vehEdgePad+leftExtra+leftBranchMouthExtra+expresswayExtra;
+ const roadLimit=activeRoadW/2+0.65-vehEdgePad+rightBranchMouthExtra;
  if(onExpresswayViaduct){
   const vCenter=getExpresswayLateralCenter(distance,activeRoadW);
   const vMin=vCenter-3.4,vMax=vCenter+3.4;
@@ -11271,7 +11292,8 @@ function updatePlayerStep(dt,isFinalStep){
   roadOffset=roadLimit;
   lateralVel=Math.min(0,lateralVel)*0.25;
   velocityX=lateralVel;
-  carHeading=THREE.MathUtils.lerp(carHeading,alignAngle,0.08);
+  const angDiffR=Math.atan2(Math.sin(alignAngle-carHeading),Math.cos(alignAngle-carHeading));
+  carHeading+=angDiffR*0.08;
   speed*=.97;
   if(Math.abs(speed)>36&&performance.now()-lastCollision>950){
    handleCollision(Math.abs(speed)*0.35,player.position.x,player.position.z);
@@ -11281,7 +11303,8 @@ function updatePlayerStep(dt,isFinalStep){
   roadOffset=-leftLimit;
   lateralVel=Math.max(0,lateralVel)*0.25;
   velocityX=lateralVel;
-  carHeading=THREE.MathUtils.lerp(carHeading,alignAngle,0.08);
+  const angDiffL=Math.atan2(Math.sin(alignAngle-carHeading),Math.cos(alignAngle-carHeading));
+  carHeading+=angDiffL*0.08;
   speed*=.97;
   if(Math.abs(speed)>36&&performance.now()-lastCollision>950){
    handleCollision(Math.abs(speed)*0.35,player.position.x,player.position.z);
@@ -13589,6 +13612,7 @@ function initializeWorld(){
  applyGraphics();
  updateWorld();
  createRailwaySystem();
+ if(typeof ensureCUShuttleTrain==="function")ensureCUShuttleTrain();
  createAmbientWildlife();
  createTraffic();
  updateLocation();
@@ -14742,11 +14766,12 @@ function makeRailCoach(parent,isLocomotive,index){
   addBox(car,2.25,1.05,2.2,M.trainGlass,0,3.05,-bodyLength*.27);
   addBox(car,2.85,.38,.35,M.trainGold,0,1.95,bodyLength*.5);
   addBox(car,1.6,.48,.18,M.trainGold,0,2.85,bodyLength*.5+.06);
-  const lamp=addBox(car,.28,.3,.12,M.lamp,0,2.55,bodyLength*.5+.12);
+  const lamp=addBox(car,.28,.3,.12,M.headLampOn,0,2.55,bodyLength*.5+.12,false);
   lamp.userData.headlamp=true;
-  const trainHeadlight=new THREE.PointLight(0xffe8ad,2.2,38,2);
-  trainHeadlight.position.set(0,2.55,bodyLength*.5+.28);
-  car.add(trainHeadlight);
+  const beam=new THREE.Mesh(new THREE.PlaneGeometry(3.4,14),new THREE.MeshBasicMaterial({map:beamTexture,color:0xfff3c4,transparent:true,opacity:0.45,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+  beam.rotation.x=-Math.PI/2;
+  beam.position.set(0,0.45,bodyLength*.5+7.0);
+  car.add(beam);
   addBox(car,.24,.24,.18,M.black,0,1.1,bodyLength*.5+.12);
   for(const side of [-1,1]){
    addBox(car,.08,.72,1.25,M.trainGlass,side*1.44,3.12,-3.3);
@@ -14818,7 +14843,7 @@ function createRailwaySystem(){
 
   addBox(crossingGroup,470,.20,4.2,M.rockFace,0,.02,0);
   for(let x=-230;x<=230;x+=2.2){
-   addBox(crossingGroup,1.85,.16,2.0,M.railSleeper,x,.18,0);
+   addBox(crossingGroup,1.85,.16,2.0,M.railSleeper,x,.18,0,false);
   }
   for(const railZ of [-.72,.72]){
    addBox(crossingGroup,470,.20,.17,M.railSteel,0,.34,railZ);
@@ -15273,7 +15298,7 @@ function updatePassengerSystem(){
 }
 
 function updatePooledStreetLights(){
- const activeLights=graphicsQuality==="low"?2:(graphicsQuality==="medium"?4:8);
+ const activeLights=graphicsQuality==="low"?1:(graphicsQuality==="medium"?2:(graphicsQuality==="high"?3:4));
  if(activeLights===0||streetLightFactor<=0.02||streetLightAnchors.length===0){
   for(const pl of streetPointLightPool){
    pl.intensity=0;
@@ -16442,7 +16467,7 @@ function updateAmbientWildlife(dt){
  const isStormNow=(weather==="thunderstorm"||weather==="kalboishakhi"||weather==="heavy_rain");
  const inTunnel=isInKarnaphuliTunnel(distance);
  const area=getArea(distance);
- const natureZone=(area.style==="forest"||area.style==="hill"||area.style==="coastal"||area.style==="rural"||Boolean(activeBranch));
+ const natureZone=(area.style==="mountain"||area.style==="foothills"||area.style==="marine"||area.zone==="chunati"||area.zone==="hathazari"||area.zone==="raozan"||Boolean(activeBranch));
  const tSec=performance.now()*0.001;
  for(let ci=0;ci<ambientCritters.length;ci++){
   const c=ambientCritters[ci];
@@ -18806,24 +18831,93 @@ function updateChattogramDynamicEvents(dt) {
   const blink = Math.floor(now / 220) % 2 === 0;
   activeVipConvoy.pB.visible = blink;
   activeVipConvoy.pR.visible = !blink;
+
+  let desiredSpd = 26;
+  let desiredLat = -5.6;
+  const rwVip = getZoneRoadWidth(activeVipConvoy.meters);
+  const altVipLat = rwVip >= 24 ? -9.2 : -4.8;
+  let blockedPrimary = false, blockedAlt = false;
+
+  for (let ti = 0; ti < traffic.length; ti++) {
+   const tc = traffic[ti];
+   if (!tc || !tc.group || !tc.group.visible || tc.onFlyover) continue;
+   const tcM = Math.max(0, -tc.z);
+   const gap = tcM - activeVipConvoy.meters;
+   if (gap > -12 && gap < 38) {
+    if (Math.abs(tc.laneOffset - desiredLat) < (tc.width * 0.5 + 1.45)) {
+     blockedPrimary = true;
+     if (gap > 0) {
+      const safeSpd = gap < 10 ? 0 : Math.max(0, tc.speed * ((gap - 8) / 30));
+      desiredSpd = Math.min(desiredSpd, safeSpd);
+     }
+    }
+    if (Math.abs(tc.laneOffset - altVipLat) < (tc.width * 0.5 + 1.45)) {
+     blockedAlt = true;
+    }
+   }
+  }
+  if (activeStalledHazard) {
+   const shGap = activeStalledHazard.meters - activeVipConvoy.meters;
+   if (shGap > -10 && shGap < 38) {
+    if (Math.abs(activeStalledHazard.lat - desiredLat) < 2.6) {
+     blockedPrimary = true;
+     if (shGap > 0 && shGap < 16) desiredSpd = Math.min(desiredSpd, 4);
+    }
+    if (Math.abs(activeStalledHazard.lat - altVipLat) < 2.6) blockedAlt = true;
+   }
+  }
+  if (railwayActive && railwayActive.state !== "idle" && railwayActive.state !== "clearing") {
+   const rcGap = railwayActive.crossing.meters - activeVipConvoy.meters;
+   if (rcGap > 0 && rcGap < 38) desiredSpd = Math.min(desiredSpd, rcGap < 12 ? 0 : 8);
+  }
+  for (let si = 0; si < trafficSignals.length; si++) {
+   const sig = trafficSignals[si];
+   const sGap = sig.worldMeters - 16 - activeVipConvoy.meters;
+   if (sGap > 0 && sGap < 34 && getTrafficSignalPhase(sig.worldMeters) === "red") {
+    desiredSpd = Math.min(desiredSpd, sGap < 6 ? 0 : 7);
+   }
+  }
+
+  if (blockedPrimary && !blockedAlt) {
+   desiredLat = altVipLat;
+   desiredSpd = Math.max(desiredSpd, 16);
+  }
+  activeVipConvoy.lat = THREE.MathUtils.lerp(activeVipConvoy.lat, desiredLat, Math.min(1, dt * 3.2));
+  activeVipConvoy.speedMs = THREE.MathUtils.lerp(activeVipConvoy.speedMs, desiredSpd, Math.min(1, dt * (desiredSpd < activeVipConvoy.speedMs ? 6.5 : 2.8)));
   activeVipConvoy.meters += activeVipConvoy.speedMs * dt;
+
   const cf = getRoadFrame(activeVipConvoy.meters);
   const cx = cf.cx + cf.rightX * activeVipConvoy.lat;
   const cz = cf.z + cf.rightZ * activeVipConvoy.lat;
   activeVipConvoy.group.position.set(cx, cf.y, cz);
   activeVipConvoy.group.rotation.y = cf.angle;
 
-  const dToP = Math.abs(activeVipConvoy.meters - distance);
-  if (!activeVipConvoy.yielded && dToP < 18 && Math.abs(roadOffset - activeVipConvoy.lat) > 3.2) {
+  const dToLead = Math.abs(activeVipConvoy.meters - distance);
+  const dToVipSuv = Math.abs((activeVipConvoy.meters - 9.5) - distance);
+  const minLongD = Math.min(dToLead, dToVipSuv);
+  if (!activeVipConvoy.yielded && minLongD < 18 && Math.abs(roadOffset - activeVipConvoy.lat) > 3.2) {
    activeVipConvoy.yielded = true;
    careerProfile.vipYields++;
    coins += 200;
    awardCareerXP(50, "ভিআইপি প্রটোকল সাইড দেওয়ার বোনাস");
    updateStats();
   }
-  if (!onFlyover && !activeBranch && dToP < 6.5 && Math.abs(roadOffset - activeVipConvoy.lat) < 2.2 && now - lastCollision > 850) {
-   handleCollision(45, cx, cz);
-   policeHeat = Math.min(100, policeHeat + 25);
+  const hitLat = Math.abs(roadOffset - activeVipConvoy.lat);
+  const hitHalfW = 1.08 + (playerVehicleDims.halfW || 1.07);
+  const hitHalfL = 2.45 + (playerVehicleDims.halfL || 2.38);
+  const hitTargetM = dToLead <= dToVipSuv ? activeVipConvoy.meters : (activeVipConvoy.meters - 9.5);
+  if (!onFlyover && !activeBranch && Math.abs(hitTargetM - distance) < hitHalfL && hitLat < hitHalfW) {
+   const pushDir = roadOffset >= activeVipConvoy.lat ? 1 : -1;
+   roadOffset = activeVipConvoy.lat + pushDir * (hitHalfW + 0.15);
+   worldX = cf.cx + cf.rightX * roadOffset;
+   worldZ = cf.z + cf.rightZ * roadOffset;
+   player.position.x = worldX;
+   player.position.z = worldZ;
+   lateralVel *= 0.2;
+   if (now - lastCollision > 850) {
+    handleCollision(Math.abs(speed - activeVipConvoy.speedMs * 3.6) + 22, cx, cz);
+    policeHeat = Math.min(100, policeHeat + 25);
+   }
   }
   if (activeVipConvoy.meters - distance > 260) {
    disposeGroup(activeVipConvoy.group);
@@ -19433,31 +19527,36 @@ function applyZoneVisualAtmosphere(dt) {
 
  const branchEnv = activeBranch ? getBranchEnvironment(activeBranch) : null;
  const area = getArea(distance);
- const atm = (branchEnv && branchEnv.atmosphere) ? branchEnv.atmosphere : ZONE_VISUAL_ATMOSPHERE[area.zone];
+ const zoneAtm = ZONE_VISUAL_ATMOSPHERE[area.zone] || ZONE_VISUAL_ATMOSPHERE.newmarket;
+ const atm = (branchEnv && branchEnv.atmosphere) ? branchEnv.atmosphere : zoneAtm;
  if (!atm) return;
 
  const blend = Math.min(1, (dt || 0.016) * 1.4);
 
- _zoneColorTmp.setHex(atm.daySky);
+ _zoneColorTmp.setHex(atm.daySky ?? zoneAtm.daySky ?? 0x74b6e8);
  scene.background.lerp(_zoneColorTmp, blend);
  const envProf = branchEnv || getZoneEnvironment(distance);
- const targetFog = atm.dayFogDensity * (0.65 + 0.35 * (envProf.fogMult || 1.0));
+ const baseFog = Number.isFinite(atm.dayFogDensity) ? atm.dayFogDensity : (zoneAtm.dayFogDensity || 0.00072);
+ const targetFog = baseFog * (0.65 + 0.35 * (envProf.fogMult || 1.0));
  if (scene.fog instanceof THREE.FogExp2) {
   scene.fog.color.copy(scene.background);
   scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, targetFog, blend);
  }
- if (atm.lampStyle && M && M.streetLampBulb) {
-  const lampHex = (atm.lampStyle === "express_led" || atm.lampStyle === "coastal") ? 0xe6f2ff : (atm.lampStyle === "hill_mist" || atm.lampStyle === "forest" ? 0xffd166 : 0xffc864);
+ const lampStyle = atm.lampStyle || zoneAtm.lampStyle;
+ if (lampStyle && M && M.streetLampBulb) {
+  const lampHex = (lampStyle === "express_led" || lampStyle === "coastal") ? 0xe6f2ff : (lampStyle === "hill_mist" || lampStyle === "forest" ? 0xffd166 : 0xffc864);
   M.streetLampBulb.emissive.setHex(lampHex);
  }
 
- _zoneSunTmp.setHex(atm.sunTint);
+ _zoneSunTmp.setHex(atm.sunTint ?? zoneAtm.sunTint ?? 0xfff2dc);
  sun.color.lerp(_zoneSunTmp, blend);
 
- _zoneGndTmp.setHex(atm.hemiGround);
+ _zoneGndTmp.setHex(atm.hemiGround ?? zoneAtm.hemiGround ?? 0x5d4f3d);
  hemi.groundColor.lerp(_zoneGndTmp, blend);
 
- renderer.toneMappingExposure = THREE.MathUtils.lerp(renderer.toneMappingExposure, atm.exposure, blend);
+ const targetExp = Number.isFinite(atm.exposure) ? atm.exposure : (Number.isFinite(zoneAtm.exposure) ? zoneAtm.exposure : 0.96);
+ const curExp = Number.isFinite(renderer.toneMappingExposure) ? renderer.toneMappingExposure : targetExp;
+ renderer.toneMappingExposure = THREE.MathUtils.lerp(curExp, targetExp, blend);
 }
 
 /* =========================================================================
@@ -25759,16 +25858,18 @@ registerFrameTicker(updateShiftBarAndMosqueChime);
 function attachTrafficNightHalo(car) {
  if (!car || !car.group || car.group.userData.nightHaloAdded) return;
  car.group.userData.nightHaloAdded = true;
- const sprMat = new THREE.SpriteMaterial({
-  map: glowSpriteTex,
-  color: 0xfff3cc,
-  transparent: true,
-  opacity: 0.42,
-  blending: THREE.AdditiveBlending,
-  depthWrite: false
- });
- protectedMats.add(sprMat);
- const spr = new THREE.Sprite(sprMat);
+ if (!window._sharedTrafficHaloMat) {
+  window._sharedTrafficHaloMat = new THREE.SpriteMaterial({
+   map: glowSpriteTex,
+   color: 0xfff3cc,
+   transparent: true,
+   opacity: 0.42,
+   blending: THREE.AdditiveBlending,
+   depthWrite: false
+  });
+  protectedMats.add(window._sharedTrafficHaloMat);
+ }
+ const spr = new THREE.Sprite(window._sharedTrafficHaloMat);
  spr.scale.set(2.4, 1.3, 1);
  spr.position.set(0, (car.type === "BUS" || car.type === "CITYBUS" ? 1.1 : 0.72), -(car.length || 3.9) * 0.52);
  spr.visible = (timeOfDay === "night" || timeOfDay === "evening");
@@ -26055,4 +26156,3 @@ boot();
 </script>
 </body>
  </html>
-```
