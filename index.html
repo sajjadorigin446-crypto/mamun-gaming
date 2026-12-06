@@ -849,8 +849,8 @@ input[type="range"]{min-height:32px;padding:4px 0;background:transparent;border:
  #speedBox{min-width:80px;padding:4px 8px 5px}
  #speedGaugeSvg{width:68px;height:34px}
  #speed{font-size:21px}
- #hudRight{gap:3px;max-width:118px}
- .hud-action{width:32px;height:32px}
+ #hudRight{gap:3px;max-width:168px}
+ .hud-action{width:28px;height:28px}
  #driverHudChip{top:calc(max(8px,var(--sat)) + 72px);left:max(6px,var(--sal))}
  #distanceBox{top:calc(max(8px,var(--sat)) + 72px);left:auto;right:max(6px,var(--sar));transform:none;font-size:8px;padding:3px 7px}
  #missionBox{top:calc(max(8px,var(--sat)) + 100px);max-width:92vw;font-size:8.5px;padding:3px 8px}
@@ -1507,9 +1507,10 @@ input[type="range"]{min-height:32px;padding:4px 0;background:transparent;border:
  </div>
  <select id="radioStationSelect">
   <option value="0">Radio Foorti 88.0 FM (Live)</option>
-  <option value="1">Radio Today 89.6 FM (Offline)</option>
-  <option value="2">Dhaka FM 90.4 (Offline)</option>
-  <option value="3">Bangladesh Betar Chattogram (Offline)</option>
+  <option value="1">Radio Amber 102.4 FM (Live)</option>
+  <option value="2">Radio Today 89.6 FM (Offline)</option>
+  <option value="3">Dhaka FM 90.4 (Offline)</option>
+  <option value="4">Bangladesh Betar Chattogram (Offline)</option>
  </select>
  <input type="range" id="radioVolSlider" min="0" max="100" value="65">
  <div class="r-btns">
@@ -2850,6 +2851,10 @@ function loadSave(){
    }
   }
   if(typeof d.fogLightsOn==="boolean")fogLightsOn=d.fogLightsOn;
+  if(typeof d.activeLiveryId==="string")window._savedLiveryId=d.activeLiveryId;
+  if(typeof d.activeHeadlightKelvin==="string")window._savedKelvin=d.activeHeadlightKelvin;
+  if(Number.isFinite(d.personalTopSpeedKmh))window._savedTopSpd=Math.max(0,d.personalTopSpeedKmh);
+  if(Number.isFinite(d.tripAMeters))window._savedTripA=Math.max(0,d.tripAMeters);
   if(d.bestRunTimes&&typeof d.bestRunTimes==="object")bestRunTimes=d.bestRunTimes;
   if(DRIVE_MODES[d.driveMode])driveMode=d.driveMode;
   if(["touch","tilt"].includes(d.steerAssist))steerAssist=d.steerAssist;
@@ -2958,6 +2963,10 @@ function saveGame(){
    unlockedAchievements:Array.from(unlockedAchievements),
    discoveredZones:Array.from(discoveredZones),
    fogLightsOn,
+   activeLiveryId:typeof activeLiveryId!=="undefined"?activeLiveryId:"none",
+   activeHeadlightKelvin:typeof activeHeadlightKelvin!=="undefined"?activeHeadlightKelvin:"xenon",
+   personalTopSpeedKmh:typeof personalTopSpeedKmh!=="undefined"?personalTopSpeedKmh:0,
+   tripAMeters:typeof tripAMeters!=="undefined"?tripAMeters:0,
    bestRunTimes,
    triggeredCheckpoints:Array.from(triggeredCheckpoints),
    triggeredTolls:Array.from(triggeredTolls),
@@ -10951,6 +10960,7 @@ function updatePlayerStep(dt,isFinalStep){
   const mainHalfW=getZoneRoadWidth(distance)*0.5;
   if(!onFlyover){
    for(const br of BRANCH_ROUTES){
+    if(br.id==="branch_patenga"&&onExpresswayViaduct)continue;
     if(distance>=br.entryM-12&&distance<=br.entryM+180){
      if(distance<=br.entryM+95&&branchSteerPrompted!==br.id){
       branchSteerPrompted=br.id;
@@ -11032,7 +11042,7 @@ function updatePlayerStep(dt,isFinalStep){
  }else{
   if(deckY<=0.02){
    onFlyover=false;
-  }else if(Math.abs(roadOffset)>flyHalfW){
+  }else if(!ULTRA_ENGINE?.activeLoopRamp&&Math.abs(roadOffset)>flyHalfW){
    roadOffset=Math.sign(roadOffset)*flyHalfW;
    lateralVel*=0.2;
    velocityX=lateralVel;
@@ -11041,7 +11051,8 @@ function updatePlayerStep(dt,isFinalStep){
  }
 
  const expDeckY=onExpresswayViaduct?getExpresswayDeckY(distance):0;
- const targetGroundY=baseRoadY+(onFlyover?Math.max(0,deckY):expDeckY);
+ const loopY=(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp)?ULTRA_ENGINE.loopDeckY:0;
+ const targetGroundY=baseRoadY+(loopY>0.05?loopY:(onFlyover?Math.max(0,deckY):expDeckY));
  const groundDropRate=(targetGroundY-prevPlayerGroundY)/Math.max(0.001,dt);
  prevPlayerGroundY=targetGroundY;
  playerY=THREE.MathUtils.lerp(playerY,targetGroundY,1-Math.pow(0.0001,dt));
@@ -11156,7 +11167,7 @@ function updatePlayerStep(dt,isFinalStep){
    }
   }
  }
- const nearExpRamp=(distance>=3690&&distance<=3860)||(distance>=6940&&distance<=7110);
+ const nearExpRamp=(distance>=3690&&distance<=3860)||(distance>=6940&&distance<=7130);
  const expresswayExtra=(onExpresswayViaduct||nearExpRamp)?16.5:0;
  const vehEdgePad=Math.min(0.6,playerVehicleDims.halfW*0.35);
  const leftLimit=activeRoadW/2+0.65-vehEdgePad+leftExtra+branchMouthExtra+expresswayExtra;
@@ -11167,7 +11178,7 @@ function updatePlayerStep(dt,isFinalStep){
   if(roadOffset<vMin){roadOffset=vMin;lateralVel=Math.max(0,lateralVel)*0.25;}
   if(roadOffset>vMax){roadOffset=vMax;lateralVel=Math.min(0,lateralVel)*0.25;}
  }
- if(roadOffset>roadLimit){
+ if(!ULTRA_ENGINE?.activeLoopRamp&&roadOffset>roadLimit){
   roadOffset=roadLimit;
   lateralVel=Math.min(0,lateralVel)*0.25;
   velocityX=lateralVel;
@@ -11177,7 +11188,7 @@ function updatePlayerStep(dt,isFinalStep){
    handleCollision(Math.abs(speed)*0.35,player.position.x,player.position.z);
   }
  }
- if(roadOffset<-leftLimit){
+ if(!ULTRA_ENGINE?.activeLoopRamp&&roadOffset<-leftLimit){
   roadOffset=-leftLimit;
   lateralVel=Math.max(0,lateralVel)*0.25;
   velocityX=lateralVel;
@@ -12902,7 +12913,9 @@ window.addEventListener("keydown",e=>{
  if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(key))e.preventDefault();
  if(e.repeat)return;
  if(key==="escape"&&running){
-  const subModals=["fullMapOverlay","zoneExplorerOverlay","serviceGarageOverlay","careerRankOverlay","careerAppOverlay","gpsOverlay","settingsScreen","tuningScreen"];
+  if($("quickEnvBar"))$("quickEnvBar").classList.add("hidden");
+  if($("radioPanel"))$("radioPanel").classList.add("hidden");
+  const subModals=["fullMapOverlay","zoneExplorerOverlay","serviceGarageOverlay","careerRankOverlay","careerAppOverlay","gpsOverlay","settingsScreen","tuningScreen","codexOverlay","logbookOverlay","weatherRadarOverlay","brtaManualOverlay","controlsHelpOverlay","audioMixerOverlay"];
   const openModal=subModals.find(id=>$(id)&&!$(id).classList.contains("hidden"));
   if(openModal){
    $(openModal).classList.add("hidden");
@@ -13109,9 +13122,8 @@ $("resultContinueBtn").addEventListener("click",()=>{
   fuelOutPromptShown=false;
   updateStats();
   saveGame();
-  resumeGame();
   showToast("⛽ EMERGENCY FUEL DELIVERED (+15% FREE)");
-  return;
+  if(damage<100){resumeGame();return;}
  }
  if(damage>=100){
   if(coins>=350){
@@ -15092,6 +15104,7 @@ const passengerStops=[
 ];
 let activePassenger=null;
 function updatePassengerSystem(){
+ if(typeof activeBusLine!=="undefined"&&activeBusLine)return;
  if(!activePassenger){
   for(const stop of passengerStops){
    if(Math.abs(distance-stop.meters)<18&&Math.abs(speed)<8){
@@ -15219,10 +15232,10 @@ function updateAutoEnvironment(dt){
   const prevTime=timeOfDay;
   timeOfDay=phaseName;
   lastAutoPhase=solarPhase;
-  const labelMap={clear:"☀ CLEAR",cloudy:"⛅ CLOUDY",overcast:"☁ OVERCAST",rain:"🌧 RAIN",heavy_rain:"⛈ HEAVY RAIN",thunderstorm:"⚡ THUNDERSTORM",fog:"🌫 FOG"};
+  const labelMap={clear:"☀ CLEAR",cloudy:"⛅ CLOUDY",overcast:"☁ OVERCAST",rain:"🌧 RAIN",heavy_rain:"⛈ HEAVY RAIN",thunderstorm:"⚡ THUNDERSTORM",kalboishakhi:"🌪 KALBOISHAKHI",fog:"🌫 FOG"};
   $("weatherBadge").textContent=`${labelMap[weather]||"☀ CLEAR"} • ${solarPhase.toUpperCase()}`;
   if(prevTime!==phaseName){
-   const shouldLights=(phaseName!=="day")||weather==="heavy_rain"||weather==="thunderstorm"||weather==="fog";
+   const shouldLights=(phaseName!=="day")||weather==="heavy_rain"||weather==="thunderstorm"||weather==="kalboishakhi"||weather==="fog";
    headlights=shouldLights;
    syncHeadlightVisuals();
   }
@@ -15365,6 +15378,7 @@ function updateAutoEnvironment(dt){
 
 const RADIO_STATIONS=[
  {name:"Radio Foorti 88.0 FM",url:"https://node-11.zeno.fm/f0bfdk2w34zuv",verified:true},
+ {name:"Radio Amber 102.4 FM",url:"https://radio.jagobd.com:444/radio/radioamber.stream/icecast.audio",verified:true},
  {name:"Radio Today 89.6 FM",url:"",verified:false},
  {name:"Dhaka FM 90.4",url:"",verified:false},
  {name:"Bangladesh Betar Chattogram",url:"",verified:false}
@@ -15958,7 +15972,7 @@ if($("carWashBtn")){
   if(coins<80){showToast("NEED 80 BDT FOR CAR WASH");return;}
   coins-=80;carDirt=0;
   const vBase=(vehicleTunes[selectedVehicle]?.paintHex)??vehicles[selectedVehicle].color;
-  carPaint.color.setHex(vBase);
+  carPaint.color.setHex((typeof activeLiveryId!=="undefined"&&activeLiveryId!=="none")?0xffffff:vBase);
   vehicleBody.traverse(ch=>{
    if(!ch.isMesh||!ch.material)return;
    const mats=Array.isArray(ch.material)?ch.material:[ch.material];
@@ -16347,6 +16361,7 @@ function updateAmbientWildlife(dt){
 
 /* BUS-BAY PASSENGER BOARDING FOR BUS / COACH / LEGUNA / MICROBUS */
 function updateBusBayBoarding(){
+ if(typeof activeBusLine!=="undefined"&&activeBusLine)return;
  const vType=vehicles[selectedVehicle]?.type||"car";
  if(!["coach","minibus","leguna","microbus"].includes(vType))return;
  if(Math.abs(speed)>5||performance.now()-lastBusBoardTime<12000)return;
@@ -17965,6 +17980,7 @@ const SERVICE_GARAGE_OPTIONS = [
    vehicleTelemetry.coolantLevel = 100;
    componentHealth.engine = 100;
    componentHealth.suspension = 100;
+   for(let di=0;di<visualDamageParts.length;di++){const dp=visualDamageParts[di];dp.mesh.rotation.z=0;dp.mesh.position.y=dp.mesh.userData.baseY||0.55;}
   }
  },
  {
@@ -17976,7 +17992,7 @@ const SERVICE_GARAGE_OPTIONS = [
    carDirt = 0;
    const vBase = (vehicleTunes[selectedVehicle] && vehicleTunes[selectedVehicle].paintHex) || vehicles[selectedVehicle].color;
    if (carPaint) {
-    carPaint.color.setHex(vBase);
+    carPaint.color.setHex((typeof activeLiveryId!=="undefined"&&activeLiveryId!=="none")?0xffffff:vBase);
     carPaint.roughness = 0.20;
    }
   }
@@ -19280,7 +19296,7 @@ const _zoneGndTmp = new THREE.Color();
 
 function applyZoneVisualAtmosphere(dt) {
  if (!running || paused) return;
- if (weather !== "clear" || timeOfDay !== "day") return;
+ if (weather !== "clear" || timeOfDay !== "day" || timeMode === "auto") return;
 
  const branchEnv = activeBranch ? getBranchEnvironment(activeBranch) : null;
  const area = getArea(distance);
@@ -20189,7 +20205,8 @@ function updateExpresswayAndHillAssist(dt) {
  const rw = getZoneRoadWidth(distance);
  const viaductCenterLat = -(rw * 0.5 + 11.5);
 
- if (!onExpresswayViaduct && !activeBranch && !onFlyover && distance >= 3700 && distance <= 3850) {
+ if (!onExpresswayViaduct && !onFlyover && distance >= 3695 && distance <= 3850 && (!activeBranch || activeBranch.id === "branch_patenga")) {
+  if (roadOffset < -(rw * 0.5 + 1.5)) activeBranch = null;
   if (roadOffset < -(rw * 0.5 - 0.5) && Math.abs(speed) > 10) {
    onExpresswayViaduct = true;
    expresswayTollTriggered = false;
@@ -20909,7 +20926,6 @@ function createOuterAnchorageShips(parent, startM, endM, chunkCenter) {
  }
 
  placeAtRoadNormal(ship, midM, chunkCenter, -(rw * 0.5 + 155), -1.8, 0.18);
- ship.userData.isKaptaiBoat = true;
  ship.userData.baseZ = ship.position.z;
  ship.userData.phase = midM * 0.01;
  parent.add(ship);
@@ -22276,7 +22292,7 @@ const PRO_TELEMETRY = {
  panel.id = "proTelemetryPanel";
  panel.className = "hud-box hidden";
  panel.style.cssText =
-  "position:absolute;left:max(8px,var(--sal));top:calc(max(8px,var(--sat)) + 292px);min-width:146px;font-size:8.5px;line-height:1.45;pointer-events:auto;z-index:8;background:rgba(8,11,17,0.92);border-color:var(--border-strong);";
+  "position:absolute;left:max(60px,calc(var(--sal) + 54px));top:calc(max(8px,var(--sat)) + 286px);min-width:146px;font-size:8.5px;line-height:1.45;pointer-events:auto;z-index:8;background:rgba(8,11,17,0.92);border-color:var(--border-strong);";
  panel.innerHTML = `
   <div style="display:flex;justify-content:space-between;align-items:center;color:var(--gold2);font-weight:900;margin-bottom:3px;border-bottom:1px solid rgba(212,175,55,0.25);padding-bottom:2px;">
    <span>PRO TELEMETRY [T]</span>
@@ -22649,7 +22665,7 @@ registerFrameTicker(updateCoastalSeagullsAndTeaSteam);
    - Dynamic Zone Road-Safety Advisory Alerts
    ========================================================================= */
 
-let tripAMeters = 0;
+let tripAMeters = window._savedTripA || 0;
 let lastTripRefM = 0;
 let lastReverseRadarBeep = 0;
 let lastKilnSmokeTime = 0;
@@ -24138,8 +24154,10 @@ registerFrameTicker(updateRotatingRadarsAndRushFlow);
 
   $("exportSaveBtn").addEventListener("click", () => {
    saveGame();
-   const raw = localStorage.getItem(CONFIG.SAVE_KEY) || "{}";
-   const blob = new Blob([raw], { type: "application/json" });
+   const mainObj = JSON.parse(localStorage.getItem(CONFIG.SAVE_KEY) || "{}");
+   mainObj._careerBackup = careerProfile;
+   mainObj._codexBackup = Array.from(discoveredLandmarks);
+   const blob = new Blob([JSON.stringify(mainObj)], { type: "application/json" });
    const url = URL.createObjectURL(blob);
    const a = document.createElement("a");
    a.href = url;
@@ -24164,6 +24182,8 @@ registerFrameTicker(updateRotatingRadarsAndRushFlow);
       showToast("❌ INVALID SAVE FILE");
       return;
      }
+     if (parsed._careerBackup) localStorage.setItem("mamuns_drive_career_v1", JSON.stringify(parsed._careerBackup));
+     if (Array.isArray(parsed._codexBackup)) { localStorage.setItem("mamuns_drive_codex_v1", JSON.stringify(parsed._codexBackup)); parsed._codexBackup.forEach(id => discoveredLandmarks.add(id)); }
      localStorage.setItem(CONFIG.SAVE_KEY, JSON.stringify(parsed));
      loadSave();
      updateMenuSummary();
@@ -24453,7 +24473,7 @@ const BD_LIVERY_THEMES = [
  { id: "ctg_port", name: "PORT CITY EXPRESS", c1: "#1d4ed8", c2: "#38bdf8" }
 ];
 
-let activeLiveryId = "none";
+let activeLiveryId = window._savedLiveryId || "none";
 
 function createBangladeshiLiveryTexture(theme) {
  const key = "bd-livery:" + theme.id;
@@ -24613,7 +24633,7 @@ registerChunkBuilder(createFestiveCityLightGates);
 
 let activeDriftPoints = 0;
 let activeDriftTimer = 0;
-let personalTopSpeedKmh = 0;
+let personalTopSpeedKmh = window._savedTopSpd || 0;
 
 (function initDriftAndTopSpeedWidgets() {
  const hud = $("hud");
@@ -24670,6 +24690,11 @@ showProfile = function() {
  _ultraBaseShowProfile();
  const box = $("profileData");
  if (box) {
+  const achRow = document.createElement("div");
+  achRow.className = "info-row";
+  const uCount = typeof ULTRA_ACHIEVEMENTS !== "undefined" ? ULTRA_ACHIEVEMENTS.filter(a => unlockedAchievements.has(a.id)).length : unlockedAchievements.size;
+  achRow.innerHTML = `<span>CHATTOGRAM BADGES</span><span>${uCount} / ${typeof ULTRA_ACHIEVEMENTS !== "undefined" ? ULTRA_ACHIEVEMENTS.length : 20}</span>`;
+  box.appendChild(achRow);
   const row = document.createElement("div");
   row.className = "info-row";
   row.innerHTML = `<span>PERSONAL TOP SPEED</span><span>${personalTopSpeedKmh} KM/H</span>`;
@@ -25065,7 +25090,7 @@ openCareerRankOverlay = function() {
  pill.id = "passengerComfortPill";
  pill.className = "hud-box hidden";
  pill.style.cssText =
-  "position:absolute;top:calc(max(8px,var(--sat)) + 150px);right:max(8px,var(--sar));background:rgba(10,24,18,0.92);border:1px solid #39b970;color:#8cf0b4;font-size:9px;font-weight:800;padding:4px 9px;border-radius:8px;z-index:8;white-space:nowrap;";
+  "position:absolute;top:calc(max(8px,var(--sat)) + 224px);right:max(8px,var(--sar));background:rgba(10,24,18,0.92);border:1px solid #39b970;color:#8cf0b4;font-size:9px;font-weight:800;padding:4px 9px;border-radius:8px;z-index:8;white-space:nowrap;";
  pill.textContent = "🚕 RIDE: 100% COMFORT";
  hud.appendChild(pill);
 })();
@@ -25199,7 +25224,7 @@ registerChunkBuilder(createZoneWelcomeArches);
  pill.id = "signalCountdownPill";
  pill.className = "hud-box hidden";
  pill.style.cssText =
-  "position:absolute;top:calc(max(8px,var(--sat)) + 150px);left:max(8px,var(--sal));background:rgba(12,15,21,0.94);border:1.5px solid #22ee66;color:#ffffff;font-size:9.5px;font-weight:900;padding:4px 10px;border-radius:8px;z-index:9;white-space:nowrap;";
+  "position:absolute;top:calc(max(8px,var(--sat)) + 236px);left:max(60px,calc(var(--sal) + 54px));background:rgba(12,15,21,0.94);border:1.5px solid #22ee66;color:#ffffff;font-size:9.5px;font-weight:900;padding:4px 10px;border-radius:8px;z-index:9;white-space:nowrap;";
  pill.textContent = "🚦 SIGNAL: GREEN (7S)";
  hud.appendChild(pill);
 })();
@@ -25714,7 +25739,7 @@ const HEADLIGHT_KELVIN_PRESETS = [
  { id: "ice_hid", label: "8000K ICE HID", hex: 0xcbe8ff }
 ];
 
-let activeHeadlightKelvin = "xenon";
+let activeHeadlightKelvin = window._savedKelvin || "xenon";
 
 function applyHeadlightKelvinColor() {
  const preset = HEADLIGHT_KELVIN_PRESETS.find(p => p.id === activeHeadlightKelvin) || HEADLIGHT_KELVIN_PRESETS[1];
