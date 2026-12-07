@@ -1,3 +1,4 @@
+```html
 
 <!DOCTYPE html>
 <html lang="en">
@@ -1714,7 +1715,7 @@ const CONFIG={
  COLLISION_DISTANCE:3.5,
  PLAYER_GLB_PATH:"./player-car.glb",
  BGM_URL:"./bgm.mp3",
- FLYOVER_WIDTH:10.4,
+ FLYOVER_WIDTH:12.6,
  FLYOVER_HEIGHT:6.5,
  FLYOVER_RAMP_LEN:140
 };
@@ -2527,6 +2528,20 @@ function getFlyoverSlope(meters){
 
 function isInKarnaphuliTunnel(meters){
  return meters>=98500&&meters<=98950;
+}
+
+function isBlockedRoadFeatureAt(meters){
+ if(meters>=98480&&meters<=98970)return true;
+ for(const cp of policeCheckpoints){
+  if(Math.abs(meters-cp.meters)<54)return true;
+ }
+ for(const tp of tollPlazas){
+  if(Math.abs(meters-tp.meters)<64)return true;
+ }
+ for(const cz of constructionZones){
+  if(meters>=cz.startM-25&&meters<=cz.endM+25)return true;
+ }
+ return false;
 }
 
 function isSpecialZoneAt(meters){
@@ -3941,6 +3956,42 @@ function material(color,roughness=.8,metalness=0,map=null){
  return new THREE.MeshStandardMaterial(opts);
 }
 
+function createDividerKerbTexture(c1,c2){
+ const c=document.createElement("canvas");
+ c.width=256;c.height=64;
+ const ctx=c.getContext("2d");
+ ctx.fillStyle=c1;
+ ctx.fillRect(0,0,128,64);
+ ctx.fillStyle=c2;
+ ctx.fillRect(128,0,128,64);
+ // Concrete joint seams between kerb blocks
+ ctx.fillStyle="rgba(0,0,0,0.45)";
+ ctx.fillRect(0,0,2,64);
+ ctx.fillRect(127,0,2,64);
+ // Subtle concrete aggregate speckle
+ for(let i=0;i<1800;i++){
+  ctx.fillStyle=i%2===0?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.14)";
+  ctx.fillRect(Math.random()*256,Math.random()*64,2,2);
+ }
+ // Top highlight & bottom road-splash grime gradient along V (y=0 top, y=64 bottom)
+ const g=ctx.createLinearGradient(0,0,0,64);
+ g.addColorStop(0,"rgba(255,255,255,0.14)");
+ g.addColorStop(0.18,"rgba(0,0,0,0)");
+ g.addColorStop(0.75,"rgba(0,0,0,0.10)");
+ g.addColorStop(1,"rgba(0,0,0,0.42)");
+ ctx.fillStyle=g;
+ ctx.fillRect(0,0,256,64);
+ const t=new THREE.CanvasTexture(c);
+ t.colorSpace=THREE.SRGBColorSpace;
+ t.wrapS=THREE.RepeatWrapping;
+ t.wrapT=THREE.ClampToEdgeWrapping;
+ t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ t.needsUpdate=true;
+ return t;
+}
+const dividerKerbBYTex=createDividerKerbTexture("#e0b224","#16181c");
+const dividerKerbBWTex=createDividerKerbTexture("#e5e3dc","#191b20");
+
 const M={
  road:new THREE.MeshStandardMaterial({color:0x282b30,roughness:0.88,metalness:0.04,map:roadTexture,roughnessMap:roadPBR.roughTex,normalMap:roadPBR.normTex,normalScale:new THREE.Vector2(0.45,0.45)}),
  roadVertexDry:new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:0.88,metalness:0.04,map:roadTexture,roughnessMap:roadPBR.roughTex,normalMap:roadPBR.normTex,normalScale:new THREE.Vector2(0.45,0.45)}),
@@ -3968,6 +4019,12 @@ const M={
  bambooGreen:material(0x4c7c32,.75),
  divider:new THREE.MeshStandardMaterial({color:0xb5b0a4,roughness:0.86,metalness:0.02,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.3,0.3)}),
  dividerStripe:material(0x181818,.8),
+ dividerKerbBY:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.84,metalness:0.04,map:dividerKerbBYTex,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.32,0.32)}),
+ dividerKerbBW:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.84,metalness:0.04,map:dividerKerbBWTex,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.32,0.32)}),
+ dividerFenceGreen:new THREE.MeshStandardMaterial({color:0x114b30,roughness:0.45,metalness:0.65}),
+ flowerMagenta:new THREE.MeshStandardMaterial({color:0xd81b60,roughness:0.78,metalness:0.0}),
+ flowerRed:new THREE.MeshStandardMaterial({color:0xdc2626,roughness:0.78,metalness:0.0}),
+ flowerAmber:new THREE.MeshStandardMaterial({color:0xf59e0b,roughness:0.78,metalness:0.0}),
  black:material(0x141518,.72,.08),
  steel:material(0x525a62,.38,.78),
  white:material(0xe7e0d6,.62,.04),
@@ -4051,7 +4108,7 @@ const M={
 };
 
 const sharedTextures=new Set([
- waterTexture,waterNormalTex,concreteNormalTex,terrainNormalTex,roadPBR.roughTex,roadPBR.normTex,glowSpriteTex,
+ waterTexture,waterNormalTex,concreteNormalTex,dividerKerbBYTex,dividerKerbBWTex,terrainNormalTex,roadPBR.roughTex,roadPBR.normTex,glowSpriteTex,
  roadTexture,bTex1,bTex2,bTex3,bTexCommercial,bTexTerracotta,beamTexture,lightPoolTexture
 ]);
 
@@ -6093,6 +6150,13 @@ function createRealisticIntersection(parent,worldMeters,chunkCenter){
 
  addBox(group,11,.06,.45,M.white,-6.2,baseRoadY+.065,17.2,false);
  addBox(group,11,.06,.45,M.white,6.2,baseRoadY+.065,-17.2,false);
+ for(const [ax,az,dir] of [[-4.5,21.5,1],[-8.5,21.5,1],[4.5,-21.5,-1],[8.5,-21.5,-1]]){
+  addBox(group,0.22,0.03,2.4,M.line,ax,baseRoadY+0.062,az,false);
+  const headL=addBox(group,0.20,0.03,0.9,M.line,ax-0.28,baseRoadY+0.062,az-dir*0.95,false);
+  headL.rotation.y=dir*0.65;
+  const headR=addBox(group,0.20,0.03,0.9,M.line,ax+0.28,baseRoadY+0.062,az-dir*0.95,false);
+  headR.rotation.y=-dir*0.65;
+ }
 
  const sigRecord={group,worldMeters,redLights:[],amberLights:[],greenLights:[]};
  const corners=[
@@ -6375,14 +6439,14 @@ function buildContinuousFlyoverStrip(startM,endM,chunkCenter,steps,deckMat){
    const b=i*2;
    const b4=i*4;
    centerLineIdx.push(
-    b4+0,b4+4,b4+1, b4+1,b4+4,b4+5,
-    b4+2,b4+6,b4+3, b4+3,b4+6,b4+7
+    b4+0,b4+1,b4+4, b4+1,b4+5,b4+4,
+    b4+2,b4+3,b4+6, b4+3,b4+7,b4+6
    );
-   leftEdgeIdx.push(b,b+2,b+1, b+1,b+2,b+3);
-   rightEdgeIdx.push(b,b+2,b+1, b+1,b+2,b+3);
+   leftEdgeIdx.push(b,b+1,b+2, b+1,b+3,b+2);
+   rightEdgeIdx.push(b,b+1,b+2, b+1,b+3,b+2);
    // Discrete dashes added below
-   leftGoldIdx.push(b,b+2,b+1, b+1,b+2,b+3);
-   rightGoldIdx.push(b,b+2,b+1, b+1,b+2,b+3);
+   leftGoldIdx.push(b,b+1,b+2, b+1,b+3,b+2);
+   rightGoldIdx.push(b,b+1,b+2, b+1,b+3,b+2);
   }
  }
 
@@ -6404,36 +6468,54 @@ function buildContinuousFlyoverStrip(startM,endM,chunkCenter,steps,deckMat){
  rEdgeGeo.computeVertexNormals();
  group.add(new THREE.Mesh(rEdgeGeo,M.line));
 
- // Crisp discrete white dashed lane markings + reflective Cat's Eyes on ALL flyovers
- const laneMidOff=halfW*0.48;
- const dashStart=Math.ceil(startM/6)*6;
- for(let dm=dashStart;dm<endM-3.2;dm+=6){
-  const df1=getRoadFrame(dm);
-  const df2=getRoadFrame(dm+3.2);
-  const dy1=df1.y+getFlyoverDeckY(dm)+0.035;
-  const dy2=df2.y+getFlyoverDeckY(dm+3.2)+0.035;
-  const lz1=df1.z-chunkCenter;
-  const lz2=df2.z-chunkCenter;
-  for(const side of [-1,1]){
-   const off=side*laneMidOff;
-   const x1L=df1.cx+df1.rightX*(off-0.09),z1L=lz1+df1.rightZ*(off-0.09);
-   const x1R=df1.cx+df1.rightX*(off+0.09),z1R=lz1+df1.rightZ*(off+0.09);
-   const x2L=df2.cx+df2.rightX*(off-0.09),z2L=lz2+df2.rightZ*(off-0.09);
-   const x2R=df2.cx+df2.rightX*(off+0.09),z2R=lz2+df2.rightZ*(off+0.09);
-   const idxBase=flyDashPos.length/3;
-   flyDashPos.push(x1L,dy1,z1L, x1R,dy1,z1R, x2L,dy2,z2L, x2R,dy2,z2R);
-   flyDashIdx.push(idxBase,idxBase+1,idxBase+2, idxBase+1,idxBase+3,idxBase+2);
+ // Discrete 2-lane crisp white dashed dividers on flyover (±3.05m per direction)
+ for(let dm=startM;dm<endM-1.5;dm+=8){
+  const m1=dm,m2=Math.min(endM,dm+3.5);
+  const df1=getRoadFrame(m1),df2=getRoadFrame(m2);
+  const dy1=df1.y+getFlyoverDeckY(m1)+0.028;
+  const dy2=df2.y+getFlyoverDeckY(m2)+0.028;
+  const lz1=df1.z-chunkCenter,lz2=df2.z-chunkCenter;
+  for(const off of [-3.05,3.05]){
+   const b=flyDashPos.length/3;
+   flyDashPos.push(
+    df1.cx+df1.rightX*(off-0.085),dy1,lz1+df1.rightZ*(off-0.085),
+    df1.cx+df1.rightX*(off+0.085),dy1,lz1+df1.rightZ*(off+0.085),
+    df2.cx+df2.rightX*(off-0.085),dy2,lz2+df2.rightZ*(off-0.085),
+    df2.cx+df2.rightX*(off+0.085),dy2,lz2+df2.rightZ*(off+0.085)
+   );
+   flyDashIdx.push(b,b+1,b+2, b+1,b+3,b+2);
   }
-  // Reflective Cat's Eyes every 12m on center & lane lines
-  if(Math.round(dm)%12===0){
-   const studC=addBox(group,0.16,0.05,0.22,M.amber,df1.cx,dy1+0.01,lz1,false);
-   studC.rotation.y=df1.angle;
-   for(const side of [-1,1]){
-    const sx=df1.cx+df1.rightX*(side*laneMidOff);
-    const sz=lz1+df1.rightZ*(side*laneMidOff);
-    const stud=addBox(group,0.14,0.045,0.20,M.headLampOn,sx,dy1+0.01,sz,false);
-    stud.rotation.y=df1.angle;
-   }
+ }
+ // Reflective Cat's Eyes every 12m on flyover center double-yellow, lane dividers & outer edge lines
+ const edgeStudOff=halfW-barrierW-0.30;
+ const dashStart=Math.ceil(startM/12)*12;
+ for(let dm=dashStart;dm<endM-1;dm+=12){
+  const df1=getRoadFrame(dm);
+  const dy1=df1.y+getFlyoverDeckY(dm)+0.036;
+  const lz1=df1.z-chunkCenter;
+  const studC=addBox(group,0.16,0.05,0.22,M.amber,df1.cx,dy1+0.01,lz1,false);
+  studC.rotation.y=df1.angle;
+  for(const off of [-3.05,3.05,-edgeStudOff,edgeStudOff]){
+   const sx=df1.cx+df1.rightX*off;
+   const sz=lz1+df1.rightZ*off;
+   const stud=addBox(group,0.13,0.045,0.19,M.headLampOn,sx,dy1+0.01,sz,false);
+   stud.rotation.y=df1.angle;
+  }
+ }
+ // Forward lane arrows on flyover ramps/deck every 80m
+ const arrowStart=Math.ceil(startM/80)*80;
+ for(let am=arrowStart;am<endM-4;am+=80){
+  const af=getRoadFrame(am);
+  const ay=af.y+getFlyoverDeckY(am)+0.032;
+  const alz=af.z-chunkCenter;
+  for(const [off,dirFlip] of [[-1.65,0],[-4.45,0],[1.65,Math.PI],[4.45,Math.PI]]){
+   const ax=af.cx+af.rightX*off,az=alz+af.rightZ*off;
+   const arr=new THREE.Group();
+   addBox(arr,0.18,0.012,1.65,M.line,0,0,0,false);
+   addBox(arr,0.48,0.012,0.52,M.line,0,0,-0.92,false);
+   arr.position.set(ax,ay,az);
+   arr.rotation.y=af.angle+dirFlip;
+   group.add(arr);
   }
  }
  if(flyDashPos.length>0){
@@ -6470,9 +6552,11 @@ function buildContinuousFlyoverStrip(startM,endM,chunkCenter,steps,deckMat){
    const pillarH=relDeckY-0.55;
    const pillar=addCylinder(group,0.72,pillarH,M.flyoverPillar,cx,baseRoadY+pillarH*0.5,localZ);
    pillar.rotation.y=ang;
-   // Yellow-black reflective safety band at base of flyover pillar
-   const band=addCylinder(group,0.76,0.45,M.amber,cx,baseRoadY+1.15,localZ);
-   band.rotation.y=ang;
+   // Yellow-black reflective safety bands at base of flyover pillar
+   const bandB=addCylinder(group,0.75,0.85,M.black,cx,baseRoadY+0.88,localZ);
+   bandB.rotation.y=ang;
+   const bandY=addCylinder(group,0.765,0.28,M.amber,cx,baseRoadY+1.12,localZ);
+   bandY.rotation.y=ang;
    // Concrete hammerhead Pier Cap supporting the deck
    const cap=addBox(group,halfW*1.62,0.58,1.55,M.flyoverConcrete,cx,baseRoadY+pillarH+0.18,localZ);
    cap.rotation.y=ang;
@@ -6632,6 +6716,38 @@ function getPotholeAtDistance(meters){
  return Math.abs((meters%spacing)-(spacing*0.5))<1.35;
 }
 
+function getDividerProfile(meters){
+ const area=getArea(meters);
+ if(!area||!area.divider)return{style:"none",halfW:0.42,height:0,hasGrill:false,hasMedianLamps:false,hasBlinkers:false,isNewMarket:area&&area.zone==="newmarket"};
+ if(area.zone==="wasa"||area.zone==="gec"||area.zone==="lalkhan"||area.zone==="chawkbazar"){
+  return{style:"boulevard",halfW:0.56,height:0.42,hasGrill:true,hasMedianLamps:true,hasBlinkers:false,isNewMarket:false};
+ }
+ if(area.zone==="2nogate"||area.zone==="muradpur"||area.zone==="bahaddarhat"||area.zone==="kotwali"||area.zone==="tigerpass"){
+  return{style:"jersey",halfW:0.44,height:0.62,hasGrill:true,hasMedianLamps:false,hasBlinkers:true,isNewMarket:false};
+ }
+ return{style:"highway",halfW:0.44,height:0.40,hasGrill:false,hasMedianLamps:false,hasBlinkers:true,isNewMarket:false};
+}
+
+function getDividerHalfWidth(meters){
+ const p=getDividerProfile(meters);
+ return p.style==="none"?0.42:(p.halfW+0.08);
+}
+
+const instGrillRailGeo=new THREE.BoxGeometry(0.055,0.055,2.0);
+const instGrillPicketGeo=new THREE.BoxGeometry(0.032,0.58,0.032);
+const instGrillPostGeo=new THREE.BoxGeometry(0.095,0.84,0.095);
+const instMedianHedgeGeo=new THREE.DodecahedronGeometry(0.42,1);
+const instMedianFlowerGeo=new THREE.DodecahedronGeometry(0.24,0);
+const instMedianPalmTrunkGeo=new THREE.CylinderGeometry(0.08,0.13,1.0,6);
+const instMedianPalmCrownGeo=new THREE.ConeGeometry(0.95,0.65,6);
+protectedGeos.add(instGrillRailGeo);
+protectedGeos.add(instGrillPicketGeo);
+protectedGeos.add(instGrillPostGeo);
+protectedGeos.add(instMedianHedgeGeo);
+protectedGeos.add(instMedianFlowerGeo);
+protectedGeos.add(instMedianPalmTrunkGeo);
+protectedGeos.add(instMedianPalmCrownGeo);
+
 function buildContinuousRoadGeometry(startM,endM,chunkCenter,steps,roadMat,isMountain,hasDividerAt){
  const group=new THREE.Group();
  const roadPos=[],roadCol=[],roadUvs=[],roadIdx=[];
@@ -6641,7 +6757,6 @@ function buildContinuousRoadGeometry(startM,endM,chunkCenter,steps,roadMat,isMou
  const leftCurbPos=[],leftCurbIdx=[],rightCurbPos=[],rightCurbIdx=[];
  const skirtPos=[],skirtIdx=[];
  const centerYellowPos=[],centerYellowIdx=[];
- const dividerPos=[],dividerIdx=[];
  const laneDashPos=[],laneDashIdx=[];
 
  const apronWidth=isMountain?220:180;
@@ -6669,15 +6784,15 @@ function buildContinuousRoadGeometry(startM,endM,chunkCenter,steps,roadMat,isMou
   const vCoord=m*0.25;
   roadUvs.push(0,vCoord, 2,vCoord);
 
-  // White Edge Lines
+  // Solid White Edge Lines
   const lineY=y+0.025;
   leftLinePos.push(
-   f.cx-f.rightX*(halfW-0.35),lineY,localZ-f.rightZ*(halfW-0.35),
-   f.cx-f.rightX*(halfW-0.55),lineY,localZ-f.rightZ*(halfW-0.55)
+   f.cx-f.rightX*(halfW-0.34),lineY,localZ-f.rightZ*(halfW-0.34),
+   f.cx-f.rightX*(halfW-0.54),lineY,localZ-f.rightZ*(halfW-0.54)
   );
   rightLinePos.push(
-   f.cx+f.rightX*(halfW-0.55),lineY,localZ+f.rightZ*(halfW-0.55),
-   f.cx+f.rightX*(halfW-0.35),lineY,localZ+f.rightZ*(halfW-0.35)
+   f.cx+f.rightX*(halfW-0.54),lineY,localZ+f.rightZ*(halfW-0.54),
+   f.cx+f.rightX*(halfW-0.34),lineY,localZ+f.rightZ*(halfW-0.34)
   );
 
   // Sidewalk / Mountain Retaining Curb (depressed smoothly at branch entry/exit mouths)
@@ -6722,8 +6837,6 @@ function buildContinuousRoadGeometry(startM,endM,chunkCenter,steps,roadMat,isMou
   const shOut=cOut+1.65;
   const apIn=shOut;
   const apOut=cOut+apronWidth;
-  const leftOuterY=isMountain?(y-14.0):(openLeftCurb?y-0.75:y-0.24);
-  const rightOuterY=isMountain?(y+4.5):(openRightCurb?y-0.75:y-0.24);
   const leftInnerY=openLeftCurb?(y-0.55):(y-0.14);
   const rightInnerY=openRightCurb?(y-0.55):(y-0.14);
   const shTint=getBlendedBiomeTableColor(SHOULDER_BIOME_TINTS,m);
@@ -6769,32 +6882,6 @@ function buildContinuousRoadGeometry(startM,endM,chunkCenter,steps,roadMat,isMou
    f.cx+f.rightX*(halfW+0.8),skirtBottom,localZ+f.rightZ*(halfW+0.8)
   );
 
-  // Center Divider or Yellow Double Line
-  const showDiv=hasDividerAt(m);
-  const divH=showDiv===1?0.36:0.0;
-  dividerPos.push(
-   f.cx-f.rightX*0.34,y-0.02,localZ-f.rightZ*0.34,
-   f.cx+f.rightX*0.34,y-0.02,localZ+f.rightZ*0.34,
-   f.cx+f.rightX*0.34,y+divH,localZ+f.rightZ*0.34,
-   f.cx-f.rightX*0.34,y+divH,localZ-f.rightZ*0.34
-  );
-
-  const yelH=showDiv===2?(y+0.025):(y-0.5);
-  centerYellowPos.push(
-   f.cx-f.rightX*0.26,yelH,localZ-f.rightZ*0.26,
-   f.cx+f.rightX*0.26,yelH,localZ+f.rightZ*0.26
-  );
-
-  // Lane dashed guide strips
-  const dashOn=(Math.floor(m/8)%2===0)&&(rw>=24);
-  const dY=dashOn?(y+0.022):(y-0.5);
-  laneDashPos.push(
-   f.cx-f.rightX*(rw*0.33+0.08),dY,localZ-f.rightZ*(rw*0.33+0.08),
-   f.cx-f.rightX*(rw*0.33-0.08),dY,localZ-f.rightZ*(rw*0.33-0.08),
-   f.cx+f.rightX*(rw*0.33-0.08),dY,localZ+f.rightZ*(rw*0.33-0.08),
-   f.cx+f.rightX*(rw*0.33+0.08),dY,localZ+f.rightZ*(rw*0.33+0.08)
-  );
-
   if(i<steps){
    const b=i*2;
    roadIdx.push(b,b+1,b+2, b+1,b+3,b+2);
@@ -6804,7 +6891,6 @@ function buildContinuousRoadGeometry(startM,endM,chunkCenter,steps,roadMat,isMou
    rightShoulderIdx.push(b,b+1,b+2, b+1,b+3,b+2);
    leftApronIdx.push(b,b+1,b+2, b+1,b+3,b+2);
    rightApronIdx.push(b,b+1,b+2, b+1,b+3,b+2);
-   centerYellowIdx.push(b,b+1,b+2, b+1,b+3,b+2);
 
    const b4=i*4;
    leftCurbIdx.push(
@@ -6820,15 +6906,6 @@ function buildContinuousRoadGeometry(startM,endM,chunkCenter,steps,roadMat,isMou
    skirtIdx.push(
     b4+0,b4+4,b4+1, b4+1,b4+4,b4+5,
     b4+2,b4+6,b4+3, b4+3,b4+6,b4+7
-   );
-   dividerIdx.push(
-    b4+2,b4+6,b4+3, b4+3,b4+6,b4+7,
-    b4+1,b4+5,b4+2, b4+2,b4+5,b4+6,
-    b4+3,b4+7,b4+0, b4+0,b4+7,b4+4
-   );
-   laneDashIdx.push(
-    b4+0,b4+1,b4+4, b4+1,b4+5,b4+4,
-    b4+2,b4+3,b4+6, b4+3,b4+7,b4+6
    );
   }
  }
@@ -6858,10 +6935,397 @@ function buildContinuousRoadGeometry(startM,endM,chunkCenter,steps,roadMat,isMou
  makeMesh(leftApronPos,leftApronIdx,M.apronVertexMat,null,false,true,leftApronCol);
  makeMesh(rightApronPos,rightApronIdx,M.apronVertexMat,null,false,true,rightApronCol);
  makeMesh(skirtPos,skirtIdx,isMountain?M.rockFace:M.flyoverConcrete,null,false,false);
- makeMesh(dividerPos,dividerIdx,M.divider,null,false,true);
- makeMesh(centerYellowPos,centerYellowIdx,M.yellow,null,false,false);
- makeMesh(laneDashPos,laneDashIdx,M.line,null,false,false);
 
+ // Discrete Crisp Lane Dashes, Double/Dashed Center Yellow Lines & Cat's Eyes (ZERO vertex-dipping!)
+ const pushQuad=(posArr,idxArr,f1,f2,lz1,lz2,y1,y2,off,halfThick)=>{
+  const base=posArr.length/3;
+  posArr.push(
+   f1.cx+f1.rightX*(off-halfThick),y1,lz1+f1.rightZ*(off-halfThick),
+   f1.cx+f1.rightX*(off+halfThick),y1,lz1+f1.rightZ*(off+halfThick),
+   f2.cx+f2.rightX*(off-halfThick),y2,lz2+f2.rightZ*(off-halfThick),
+   f2.cx+f2.rightX*(off+halfThick),y2,lz2+f2.rightZ*(off+halfThick)
+  );
+  idxArr.push(base,base+1,base+2, base+1,base+3,base+2);
+ };
+
+ // 1. White Dashed Lane Lines (3.5m dash + 4.5m gap = 8m) — active both on open road AND under elevated flyover!
+ for(let dm=startM;dm<endM-1.5;dm+=8){
+  const m1=dm,m2=Math.min(endM,dm+3.5);
+  const midM=(m1+m2)*0.5;
+  const fDeckY=getFlyoverDeckY(midM);
+  if(isIntersectionAt(midM)||isBlockedRoadFeatureAt(midM)||(fDeckY>0.05&&fDeckY<=2.2))continue;
+  const rw=getZoneRoadWidth(midM);
+  if(rw<24)continue;
+  const f1=getRoadFrame(m1),f2=getRoadFrame(m2);
+  const lz1=f1.z-chunkCenter,lz2=f2.z-chunkCenter;
+  const y1=f1.y+0.028,y2=f2.y+0.028;
+  const laneLineOffsets=(fDeckY>2.2)
+   ?((rw>=27)?[-9.5,-5.3,5.3,9.5]:[-6.6,6.6])
+   :((rw>=27)?[-9.4,-5.2,5.2,9.4]:[-6.4,6.4]);
+  for(const off of laneLineOffsets){
+   pushQuad(laneDashPos,laneDashIdx,f1,f2,lz1,lz2,y1,y2,off,0.09);
+  }
+  if(Math.round(dm)%16===0&&graphicsQuality!=="low"){
+   for(const off of laneLineOffsets){
+    const stud=addBox(group,0.13,0.04,0.18,M.headLampOn,f1.cx+f1.rightX*off,y1+0.01,lz1+f1.rightZ*off,false);
+    stud.rotation.y=f1.angle;
+   }
+  }
+ }
+
+ // 2. Center Yellow Markings (Median Edge Lines, Under-Flyover Enclosure Edge Lines, Double Solid Yellow, or Dashed Passing Yellow)
+ for(let ym=startM;ym<endM-0.5;ym+=4){
+  const m1=ym,m2=Math.min(endM,ym+4);
+  const midM=(m1+m2)*0.5;
+  const fDeckY=getFlyoverDeckY(midM);
+  const underFlyIsland=(fDeckY>2.2&&!isIntersectionAt(midM)&&!isBlockedRoadFeatureAt(midM)&&(midM%160)>=10);
+  const divType=hasDividerAt(midM);
+  if(divType===0&&!underFlyIsland)continue;
+  const f1=getRoadFrame(m1),f2=getRoadFrame(m2);
+  const lz1=f1.z-chunkCenter,lz2=f2.z-chunkCenter;
+  const y1=f1.y+0.028,y2=f2.y+0.028;
+  if(underFlyIsland){
+   pushQuad(centerYellowPos,centerYellowIdx,f1,f2,lz1,lz2,y1,y2,-1.42,0.075);
+   pushQuad(centerYellowPos,centerYellowIdx,f1,f2,lz1,lz2,y1,y2,1.42,0.075);
+  }else if(divType===1){
+   const dProf=getDividerProfile(midM);
+   const yOff=dProf.halfW+0.20;
+   pushQuad(centerYellowPos,centerYellowIdx,f1,f2,lz1,lz2,y1,y2,-yOff,0.075);
+   pushQuad(centerYellowPos,centerYellowIdx,f1,f2,lz1,lz2,y1,y2,yOff,0.075);
+  }else if(divType===2){
+   const areaY=getArea(midM);
+   const angDiff=Math.abs(getRoadTangentAngle(f1.z-24)-f1.angle);
+   const isNoPassing=isMountain||angDiff>0.032||areaY.zone==="newmarket"||areaY.zone==="tigerpass"||areaY.zone==="chunati";
+   if(isNoPassing){
+    pushQuad(centerYellowPos,centerYellowIdx,f1,f2,lz1,lz2,y1,y2,-0.17,0.07);
+    pushQuad(centerYellowPos,centerYellowIdx,f1,f2,lz1,lz2,y1,y2,0.17,0.07);
+   }else if(Math.floor(midM/8)%2===0){
+    pushQuad(centerYellowPos,centerYellowIdx,f1,f2,lz1,lz2,y1,y2,0,0.09);
+   }
+   if(areaY.zone==="newmarket"&&Math.round(ym)%16===0){
+    const post=new THREE.Group();
+    addCylinder(post,0.07,0.68,M.orangeCone,0,0.34,0,false);
+    addCylinder(post,0.075,0.16,M.white,0,0.52,0,false);
+    post.position.set(f1.cx,f1.y,lz1);
+    group.add(post);
+   }else if(Math.round(ym)%16===0&&graphicsQuality!=="low"){
+    const studC=addBox(group,0.15,0.045,0.20,M.amber,f1.cx,y1+0.01,lz1,false);
+    studC.rotation.y=f1.angle;
+   }
+  }
+ }
+
+ if(centerYellowPos.length>0)makeMesh(centerYellowPos,centerYellowIdx,M.yellow,null,false,false);
+ if(laneDashPos.length>0)makeMesh(laneDashPos,laneDashIdx,M.line,null,false,false);
+
+ // 3. Contiguous Zone-Aware Chattogram Dividers + Under-Flyover Raised Beautification Enclosures
+ const divRuns=[];
+ let runStart=null;
+ for(let m=startM;m<=endM;m+=2){
+  const on=(m<endM)&&(hasDividerAt(m)===1);
+  if(on&&runStart===null)runStart=m;
+  else if(!on&&runStart!==null){
+   if(m-runStart>=4)divRuns.push([runStart,m]);
+   runStart=null;
+  }
+ }
+
+ const underRuns=[];
+ let uRunStart=null;
+ for(let m=startM;m<=endM;m+=2){
+  const on=(m<endM)&&(getFlyoverDeckY(m)>2.2)&&!isIntersectionAt(m)&&!isBlockedRoadFeatureAt(m)&&((m%160)>=10);
+  if(on&&uRunStart===null)uRunStart=m;
+  else if(!on&&uRunStart!==null){
+   if(m-uRunStart>=6)underRuns.push([uRunStart,m]);
+   uRunStart=null;
+  }
+ }
+
+ const grillRailMatrices=[];
+ const grillPicketMatrices=[];
+ const grillPostMatrices=[];
+ const hedgeMatrices=[];
+ const flowerMagMatrices=[];
+ const flowerRedMatrices=[];
+ const flowerAmbMatrices=[];
+ const palmTrunkMatrices=[];
+ const palmCrownMatrices=[];
+ const dummy=new THREE.Object3D();
+
+ const pushOpenFenceSegment=(gm,yBase,latOff,hFence)=>{
+  const gf=getRoadFrame(gm);
+  const glz=gf.z-chunkCenter;
+  const fx=gf.cx+gf.rightX*latOff;
+  const fz=glz+gf.rightZ*latOff;
+  // Top & bottom horizontal rails
+  for(const ry of [yBase+0.14,yBase+hFence-0.08]){
+   dummy.position.set(fx,ry,fz);
+   dummy.rotation.set(0,gf.angle,0);
+   dummy.scale.set(1,1,1);
+   dummy.updateMatrix();
+   grillRailMatrices.push(dummy.matrix.clone());
+  }
+  // 6 vertical picket bars per 2m span (spaced 0.333m)
+  const fwdX=-Math.sin(gf.angle),fwdZ=-Math.cos(gf.angle);
+  for(let pk=-0.83;pk<=0.84;pk+=0.333){
+   dummy.position.set(fx+fwdX*pk,yBase+hFence*0.5,fz+fwdZ*pk);
+   dummy.rotation.set(0,gf.angle,0);
+   dummy.scale.set(1,hFence/0.62,1);
+   dummy.updateMatrix();
+   grillPicketMatrices.push(dummy.matrix.clone());
+  }
+  // Sturdy steel post every 2m
+  dummy.position.set(fx,yBase+hFence*0.52,fz);
+  dummy.rotation.set(0,gf.angle,0);
+  dummy.scale.set(1,hFence/0.76,1);
+  dummy.updateMatrix();
+  grillPostMatrices.push(dummy.matrix.clone());
+ };
+
+ const buildDividerMesh=(rStart,rEnd,hw,topW,h,kerbMat,topMat)=>{
+  const rSteps=Math.max(2,Math.round((rEnd-rStart)/4));
+  const lPos=[],lUvs=[],lIdx=[];
+  const rPos=[],rUvs=[],rIdx=[];
+  const tPos=[],tUvs=[],tIdx=[];
+  for(let i=0;i<=rSteps;i++){
+   const m=THREE.MathUtils.lerp(rStart,rEnd,i/rSteps);
+   const f=getRoadFrame(m);
+   const lz=f.z-chunkCenter;
+   const u=(m-rStart)*0.55;
+   lPos.push(
+    f.cx-f.rightX*hw,f.y-0.02,lz-f.rightZ*hw,
+    f.cx-f.rightX*topW,f.y+h,lz-f.rightZ*topW
+   );
+   lUvs.push(u,1, u,0);
+   rPos.push(
+    f.cx+f.rightX*topW,f.y+h,lz+f.rightZ*topW,
+    f.cx+f.rightX*hw,f.y-0.02,lz+f.rightZ*hw
+   );
+   rUvs.push(u,0, u,1);
+   tPos.push(
+    f.cx-f.rightX*topW,f.y+h,lz-f.rightZ*topW,
+    f.cx+f.rightX*topW,f.y+h,lz+f.rightZ*topW
+   );
+   tUvs.push(0,u, 1,u);
+   if(i<rSteps){
+    const b=i*2;
+    lIdx.push(b,b+1,b+2, b+1,b+3,b+2);
+    rIdx.push(b,b+1,b+2, b+1,b+3,b+2);
+    tIdx.push(b,b+1,b+2, b+1,b+3,b+2);
+   }
+  }
+  makeMesh(lPos,lIdx,kerbMat,lUvs,false,true);
+  makeMesh(rPos,rIdx,kerbMat,rUvs,false,true);
+  makeMesh(tPos,tIdx,topMat,tUvs,false,true);
+ };
+
+ for(const [rStart,rEnd] of divRuns){
+  const midRun=(rStart+rEnd)*0.5;
+  const prof=getDividerProfile(midRun);
+  const kerbMat=prof.style==="jersey"?M.dividerKerbBW:M.dividerKerbBY;
+  const topMat=prof.style==="boulevard"?M.forestSoil:M.flyoverConcrete;
+  const hw=prof.halfW;
+  const topW=prof.style==="jersey"?hw*0.52:hw*0.92;
+  const h=prof.height;
+
+  buildDividerMesh(rStart,rEnd,hw,topW,h,kerbMat,topMat);
+
+  for(const [capM,isStart] of [[rStart,true],[rEnd,false]]){
+   if(capM<=startM+0.5||capM>=endM-0.5)continue;
+   const cf=getRoadFrame(capM);
+   const clz=cf.z-chunkCenter;
+   const cap=new THREE.Mesh(cylGeo,M.yellow);
+   cap.scale.set(hw,h+0.02,hw);
+   cap.position.set(cf.cx,cf.y+(h*0.5),clz);
+   group.add(cap);
+
+   const post=new THREE.Group();
+   addCylinder(post,0.06,1.15,M.black,0,0.58,0,false);
+   addBox(post,0.42,0.52,0.08,M.yellow,0,1.05,0,false);
+   addBox(post,0.28,0.14,0.10,M.black,0,1.14,0,false);
+   addBox(post,0.28,0.14,0.10,M.black,0,0.92,0,false);
+   addBox(post,0.18,0.18,0.18,M.amber,0,1.42,0,false);
+   post.position.set(cf.cx,cf.y+h,clz);
+   post.rotation.y=cf.angle+(isStart?0:Math.PI);
+   group.add(post);
+  }
+
+  if(prof.hasGrill&&graphicsQuality!=="low"){
+   for(let gm=rStart+1.5;gm<rEnd-1.5;gm+=2){
+    if(prof.style==="boulevard"&&hw>=0.9){
+     pushOpenFenceSegment(gm,getRoadFrame(gm).y+h,-(topW-0.08),0.66);
+     pushOpenFenceSegment(gm,getRoadFrame(gm).y+h,(topW-0.08),0.66);
+    }else{
+     pushOpenFenceSegment(gm,getRoadFrame(gm).y+h,0,0.68);
+    }
+   }
+  }
+
+  // Lush Median Hedges, Bougainvillea/Ixora Flowers & Dwarf Palms in boulevard medians
+  if(prof.style==="boulevard"&&hw>=0.9&&graphicsQuality!=="low"){
+   for(let pm=rStart+2;pm<rEnd-2;pm+=2.4){
+    const pf=getRoadFrame(pm);
+    const plz=pf.z-chunkCenter;
+    const jit=(seeded(pm*7)-0.5)*0.35;
+    const hSc=0.75+seeded(pm*13)*0.45;
+    dummy.position.set(pf.cx+pf.rightX*jit,pf.y+h+0.26*hSc,plz+pf.rightZ*jit);
+    dummy.rotation.set(0,seeded(pm*3)*Math.PI*2,0);
+    dummy.scale.set(hSc*1.15,hSc*0.82,hSc*1.15);
+    dummy.updateMatrix();
+    hedgeMatrices.push(dummy.matrix.clone());
+
+    if(Math.floor(pm)%4===0){
+     const fJit=(seeded(pm*19)-0.5)*0.55;
+     dummy.position.set(pf.cx+pf.rightX*fJit,pf.y+h+0.46,plz+pf.rightZ*fJit);
+     dummy.scale.set(0.9,0.75,0.9);
+     dummy.updateMatrix();
+     const fPick=Math.floor(seeded(pm*29)*3);
+     if(fPick===0)flowerMagMatrices.push(dummy.matrix.clone());
+     else if(fPick===1)flowerRedMatrices.push(dummy.matrix.clone());
+     else flowerAmbMatrices.push(dummy.matrix.clone());
+    }
+   }
+   for(let tm=Math.ceil((rStart+8)/16)*16;tm<rEnd-6;tm+=16){
+    const tf=getRoadFrame(tm);
+    const tlz=tf.z-chunkCenter;
+    const ph=1.6+seeded(tm*11)*0.7;
+    dummy.position.set(tf.cx,tf.y+h+ph*0.5,tlz);
+    dummy.rotation.set(0,seeded(tm)*Math.PI*2,0);
+    dummy.scale.set(1,ph,1);
+    dummy.updateMatrix();
+    palmTrunkMatrices.push(dummy.matrix.clone());
+    dummy.position.set(tf.cx,tf.y+h+ph+0.15,tlz);
+    dummy.scale.set(1.05,0.9,1.05);
+    dummy.updateMatrix();
+    palmCrownMatrices.push(dummy.matrix.clone());
+   }
+  }
+
+  if(prof.hasMedianLamps){
+   for(let lm=Math.ceil((rStart+12)/48)*48;lm<rEnd-10;lm+=48){
+    const lf=getRoadFrame(lm);
+    const llz=lf.z-chunkCenter;
+    const pole=new THREE.Group();
+    addCylinder(pole,0.12,6.4,M.steel,0,3.2,0,false);
+    addBox(pole,3.8,0.12,0.12,M.steel,0,6.35,0,false);
+    for(const sx of [-1.7,1.7]){
+     addBox(pole,0.56,0.16,0.32,M.streetLampBulb,sx,6.24,0,false);
+     const pool=new THREE.Mesh(streetPoolGeo,M.streetPool);
+     pool.rotation.x=-Math.PI/2;
+     pool.position.set(sx*1.9,0.035,0);
+     pool.visible=streetLightFactor>0.02;
+     pole.add(pool);
+     streetLightPools.push(pool);
+    }
+    pole.position.set(lf.cx,lf.y+h,llz);
+    pole.rotation.y=lf.angle;
+    group.add(pole);
+    streetLightAnchors.push({group:pole,x:lf.cx,y:lf.y+h+5.8,z:lf.z});
+   }
+  }else if(prof.hasBlinkers){
+   for(let bm=Math.ceil((rStart+16)/48)*48;bm<rEnd-10;bm+=48){
+    const bf=getRoadFrame(bm);
+    const blz=bf.z-chunkCenter;
+    const bl=new THREE.Group();
+    addCylinder(bl,0.06,1.2,M.steel,0,0.6,0,false);
+    addBox(bl,0.22,0.22,0.22,M.amber,0,1.28,0,false);
+    bl.position.set(bf.cx,bf.y+h,blz);
+    group.add(bl);
+   }
+  }
+ }
+
+ // 4. Chattogram Under-Flyover Raised Beautification Enclosures (2.4m wide, 0.38m tall, double railings & flowers!)
+ for(const [uStart,uEnd] of underRuns){
+  const uHw=1.20,uTopW=1.08,uH=0.38;
+  buildDividerMesh(uStart,uEnd,uHw,uTopW,uH,M.dividerKerbBY,M.grass);
+
+  for(const [capM,isStart] of [[uStart,true],[uEnd,false]]){
+   if(capM<=startM+0.5||capM>=endM-0.5)continue;
+   const cf=getRoadFrame(capM);
+   const clz=cf.z-chunkCenter;
+   const cap=new THREE.Mesh(cylGeo,M.yellow);
+   cap.scale.set(uHw,uH+0.02,uHw);
+   cap.position.set(cf.cx,cf.y+(uH*0.5),clz);
+   group.add(cap);
+
+   const post=new THREE.Group();
+   addCylinder(post,0.06,1.05,M.black,0,0.52,0,false);
+   addBox(post,0.44,0.48,0.08,M.yellow,0,0.95,0,false);
+   addBox(post,0.28,0.14,0.10,M.black,0,1.04,0,false);
+   addBox(post,0.28,0.14,0.10,M.black,0,0.84,0,false);
+   addBox(post,0.18,0.18,0.18,M.amber,0,1.30,0,false);
+   post.position.set(cf.cx,cf.y+uH,clz);
+   post.rotation.y=cf.angle+(isStart?0:Math.PI);
+   group.add(post);
+  }
+
+  if(graphicsQuality!=="low"){
+   // Perimeter open-rail green metal railings on BOTH sides (±1.04m)
+   for(let gm=uStart+1.2;gm<uEnd-1.2;gm+=2){
+    const gf=getRoadFrame(gm);
+    pushOpenFenceSegment(gm,gf.y+uH,-1.04,0.78);
+    pushOpenFenceSegment(gm,gf.y+uH,1.04,0.78);
+   }
+   // Lush trimmed hedges, Bougainvillea/Ixora flowers & dwarf palms inside the enclosure
+   for(let pm=uStart+2;pm<uEnd-2;pm+=2.0){
+    const pf=getRoadFrame(pm);
+    const plz=pf.z-chunkCenter;
+    for(const lat of [-0.55,0.55]){
+     const hSc=0.72+seeded(pm*17+lat*9)*0.38;
+     dummy.position.set(pf.cx+pf.rightX*lat,pf.y+uH+0.24*hSc,plz+pf.rightZ*lat);
+     dummy.rotation.set(0,seeded(pm+lat)*Math.PI*2,0);
+     dummy.scale.set(hSc*1.05,hSc*0.78,hSc*1.05);
+     dummy.updateMatrix();
+     hedgeMatrices.push(dummy.matrix.clone());
+    }
+    if(Math.floor(pm)%3===0){
+     const fLat=(seeded(pm*23)-0.5)*1.2;
+     dummy.position.set(pf.cx+pf.rightX*fLat,pf.y+uH+0.44,plz+pf.rightZ*fLat);
+     dummy.scale.set(0.92,0.78,0.92);
+     dummy.updateMatrix();
+     const fPick=Math.floor(seeded(pm*31)*3);
+     if(fPick===0)flowerMagMatrices.push(dummy.matrix.clone());
+     else if(fPick===1)flowerRedMatrices.push(dummy.matrix.clone());
+     else flowerAmbMatrices.push(dummy.matrix.clone());
+    }
+   }
+   for(let tm=Math.ceil((uStart+6)/14)*14;tm<uEnd-5;tm+=14){
+    // Skip right on top of flyover pillars (every ~24m)
+    if((tm%24)<3||(tm%24)>21)continue;
+    const tf=getRoadFrame(tm);
+    const tlz=tf.z-chunkCenter;
+    const ph=1.45+seeded(tm*13)*0.55;
+    dummy.position.set(tf.cx,tf.y+uH+ph*0.5,tlz);
+    dummy.rotation.set(0,seeded(tm)*Math.PI*2,0);
+    dummy.scale.set(0.95,ph,0.95);
+    dummy.updateMatrix();
+    palmTrunkMatrices.push(dummy.matrix.clone());
+    dummy.position.set(tf.cx,tf.y+uH+ph+0.12,tlz);
+    dummy.scale.set(0.95,0.82,0.95);
+    dummy.updateMatrix();
+    palmCrownMatrices.push(dummy.matrix.clone());
+   }
+  }
+ }
+
+ const addInst=(geo,mat,mats)=>{
+  if(!mats.length)return;
+  const im=new THREE.InstancedMesh(geo,mat,mats.length);
+  im.castShadow=false;im.receiveShadow=true;
+  for(let k=0;k<mats.length;k++)im.setMatrixAt(k,mats[k]);
+  im.instanceMatrix.needsUpdate=true;
+  group.add(im);
+ };
+ addInst(instGrillRailGeo,M.dividerFenceGreen,grillRailMatrices);
+ addInst(instGrillPicketGeo,M.dividerFenceGreen,grillPicketMatrices);
+ addInst(instGrillPostGeo,M.steel,grillPostMatrices);
+ addInst(instMedianHedgeGeo,M.tree,hedgeMatrices);
+ addInst(instMedianFlowerGeo,M.flowerMagenta,flowerMagMatrices);
+ addInst(instMedianFlowerGeo,M.flowerRed,flowerRedMatrices);
+ addInst(instMedianFlowerGeo,M.flowerAmber,flowerAmbMatrices);
+ addInst(instMedianPalmTrunkGeo,M.trunk,palmTrunkMatrices);
+ addInst(instMedianPalmCrownGeo,M.palmFrondMat,palmCrownMatrices);
  return group;
 }
 
@@ -7530,7 +7994,7 @@ function createRoadChunk(index){
    const bStart=Math.max(startM,br.entryM),bEnd=Math.min(endM,br.exitM);
    if(bEnd>bStart+4){
     const steps=Math.max(16,Math.round((bEnd-bStart)/5));
-    const bPos=[],bIdx=[],bUvs=[],apPos=[],apIdx=[],linePos=[],lineIdx=[];
+    const bPos=[],bIdx=[],bUvs=[],apPos=[],apIdx=[],linePos=[],lineIdx=[],brCenterPos=[],brCenterIdx=[];
     const baseHw=5.6;
     const apHw=16.0;
     for(let i=0;i<=steps;i++){
@@ -7579,6 +8043,30 @@ function createRoadChunk(index){
     lg.setAttribute("position",new THREE.Float32BufferAttribute(linePos,3));
     lg.setIndex(lineIdx);lg.computeVertexNormals();
     group.add(new THREE.Mesh(lg,M.line));
+    for(let bm=bStart+4;bm<bEnd-4;bm+=8){
+     const m1=bm,m2=Math.min(bEnd-2,bm+3.8);
+     const f1=getRoadFrame(m1),f2=getRoadFrame(m2);
+     const lat1=getBranchLateralOffset(br,m1),lat2=getBranchLateralOffset(br,m2);
+     const tE1=THREE.MathUtils.clamp((m1-br.entryM)/75,0,1),tX1=THREE.MathUtils.clamp((br.exitM-m1)/75,0,1);
+     const tE2=THREE.MathUtils.clamp((m2-br.entryM)/75,0,1),tX2=THREE.MathUtils.clamp((br.exitM-m2)/75,0,1);
+     const y1=f1.y+(0.036+0.022*Math.min(tE1,tX1)),y2=f2.y+(0.036+0.022*Math.min(tE2,tX2));
+     const bx1=f1.cx+f1.rightX*lat1,bz1=(f1.z-center)+f1.rightZ*lat1;
+     const bx2=f2.cx+f2.rightX*lat2,bz2=(f2.z-center)+f2.rightZ*lat2;
+     const idxB=brCenterPos.length/3;
+     brCenterPos.push(
+      bx1-f1.rightX*0.09,y1,bz1-f1.rightZ*0.09,
+      bx1+f1.rightX*0.09,y1,bz1+f1.rightZ*0.09,
+      bx2-f2.rightX*0.09,y2,bz2-f2.rightZ*0.09,
+      bx2+f2.rightX*0.09,y2,bz2+f2.rightZ*0.09
+     );
+     brCenterIdx.push(idxB,idxB+1,idxB+2, idxB+1,idxB+3,idxB+2);
+    }
+    if(brCenterPos.length>0){
+     const cyg=new THREE.BufferGeometry();
+     cyg.setAttribute("position",new THREE.Float32BufferAttribute(brCenterPos,3));
+     cyg.setIndex(brCenterIdx);cyg.computeVertexNormals();
+     group.add(new THREE.Mesh(cyg,M.yellow));
+    }
     if(br.theme==="kaptai_dam"){
      const skPos=[],skIdx=[];
      for(let i=0;i<=steps;i++){
@@ -8072,12 +8560,14 @@ const TRAFFIC_BEHAVIORS={
  CHANDER_GARI:{minSpd:9.0,maxSpd:14.5, accelRate:2.4, brakeRate:4.6, laneRate:1.8, minGap:5.5, headway:1.30, canOvertake:true,  prefLane:"any",   curvePenalty:0.45}
 };
 
-const LANES_FLY_OUT=Object.freeze([-2.5]);
-const LANES_FLY_IN=Object.freeze([2.5]);
-const LANES_NARROW_OUT=Object.freeze([-4.8,-7.4]);
-const LANES_NARROW_IN=Object.freeze([4.8,7.4]);
-const LANES_WIDE_OUT=Object.freeze([-6.2,-9.6]);
-const LANES_WIDE_IN=Object.freeze([6.2,9.6]);
+const LANES_FLY_OUT=Object.freeze([-1.65,-4.45]);
+const LANES_FLY_IN=Object.freeze([1.65,4.45]);
+const LANES_NARROW_OUT=Object.freeze([-4.2,-7.4]);
+const LANES_NARROW_IN=Object.freeze([4.2,7.4]);
+const LANES_4_OUT=Object.freeze([-3.9,-8.8]);
+const LANES_4_IN=Object.freeze([3.9,8.8]);
+const LANES_WIDE_OUT=Object.freeze([-3.3,-7.4,-11.5]);
+const LANES_WIDE_IN=Object.freeze([3.3,7.4,11.5]);
 
 function getTrafficLanes(direction,useFlyover=false,meters=0){
  if(useFlyover&&getFlyoverDeckY(meters)>0.1){
@@ -8086,6 +8576,9 @@ function getTrafficLanes(direction,useFlyover=false,meters=0){
  const rw=getZoneRoadWidth(meters);
  if(rw<=22){
   return direction===-1?LANES_NARROW_OUT:LANES_NARROW_IN;
+ }
+ if(rw<27){
+  return direction===-1?LANES_4_OUT:LANES_4_IN;
  }
  return direction===-1?LANES_WIDE_OUT:LANES_WIDE_IN;
 }
@@ -8335,12 +8828,12 @@ function updateTraffic(dt){
   const mergingFlyover=Boolean(car.useFlyover&&!car.onFlyover&&fZoneAhead&&!fZoneCar);
   if(car.useFlyover){
    if(mergingFlyover){
-    car.targetLaneOffset=car.direction===-1?-2.6:2.6;
+    car.targetLaneOffset=car.direction===-1?-1.65:1.65;
    }
    if(!car.onFlyover&&fZoneCar&&carMeters>=fZoneCar.startM&&carMeters<=fZoneCar.startM+45&&Math.abs(car.laneOffset)<7.2){
     car.onFlyover=true;
     car.isOvertaking=false;
-    car.targetLaneOffset=getTrafficLanes(car.direction,true,carMeters)[0];
+    car.targetLaneOffset=pickPreferredLane(car.type,car.direction,true,carMeters);
     car.homeLaneOffset=car.targetLaneOffset;
    }else if(car.onFlyover&&deckYCar<=0.05){
     car.onFlyover=false;
@@ -8349,9 +8842,9 @@ function updateTraffic(dt){
    }
   }
   const carOnFlyover=Boolean(car.onFlyover&&deckYCar>0.05);
-  if(carOnFlyover&&Math.abs(car.targetLaneOffset)>3.5){
-   car.targetLaneOffset=getTrafficLanes(car.direction,true,carMeters)[0];
-  }else if(!carOnFlyover&&!mergingFlyover&&!car.wrongWayMarket&&Math.abs(car.targetLaneOffset)<4.0){
+  if(carOnFlyover&&(Math.abs(car.targetLaneOffset)>5.1||Math.abs(car.targetLaneOffset)<1.1)){
+   car.targetLaneOffset=pickPreferredLane(car.type,car.direction,true,carMeters);
+  }else if(!carOnFlyover&&!mergingFlyover&&!car.wrongWayMarket&&Math.abs(car.targetLaneOffset)<3.0){
    car.targetLaneOffset=pickPreferredLane(car.type,car.direction,false,carMeters);
    car.homeLaneOffset=car.targetLaneOffset;
   }
@@ -11350,7 +11843,7 @@ function updatePlayerStep(dt,isFinalStep){
  const fZonePlayer=getFlyoverZone(distance);
  const nearFlyoverBoundary=fZonePlayer&&((distance>=fZonePlayer.startM-16&&distance<=fZonePlayer.startM+16)||(distance>=fZonePlayer.endM-16&&distance<=fZonePlayer.endM+16));
  // Center concrete divider collision (only on main highway, accounting for vehicle width)
- const divClearance=0.42+playerVehicleDims.halfW;
+ const divClearance=getDividerHalfWidth(distance)+playerVehicleDims.halfW;
  if(!activeBranch&&!onFlyover&&!onExpresswayViaduct&&deckY<=0.02&&area.divider&&!isIntersectionAt(distance)&&!nearFlyoverBoundary&&!isSpecialZoneAt(distance)&&Math.abs(roadOffset)<divClearance){
   roadOffset=roadOffset>=0?divClearance:-divClearance;
   lateralVel*=0.2;
@@ -11369,8 +11862,17 @@ function updatePlayerStep(dt,isFinalStep){
    handleCollision(Math.abs(speed)*0.55,mainFrame.cx,mainFrame.z);
   }
  }
- // Flyover support pillar collision (only on main highway)
- if(!activeBranch&&!onFlyover&&deckY>2.6&&Math.abs(roadOffset)<1.35){
+ // Under-flyover raised beautification enclosure & pillar collision (only on main highway)
+ const underFlyClearance=1.28+playerVehicleDims.halfW;
+ if(!activeBranch&&!onFlyover&&deckY>2.2&&!isIntersectionAt(distance)&&!isBlockedRoadFeatureAt(distance)&&(distance%160)>=10&&Math.abs(roadOffset)<underFlyClearance){
+  roadOffset=roadOffset>=0?underFlyClearance:-underFlyClearance;
+  lateralVel*=0.2;
+  velocityX=lateralVel;
+  carHeading=THREE.MathUtils.lerp(carHeading,mainFrame.angle,0.25);
+  if(Math.abs(speed)>15&&performance.now()-lastCollision>800){
+   handleCollision(Math.abs(speed)*0.68,mainFrame.cx,mainFrame.z);
+  }
+ }else if(!activeBranch&&!onFlyover&&deckY>2.6&&Math.abs(roadOffset)<1.35){
   roadOffset=roadOffset>=0?1.35:-1.35;
   lateralVel*=0.2;
   velocityX=lateralVel;
@@ -19884,7 +20386,10 @@ function createElevatedRampSegment(parent, p0, p1, width, matDeck, matWall) {
  addBox(seg, width - 0.5, 0.55, len + 0.3, M.flyoverPillar, 0, -0.65, 0, true);
  addBox(seg, 0.36, 0.85, len + 0.3, matWall, -width * 0.5 + 0.18, 0.42, 0, true);
  addBox(seg, 0.36, 0.85, len + 0.3, matWall, width * 0.5 - 0.18, 0.42, 0, true);
- addBox(seg, 0.22, 0.04, len + 0.2, M.yellow, 0, 0.02, 0, false);
+ addBox(seg, 0.12, 0.04, len + 0.2, M.yellow, -0.15, 0.02, 0, false);
+ addBox(seg, 0.12, 0.04, len + 0.2, M.yellow, 0.15, 0.02, 0, false);
+ addBox(seg, 0.16, 0.04, len + 0.2, M.line, -(width * 0.5 - 0.58), 0.02, 0, false);
+ addBox(seg, 0.16, 0.04, len + 0.2, M.line, (width * 0.5 - 0.58), 0.02, 0, false);
 
  parent.add(seg);
 }
@@ -20337,10 +20842,10 @@ function createZoneMedianGardensAndDetails(parent, startM, endM, chunkCenter) {
    const f = getRoadFrame(m);
    const lz = f.z - chunkCenter;
    const planter = new THREE.Group();
-   addBox(planter, 0.95, 0.42, 8.5, M.flyoverConcrete, 0, 0.21, 0, false);
-   addBox(planter, 0.72, 0.36, 7.8, M.green, 0, 0.48, 0, false);
+   addBox(planter, 0.96, 0.28, 8.5, M.flyoverConcrete, 0, 0.56, 0, false);
+   addBox(planter, 0.74, 0.28, 7.8, M.green, 0, 0.74, 0, false);
    for (let fl = -3; fl <= 3; fl += 1.5) {
-    addSphere(planter, 0.22, 0.22, 0.22, fl % 3 === 0 ? M.trainRed : M.amber, 0, 0.72, fl);
+    addSphere(planter, 0.20, 0.20, 0.20, fl % 3 === 0 ? M.trainRed : M.amber, 0, 0.96, fl);
    }
    planter.position.set(f.cx, f.y, lz);
    planter.rotation.y = f.angle;
@@ -26650,4 +27155,5 @@ boot();
 </script>
 </body>
  </html>
+```
 ```
