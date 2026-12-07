@@ -2666,7 +2666,8 @@ let trafficDensity="medium";
 let lightningAlpha=0;
 let nextLightningTime=8;
 let busStopTimers=new WeakMap();
-let perfState={frames:0,accumMs:0,tier:0,cooldown:0};
+const QUALITY_DPR_SCALES={low:0.80,medium:1.05,high:1.35,ultra:1.75};
+let perfState={frames:0,accumMs:0,tier:0,cooldown:0,lastFps:60,avgFps:60,frameTimeMs:16.7,maxFrameTimeMs:16.7,spikeCount:0};
 let steering=0;
 let touchSteering=0;
 let throttleInput=0;
@@ -2879,6 +2880,24 @@ function finiteOr(v,fallback){
  return Number.isFinite(n)?n:fallback;
 }
 
+
+let _saveRecoveredFromBackup=false;
+let _lastSaveErrToastMs=0;
+function spendCoins(amount){
+ if(!Number.isFinite(amount)||amount<=0)return false;
+ const cost=Math.round(amount);
+ if(!Number.isFinite(coins)||coins<cost)return false;
+ coins=Math.max(0,Math.round(coins-cost));
+ return true;
+}
+function awardCoins(amount){
+ if(!Number.isFinite(amount)||amount<=0)return 0;
+ const gain=Math.round(amount);
+ if(!Number.isFinite(coins))coins=0;
+ coins=Math.max(0,Math.round(coins+gain));
+ return gain;
+}
+
 function loadSave(){
  let d=null;
  try{
@@ -2894,7 +2913,12 @@ function loadSave(){
   if(!d){
    try{
     const backupRaw=localStorage.getItem(CONFIG.BACKUP_SAVE_KEY);
-    if(backupRaw)d=JSON.parse(backupRaw);
+    if(backupRaw){
+     d=JSON.parse(backupRaw);
+     if(d&&typeof d==="object"&&!Array.isArray(d)&&raw){
+      _saveRecoveredFromBackup=true;
+     }
+    }
    }catch(backupError){
     console.warn("Backup save is unavailable or invalid",backupError);
    }
@@ -2970,6 +2994,7 @@ function loadSave(){
   if(Array.isArray(d.ownedVehicles)){
    ownedVehicles=new Set([0,2,4,5,10,...d.ownedVehicles.map(x=>clampInt(x,0,vehicles.length-1))]);
   }
+  if(!ownedVehicles.has(selectedVehicle))selectedVehicle=0;
   if(Array.isArray(d.completedMissions)){
    completedMissions=[...new Set(d.completedMissions.filter(id=>typeof id==="string"))];
   }
@@ -3009,6 +3034,29 @@ function loadSave(){
   if(Array.isArray(d.triggeredCheckpoints))triggeredCheckpoints=new Set(d.triggeredCheckpoints);
   if(Array.isArray(d.triggeredTolls))triggeredTolls=new Set(d.triggeredTolls);
   if(Array.isArray(d.triggeredSpeedTraps))triggeredSpeedTraps=new Set(d.triggeredSpeedTraps);
+  if(typeof d.triggeredRangamatiEnd==="boolean")triggeredRangamatiEnd=d.triggeredRangamatiEnd;
+  if(Number.isFinite(d.roadOffset))roadOffset=THREE.MathUtils.clamp(d.roadOffset,-26,26);
+  if(typeof d.activeBranchId==="string"&&typeof BRANCH_ROUTES!=="undefined"){
+   const brFound=BRANCH_ROUTES.find(b=>b.id===d.activeBranchId);
+   if(brFound&&distance>=brFound.entryM-10&&distance<=brFound.exitM+10)activeBranch=brFound;
+  }
+  if(d.onFlyover===true&&!activeBranch&&getFlyoverDeckY(distance)>0.05)onFlyover=true;
+  if(d.onExpresswayViaduct===true&&!activeBranch&&!onFlyover&&getExpresswayDeckY(distance)>0.05)onExpresswayViaduct=true;
+  if(d.careerProfile&&typeof d.careerProfile==="object"&&typeof careerProfile!=="undefined"){
+   for(const ck of ["xp","cleanKmDriven","hillHornsAwarded","vipYields","schoolZonesCleared","stalledHazardsPassed"]){
+    if(Number.isFinite(d.careerProfile[ck]))careerProfile[ck]=Math.max(0,d.careerProfile[ck]);
+   }
+  }
+  if(d.missionSnapshot&&typeof d.missionSnapshot==="object"&&activeMissionIndex>0&&d.missionSnapshot.index===activeMissionIndex&&!d.missionSnapshot.finished){
+   missionState.initialized=true;
+   missionState.forwardDist=Math.max(0,finiteOr(d.missionSnapshot.forwardDist,0));
+   missionState.elapsed=Math.max(0,finiteOr(d.missionSnapshot.elapsed,0));
+   missionState.crashes=Math.max(0,Math.floor(finiteOr(d.missionSnapshot.crashes,0)));
+   missionState.fines=Math.max(0,Math.floor(finiteOr(d.missionSnapshot.fines,0)));
+   missionState.flyoverDist=Math.max(0,finiteOr(d.missionSnapshot.flyoverDist,0));
+   missionState.finished=false;
+   if(Number.isFinite(d.missionSnapshot.cargoStability))cargoStability=THREE.MathUtils.clamp(d.missionSnapshot.cargoStability,0,100);
+  }
  }catch(e){
   console.warn("Save loading failed; defaults retained",e);
  }
@@ -3074,7 +3122,30 @@ function saveGame(){
    bestRunTimes,
    triggeredCheckpoints:Array.from(triggeredCheckpoints),
    triggeredTolls:Array.from(triggeredTolls),
-   triggeredSpeedTraps:Array.from(triggeredSpeedTraps)
+   triggeredSpeedTraps:Array.from(triggeredSpeedTraps),
+   triggeredRangamatiEnd:Boolean(triggeredRangamatiEnd),
+   roadOffset:Number.isFinite(roadOffset)?roadOffset:-6.8,
+   activeBranchId:activeBranch?activeBranch.id:null,
+   onFlyover:Boolean(onFlyover),
+   onExpresswayViaduct:Boolean(typeof onExpresswayViaduct!=="undefined"&&onExpresswayViaduct),
+   careerProfile:typeof careerProfile!=="undefined"?{
+    xp:Math.max(0,finiteOr(careerProfile.xp,0)),
+    cleanKmDriven:Math.max(0,finiteOr(careerProfile.cleanKmDriven,0)),
+    hillHornsAwarded:Math.max(0,Math.floor(finiteOr(careerProfile.hillHornsAwarded,0))),
+    vipYields:Math.max(0,Math.floor(finiteOr(careerProfile.vipYields,0))),
+    schoolZonesCleared:Math.max(0,Math.floor(finiteOr(careerProfile.schoolZonesCleared,0))),
+    stalledHazardsPassed:Math.max(0,Math.floor(finiteOr(careerProfile.stalledHazardsPassed,0)))
+   }:undefined,
+   missionSnapshot:activeMissionIndex>0?{
+    index:activeMissionIndex,
+    forwardDist:Math.max(0,finiteOr(missionState.forwardDist,0)),
+    elapsed:Math.max(0,finiteOr(missionState.elapsed,0)),
+    crashes:Math.max(0,Math.floor(finiteOr(missionState.crashes,0))),
+    fines:Math.max(0,Math.floor(finiteOr(missionState.fines,0))),
+    flyoverDist:Math.max(0,finiteOr(missionState.flyoverDist,0)),
+    finished:Boolean(missionState.finished),
+    cargoStability:Math.max(0,finiteOr(cargoStability,100))
+   }:null
   });
   const previous=localStorage.getItem(CONFIG.SAVE_KEY);
   if(previous){
@@ -3088,6 +3159,11 @@ function saveGame(){
   localStorage.setItem(CONFIG.SAVE_KEY,payload);
  }catch(e){
   console.warn("Save error; existing save was not intentionally cleared",e);
+  const now=performance.now();
+  if(now-_lastSaveErrToastMs>30000&&typeof showToast==="function"){
+   _lastSaveErrToastMs=now;
+   showToast("⚠️ STORAGE FULL OR UNAVAILABLE — SAVE FAILED");
+  }
  }
 }
 
@@ -3221,10 +3297,21 @@ const carCubeRT=new THREE.WebGLCubeRenderTarget(128,{generateMipmaps:true,minFil
 const carCubeCamera=new THREE.CubeCamera(0.6,420,carCubeRT);
 let cubeCamTick=0;
 let mirrorRenderTick=0;
+let shadowUpdateTick=0;
+let _mirrorRectCache=null;
+let _lastMirrorShown=false;
 let glbReflectiveMats=[];
 function renderOnce(){
  if(rendererReady&&!webglContextLost&&renderer&&scene&&camera){
-  const cubeInterval=graphicsQuality==="ultra"?120:180;
+  if(graphicsQuality==="medium"&&renderer.shadowMap.enabled){
+   shadowUpdateTick=(shadowUpdateTick+1)%2;
+   if(shadowUpdateTick===0)renderer.shadowMap.needsUpdate=true;
+  }
+  const cubeInterval=graphicsQuality==="ultra"?150:240;
+  const targetCubeFar=graphicsQuality==="ultra"?280:200;
+  if(carCubeCamera.far!==targetCubeFar){
+   carCubeCamera.far=targetCubeFar;
+  }
   if((graphicsQuality==="ultra"||graphicsQuality==="high")&&running&&!paused&&cameraMode!==0){
    cubeCamTick=(cubeCamTick+1)%cubeInterval;
    if(cubeCamTick===1){
@@ -3253,11 +3340,20 @@ function renderOnce(){
   const mFrame=$("rearviewMirrorFrame");
   if(mFrame)mFrame.style.display=showMirror?"block":"none";
   if(showMirror&&mFrame){
-   const r=mFrame.getBoundingClientRect();
-   if(r.width>20&&r.height>10){
+   if(!_lastMirrorShown||!_mirrorRectCache){
+    _mirrorRectCache=mFrame.getBoundingClientRect();
+   }
+   _lastMirrorShown=true;
+   const r=_mirrorRectCache;
+   if(r&&r.width>20&&r.height>10){
     const ang=player.rotation.y;
-    rearCamera.aspect=r.width/r.height;
-    rearCamera.updateProjectionMatrix();
+    const targetAspect=r.width/r.height;
+    const targetRearFar=graphicsQuality==="low"?110:(graphicsQuality==="medium"?150:(graphicsQuality==="high"?190:240));
+    if(Math.abs(rearCamera.aspect-targetAspect)>0.005||rearCamera.far!==targetRearFar){
+     rearCamera.aspect=targetAspect;
+     rearCamera.far=targetRearFar;
+     rearCamera.updateProjectionMatrix();
+    }
     rearCamera.position.set(
      player.position.x+Math.sin(ang)*2.3,
      playerY+1.65,
@@ -3283,6 +3379,8 @@ function renderOnce(){
     renderer.setScissorTest(false);
     renderer.setViewport(0,0,innerWidth,innerHeight);
    }
+  }else{
+   _lastMirrorShown=false;
   }
  }
 }
@@ -7571,7 +7669,8 @@ function createRoadChunk(index){
 function updateWorld(){
  const current=Math.floor(distance/CONFIG.CHUNK_LENGTH);
  const min=Math.max(0,current-CONFIG.CHUNKS_BEHIND);
- const max=current+CONFIG.CHUNKS_AHEAD;
+ const dynAhead=(graphicsQuality==="low"||perfState.tier>=2)?Math.min(4,CONFIG.CHUNKS_AHEAD):((graphicsQuality==="medium"||perfState.tier===1)?Math.min(5,CONFIG.CHUNKS_AHEAD):CONFIG.CHUNKS_AHEAD);
+ const max=current+dynAhead;
 
  for(let i=min;i<=max;i++){
   if(!chunks.has(i))createRoadChunk(i);
@@ -8232,9 +8331,11 @@ function updateTraffic(dt){
   const fZoneCar=getFlyoverZone(carMeters);
   const deckYCar=getFlyoverDeckY(carMeters);
 
-  // Flyover entry/exit discipline
+  // Flyover entry/exit discipline (look ahead 55m in travel direction so merge actually triggers!)
+  const fZoneAhead=car.useFlyover?getFlyoverZone(carMeters+(car.direction===-1?55:-55)):null;
+  const mergingFlyover=Boolean(car.useFlyover&&!car.onFlyover&&fZoneAhead&&!fZoneCar);
   if(car.useFlyover){
-   if(!car.onFlyover&&fZoneCar&&carMeters>=fZoneCar.startM-55&&carMeters<fZoneCar.startM){
+   if(mergingFlyover){
     car.targetLaneOffset=car.direction===-1?-2.6:2.6;
    }
    if(!car.onFlyover&&fZoneCar&&carMeters>=fZoneCar.startM&&carMeters<=fZoneCar.startM+45&&Math.abs(car.laneOffset)<7.2){
@@ -8251,7 +8352,7 @@ function updateTraffic(dt){
   const carOnFlyover=Boolean(car.onFlyover&&deckYCar>0.05);
   if(carOnFlyover&&Math.abs(car.targetLaneOffset)>3.5){
    car.targetLaneOffset=getTrafficLanes(car.direction,true,carMeters)[0];
-  }else if(!carOnFlyover&&!car.wrongWayMarket&&Math.abs(car.targetLaneOffset)<4.0){
+  }else if(!carOnFlyover&&!mergingFlyover&&!car.wrongWayMarket&&Math.abs(car.targetLaneOffset)<4.0){
    car.targetLaneOffset=pickPreferredLane(car.type,car.direction,false,carMeters);
    car.homeLaneOffset=car.targetLaneOffset;
   }
@@ -8585,10 +8686,11 @@ function updateTraffic(dt){
    }
    if(newZ<=-25){
     const newM=Math.max(0,-newZ);
-    const newLane=car.wrongWayMarket?-10.6:pickPreferredLane(car.type,car.direction,car.useFlyover,newM);
+    const spawnOnFly=Boolean(car.useFlyover&&getFlyoverDeckY(newM)>0.5);
+    const newLane=car.wrongWayMarket?-10.6:pickPreferredLane(car.type,car.direction,spawnOnFly,newM);
     if(isSpawnClear(newLane,newZ,26)){
      car.z=newZ;
-     car.onFlyover=false;
+     car.onFlyover=spawnOnFly;
      car.isOvertaking=false;
      car.overtakeCooldown=3+Math.random()*5;
      car.laneOffset=newLane;
@@ -11787,7 +11889,7 @@ function updateMissionProgress(dt){
    missionState.finished=true;
    const firstCompletion=!completedMissions.includes(m.id);
    if(firstCompletion){
-    coins+=m.reward;
+    awardCoins(m.reward);
     completedMissions.push(m.id);
    }
    updateStats();saveGame();
@@ -11863,7 +11965,7 @@ function updateMissionProgress(dt){
   missionState.finished=true;
   const firstCompletion=!completedMissions.includes(m.id);
   if(firstCompletion){
-   coins+=m.reward;
+   awardCoins(m.reward);
    completedMissions.push(m.id);
   }
   const prevBest=bestRunTimes[m.id];
@@ -12011,11 +12113,12 @@ function drawMap(){
  ctx.stroke();
  ctx.setLineDash([]);
 
- // Connected GPS Route Line on Minimap
+ // Connected GPS Route Line on Minimap (follows branch curves when targeting a branch)
  if(activeGpsRoute&&activeGpsRoute.nodes&&activeGpsRoute.nodes.length>1){
-  const destObj=gpsDestinationIndex>=locations.length?BRANCH_ROUTES[gpsDestinationIndex-locations.length]:locations[gpsDestinationIndex];
+  const isBrDest=gpsDestinationIndex>=locations.length;
+  const destObj=isBrDest?BRANCH_ROUTES[gpsDestinationIndex-locations.length]:locations[gpsDestinationIndex];
   if(destObj){
-   const destMeters=gpsDestinationIndex>=locations.length?destObj.exitM:(destObj.km*1000);
+   const destMeters=isBrDest?((destObj.entryM+destObj.exitM)*0.5):(destObj.km*1000);
    const minRouteM=Math.min(distance,destMeters);
    const maxRouteM=Math.max(distance,destMeters);
    ctx.strokeStyle="#39e682";
@@ -12026,9 +12129,16 @@ function drawMap(){
     const wz=baseZ+dz;
     const m=Math.max(0,-wz);
     if(m>=minRouteM-20&&m<=maxRouteM+20){
-     const dx=getRoadCenterX(wz)-baseRoadX;
+     let wx=getRoadCenterX(wz),wzPt=wz;
+     if(isBrDest&&m>=destObj.entryM&&m<=destObj.exitM){
+      const bf=getRoadFrame(m);
+      const bLat=getBranchLateralOffset(destObj,m);
+      wx=bf.cx+bf.rightX*bLat;
+      wzPt=bf.z+bf.rightZ*bLat;
+     }
+     const dx=wx-baseRoadX;
      const sx=cx+dx*SCALE;
-     const sy=cy+dz*SCALE;
+     const sy=cy+(wzPt-baseZ)*SCALE;
      if(!started){ctx.moveTo(sx,sy);started=true;}
      else ctx.lineTo(sx,sy);
     }
@@ -12138,16 +12248,11 @@ function drawMap(){
 
 function applyGraphics(){
  if(!rendererReady||!renderer)return;
- const scales={
-  low:.85,
-  medium:1.15,
-  high:1.5,
-  ultra:2.0
- };
+ const scales=QUALITY_DPR_SCALES;
 
  const shadowsOn=graphicsQuality!=="low";
  renderer.shadowMap.enabled=shadowsOn;
- renderer.shadowMap.autoUpdate=shadowsOn;
+ renderer.shadowMap.autoUpdate=(graphicsQuality==="high"||graphicsQuality==="ultra");
  if(shadowsOn)renderer.shadowMap.needsUpdate=true;
  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
  sun.castShadow=shadowsOn;
@@ -12292,19 +12397,29 @@ function getMamunPerfSnapshot(){
  return{
   tier:perfState?perfState.tier:0,
   graphicsQuality,
+  fps:perfState?Math.round(perfState.lastFps):null,
+  avgFps:perfState?Math.round(perfState.avgFps):null,
+  frameTimeMs:perfState?Number(perfState.frameTimeMs.toFixed(2)):null,
+  maxFrameTimeMs:perfState?Number(perfState.maxFrameTimeMs.toFixed(2)):null,
+  spikeCount:perfState?perfState.spikeCount:0,
   activeChunks:chunks?chunks.size:0,
   activeTraffic:traffic?traffic.length:0,
   activePedestrians:animatedPedestrians?animatedPedestrians.length:0,
   drawCalls:info&&info.render?info.render.calls:null,
   triangles:info&&info.render?info.render.triangles:null,
   geometries:info&&info.memory?info.memory.geometries:null,
-  textures:info&&info.memory?info.memory.textures:null
+  textures:info&&info.memory?info.memory.textures:null,
+  programs:info&&info.programs?info.programs.length:null
  };
 }
 window.getMamunPerfSnapshot=getMamunPerfSnapshot;
 
 function startGame(){
  if(running&&!paused&&$("mainMenu").classList.contains("hidden"))return;
+ if(_saveRecoveredFromBackup){
+  _saveRecoveredFromBackup=false;
+  setTimeout(()=>showToast("♻️ BACKUP SAVE RECOVERED SAFELY"),700);
+ }
  initAudio();
  engineOn();
 
@@ -12602,11 +12717,10 @@ function renderTuningWorkshop(){
 
   if(!isMax){
    row.querySelector("button").addEventListener("click",()=>{
-    if(coins<cost){
+    if(!spendCoins(cost)){
      showToast("INSUFFICIENT BDT! COMPLETE MISSIONS OR OVERTAKE");
      return;
     }
-    coins-=cost;
     tune[u.key]=lvl+1;
     nitro=getTunedVehicleStats().nitroCap;
     buildPlayerVehicle();
@@ -12814,13 +12928,13 @@ function renderVehicles(){
 
   card.addEventListener("click",()=>{
    if(!isOwned){
-    if(coins<price){
+    if(!spendCoins(price)){
      showToast(`NEED ${price.toLocaleString()} BDT TO BUY ${v.name}`);
      return;
     }
-    coins-=price;
     ownedVehicles.add(index);
     updateMenuSummary();
+    saveGame();
     playTickSound(true);
     showToast(`🎉 PURCHASED ${v.name} FOR ${price.toLocaleString()} BDT!`);
    }
@@ -13231,6 +13345,7 @@ window.addEventListener("keyup",e=>{
 });
 
 function safePauseOnHide(){
+ if(running)saveGame();
  resetControls();
  const modalOpen=!$("gpsOverlay").classList.contains("hidden")||
   !$("echallanOverlay").classList.contains("hidden")||
@@ -13529,10 +13644,9 @@ $("parkBtn").addEventListener("click",()=>{
   updateGearButtons();
   if(damage>0||tireWear>15||tirePunctured){
    const repairCost=150;
-   if(coins<repairCost){
+   if(!spendCoins(repairCost)){
     showToast(`NEED ${repairCost} BDT FOR FULL REPAIR`);
    }else{
-    coins-=repairCost;
     damage=0;
     tireWear=0;
     tirePunctured=false;
@@ -13581,7 +13695,7 @@ $("refuelBtn").addEventListener("click",()=>{
  }
  _lastRefuelActionMs=now;
  const fuelCost=100;
- if(coins<fuelCost){
+ if(!spendCoins(fuelCost)){
   if(fuel<=0){
    fuel=15;
    fuelOutPromptShown=false;
@@ -13594,8 +13708,7 @@ $("refuelBtn").addEventListener("click",()=>{
   showToast(`NEED ${fuelCost} BDT TO REFUEL`);
   return;
  }
- coins-=fuelCost;
- fuel=Math.min(100,100);
+ fuel=100;
  fuelOutPromptShown=false;
  updateStats();
  saveGame();
@@ -13671,7 +13784,8 @@ if($("shiftDownBtn"))$("shiftDownBtn").addEventListener("click",()=>shiftManualG
 if($("shiftUpBtn"))$("shiftUpBtn").addEventListener("click",()=>shiftManualGear(1));
 
 window.addEventListener("resize",()=>{
- const scales={low:.65,medium:.85,high:1.1,ultra:1.5};
+ _mirrorRectCache=null;
+ const scales=QUALITY_DPR_SCALES;
  const cap=autoResScaling&&perfState.tier>0?(perfState.tier===2?0.75:0.95):scales[graphicsQuality];
  syncRendererResolution(cap);
  const rainCanvas=$("rainOverlay");
@@ -13709,7 +13823,7 @@ function initializeWorld(){
   throw rendererInitError||new Error("WebGL renderer is unavailable.");
  }
  if(initialized)return;
- playerY=getBaseRoadY(distance);
+ playerY=getBaseRoadY(distance)+(onFlyover?getFlyoverDeckY(distance):((typeof onExpresswayViaduct!=="undefined"&&onExpresswayViaduct)?getExpresswayDeckY(distance):0));
  if(!Number.isFinite(worldX))worldX=getRoadCenterX(-distance)+roadOffset;
  if(!Number.isFinite(carHeading))carHeading=getRoadTangentAngle(-distance);
  player.position.set(worldX,playerY,worldZ);
@@ -13797,11 +13911,13 @@ function animate(now){
      }
     }
    }
-   for(const grp of chunks.values()){
-    for(const obj of grp.children){
-     if(obj.userData&&obj.userData.isKaptaiBoat){
-      obj.position.z=obj.userData.baseZ+Math.sin(tSec*0.35+obj.userData.phase)*9.0;
-      obj.rotation.z=Math.sin(tSec*1.4+obj.userData.phase)*0.035;
+   if(distance>=54000&&distance<=89000){
+    for(const grp of chunks.values()){
+     for(const obj of grp.children){
+      if(obj.userData&&obj.userData.isKaptaiBoat){
+       obj.position.z=obj.userData.baseZ+Math.sin(tSec*0.35+obj.userData.phase)*9.0;
+       obj.rotation.z=Math.sin(tSec*1.4+obj.userData.phase)*0.035;
+      }
      }
     }
    }
@@ -13871,11 +13987,17 @@ function animate(now){
     saveGame();
    }
 
+   const ftMs=dt*1000;
+   perfState.frameTimeMs=ftMs;
+   if(ftMs>perfState.maxFrameTimeMs)perfState.maxFrameTimeMs=ftMs;
+   if(dt>0.045)perfState.spikeCount++;
+   if(dt>0.001)perfState.lastFps=1/dt;
    perfState.frames++;
-   perfState.accumMs+=dt*1000;
+   perfState.accumMs+=ftMs;
    if(perfState.cooldown>0)perfState.cooldown-=dt;
    if(perfState.frames>=60){
     const avgFps=1000/(perfState.accumMs/perfState.frames);
+    perfState.avgFps=avgFps;
     perfState.frames=0;
     perfState.accumMs=0;
     if(autoResScaling&&perfState.cooldown<=0){
@@ -13894,7 +14016,7 @@ function animate(now){
   }
  }
 
- if(running&&(!paused||photoMode)){
+ if(running&&(!paused||photoMode)&&!document.hidden){
   renderOnce();
  }
 }
@@ -15380,7 +15502,7 @@ function updateCrossTraffic(dt){
   const enteringEdge=(!canCross&&Math.abs(ct.lat)>=14&&Math.abs(ct.lat)<=18);
   const wxTest=f.cx+f.rightX*ct.lat;
   const wzTest=f.z+f.rightZ*ct.lat;
-  const playerBlocking=!onFlyover&&Math.hypot(player.position.x-wxTest,player.position.z-wzTest)<7.5;
+  const playerBlocking=!onFlyover&&!(typeof onExpresswayViaduct!=="undefined"&&onExpresswayViaduct)&&!activeBranch&&Math.hypot(player.position.x-wxTest,player.position.z-wzTest)<7.5;
   const moving=!enteringEdge&&!playerBlocking&&(canCross||Math.abs(ct.lat)<14);
   if(moving){
    ct.lat+=ct.dir*ct.spd*dt;
@@ -16169,7 +16291,14 @@ function updateGpsHud(){
   activeGpsRoute=null;
   return;
  }
- const destKm=isBranchDest?(dest.exitM/1000):dest.km;
+ const curAreaIdx=Math.max(0,locations.indexOf(getArea(distance)));
+ const routeStateKey=`${curAreaIdx}|${activeBranch?activeBranch.id:"main"}|${gpsDestinationIndex}`;
+ if(updateGpsHud._lastRouteKey!==routeStateKey){
+  updateGpsHud._lastRouteKey=routeStateKey;
+  const routeRec=isBranchDest?{nodes:[{id:"loc_"+curAreaIdx},{id:dest.id}]}:computeDijkstraRoute(curAreaIdx,gpsDestinationIndex,false);
+  if(routeRec&&routeRec.nodes&&routeRec.nodes.length>=1)activeGpsRoute=routeRec;
+ }
+ const destKm=isBranchDest?((dest.entryM+dest.exitM)*0.0005):dest.km;
  const rawRemKm=(destKm*1000-distance)/1000;
  const headingTowardBack=Math.abs(Math.cos(carHeading-getRoadTangentAngle(worldZ)))>0.2&&Math.cos(carHeading-getRoadTangentAngle(worldZ))<0;
  const remKm=Math.abs(rawRemKm);
@@ -16294,8 +16423,8 @@ if($("cruiseBtn")){
 if($("carWashBtn")){
  $("carWashBtn").addEventListener("click",()=>{
   if(Math.abs(speed)>5){showToast("STOP VEHICLE FOR CAR WASH");return;}
-  if(coins<80){showToast("NEED 80 BDT FOR CAR WASH");return;}
-  coins-=80;carDirt=0;
+  if(!spendCoins(80)){showToast("NEED 80 BDT FOR CAR WASH");return;}
+  carDirt=0;
   const vBase=(vehicleTunes[selectedVehicle]?.paintHex)??vehicles[selectedVehicle].color;
   carPaint.color.setHex(vBase);
   vehicleBody.traverse(ch=>{
@@ -16775,8 +16904,7 @@ function triggerHeadlightDipper(){
 if($("teaBreakBtn")){
  $("teaBreakBtn").addEventListener("click",()=>{
   if(Math.abs(speed)>5){showToast("STOP ROADSIDE FOR TONG CHA BREAK");return;}
-  if(coins<20){showToast("NEED 20 BDT FOR TONG CHA");return;}
-  coins-=20;
+  if(!spendCoins(20)){showToast("NEED 20 BDT FOR TONG CHA");return;}
   driverFatigue=0;
   lastTeaBreakTime=performance.now();
   updateStats();saveGame();playTickSound(true);
@@ -18373,11 +18501,10 @@ function openServiceGarage() {
    </div>
   `;
   row.querySelector("button").addEventListener("click", () => {
-   if (coins < opt.cost) {
+   if (!spendCoins(opt.cost)) {
     showToast(`NEED ${opt.cost} BDT FOR ${opt.title}`);
     return;
    }
-   coins -= opt.cost;
    opt.run();
    updateStats();
    saveGame();
@@ -18515,7 +18642,7 @@ function awardCareerXP(amount, reasonText) {
  careerProfile.xp = Math.max(0, Math.round(careerProfile.xp + amount));
  const nextTier = getCurrentCareerTier();
  if (nextTier.level > prevTier.level) {
-  coins += 1000 * nextTier.level;
+  awardCoins(1000 * nextTier.level);
   updateStats();
   playTickSound(true);
   showToast(`⭐ PROMOTED TO ${nextTier.title} (${nextTier.bn})! +${(1000 * nextTier.level).toLocaleString()} BDT`);
@@ -21170,6 +21297,64 @@ window.toggleWorldDebug = function() {
 };
 
 registerFrameTicker(updateWorldDebugOverlay);
+
+/* =========================================================================
+   PHASE 04 DEV-ONLY TRAFFIC & GPS DIAGNOSTIC OVERLAY (F10 TO TOGGLE)
+   ========================================================================= */
+const TRAFFIC_GPS_DEBUG = {
+ enabled: false,
+ hud: null
+};
+
+function updateTrafficGpsDebugOverlay() {
+ if (!TRAFFIC_GPS_DEBUG.enabled) return;
+ if (!TRAFFIC_GPS_DEBUG.hud) {
+  const el = document.createElement("div");
+  el.id = "trafficGpsDebugHud";
+  el.style.cssText = "position:fixed;top:8px;right:8px;z-index:99999;background:rgba(10,14,22,0.88);color:#93c5fd;font:11px/1.4 monospace;padding:6px 10px;border:1px solid #38bdf8;border-radius:6px;pointer-events:none;white-space:pre;max-width:340px;";
+  document.body.appendChild(el);
+  TRAFFIC_GPS_DEBUG.hud = el;
+ }
+ let visibleCount = 0, overtakingCount = 0, flyTraffic = 0;
+ for (let i = 0; i < traffic.length; i++) {
+  const c = traffic[i];
+  if (c && c.group && c.group.visible) {
+   visibleCount++;
+   if (c.isOvertaking) overtakingCount++;
+   if (c.onFlyover) flyTraffic++;
+  }
+ }
+ const nearSig = trafficSignals.find(s => Math.abs(s.worldMeters - distance) < 120);
+ const sigPhase = nearSig ? getTrafficSignalPhase(nearSig.worldMeters).toUpperCase() : "NONE";
+ const railState = railwayActive ? `${railwayActive.crossing.id}:${railwayActive.state}` : "IDLE";
+ const destName = gpsDestinationIndex >= 0 ? (getPlaceByGpsValue(gpsDestinationIndex)?.name || "UNKNOWN") : "NONE";
+ const nodeCount = activeGpsRoute?.nodes ? activeGpsRoute.nodes.length : 0;
+ TRAFFIC_GPS_DEBUG.hud.textContent =
+  `TRAFFIC & GPS DEBUG [F10]\n` +
+  `Traffic: ${visibleCount}/${traffic.length} vis | Overtake: ${overtakingCount} | Flyover: ${flyTraffic}\n` +
+  `Signal: ${sigPhase} | Rail: ${railState}\n` +
+  `GPS Dest: ${destName} (${gpsDestinationIndex}) | Route Nodes: ${nodeCount}`;
+}
+
+window.toggleTrafficGpsDebug = function() {
+ TRAFFIC_GPS_DEBUG.enabled = !TRAFFIC_GPS_DEBUG.enabled;
+ if (!TRAFFIC_GPS_DEBUG.enabled && TRAFFIC_GPS_DEBUG.hud) {
+  TRAFFIC_GPS_DEBUG.hud.remove();
+  TRAFFIC_GPS_DEBUG.hud = null;
+ } else if (TRAFFIC_GPS_DEBUG.enabled) {
+  updateTrafficGpsDebugOverlay();
+ }
+ return TRAFFIC_GPS_DEBUG.enabled;
+};
+
+registerFrameTicker(updateTrafficGpsDebugOverlay);
+window.addEventListener("keydown", (e) => {
+ if (e.key === "F10") {
+  e.preventDefault();
+  window.toggleTrafficGpsDebug();
+ }
+});
+
 window.addEventListener("keydown", (e) => {
  if (e.key === "F9") {
   e.preventDefault();
@@ -25783,11 +25968,10 @@ window.addEventListener("keydown", (e) => {
    return;
   }
   const fee = 220;
-  if (coins < fee) {
+  if (!spendCoins(fee)) {
    showToast(`🔧 NEED ${fee} BDT FOR ROADSIDE MECHANIC`);
    return;
   }
-  coins -= fee;
   damage = 0;
   tireWear = 0;
   tirePunctured = false;
