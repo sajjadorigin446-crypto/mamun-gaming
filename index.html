@@ -4070,6 +4070,10 @@ const bTex2=createBuildingTexture("#a89b85","#7a6f5d");
 const bTex3=createBuildingTexture("#72797c","#4f5558");
 const bTexCommercial=createBuildingTexture("#364d63","#1e2d3b",true);
 const bTexTerracotta=createBuildingTexture("#9e6349","#6e412e");
+const bTexRural=createBuildingTexture("#c9bca4","#8c7a5b");
+const bTexResort=createBuildingTexture("#eef2f6","#38bdf8",true);
+const bTexHillWood=createBuildingTexture("#8b6a46","#4f3922");
+const bTexIndustrial=createBuildingTexture("#5d6670","#333a42");
 const beamTexture=createHeadlightBeamTexture();
 const lightPoolTexture=createLightPoolTexture();
 
@@ -4178,6 +4182,10 @@ const M={
  building3:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.90,metalness:0.06,map:bTex3,roughnessMap:bTex3.userData.roughnessMap,emissive:0xffd27d,emissiveMap:bTex3.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:1.0}),
  buildingComm:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.42,metalness:0.52,map:bTexCommercial,roughnessMap:bTexCommercial.userData.roughnessMap,emissive:0xffde94,emissiveMap:bTexCommercial.userData.emissiveMap,emissiveIntensity:0.15,envMapIntensity:1.25}),
  buildingTerra:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.92,metalness:0.04,map:bTexTerracotta,roughnessMap:bTexTerracotta.userData.roughnessMap,emissive:0xffd27d,emissiveMap:bTexTerracotta.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:0.9}),
+ buildingRural:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.94,metalness:0.02,map:bTexRural,roughnessMap:bTexRural.userData.roughnessMap,emissive:0xffcf75,emissiveMap:bTexRural.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:0.8}),
+ buildingResort:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.55,metalness:0.18,map:bTexResort,roughnessMap:bTexResort.userData.roughnessMap,emissive:0xffe4a8,emissiveMap:bTexResort.userData.emissiveMap,emissiveIntensity:0.05,envMapIntensity:1.1}),
+ buildingHillWood:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.90,metalness:0.02,map:bTexHillWood,roughnessMap:bTexHillWood.userData.roughnessMap,emissive:0xffc870,emissiveMap:bTexHillWood.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:0.78}),
+ buildingIndustrial:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.65,metalness:0.35,map:bTexIndustrial,roughnessMap:bTexIndustrial.userData.roughnessMap,emissive:0xffd27d,emissiveMap:bTexIndustrial.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:0.95}),
  policeBlue:material(0x163d7a,.35,.4),
  policeWhite:material(0xf2f4f8,.4,.2),
  policeBeaconBlue:new THREE.MeshBasicMaterial({color:0x1e90ff}),
@@ -4245,7 +4253,7 @@ const M={
 
 const sharedTextures=new Set([
  waterTexture,waterNormalTex,concreteNormalTex,dividerKerbBYTex,dividerKerbBWTex,terrainNormalTex,roadPBR.roughTex,roadPBR.normTex,glowSpriteTex,
- roadTexture,bTex1,bTex2,bTex3,bTexCommercial,bTexTerracotta,beamTexture,lightPoolTexture,
+ roadTexture,bTex1,bTex2,bTex3,bTexCommercial,bTexTerracotta,bTexRural,bTexResort,bTexHillWood,bTexIndustrial,beamTexture,lightPoolTexture,
  M.tree.map,M.treeLight.map,M.sirishTree.map,M.krishnachuraTree.map,M.jarulTree.map,
  M.coastalShrubMat.map,M.bushDarkMat.map,M.palmFrondMat.map,M.grassBladeMat.map
 ]);
@@ -4401,6 +4409,9 @@ function disposeGroup(group){
  }
  group.traverse(o=>{
   if(!o.isMesh&&!o.isLine&&!o.isSprite)return;
+  if(o.isInstancedMesh&&typeof o.dispose==="function"){
+   o.dispose();
+  }
   if(o.geometry&&!protectedGeos.has(o.geometry)){
    o.geometry.dispose();
   }
@@ -5407,20 +5418,29 @@ function changeVehicle(index){
    TREES, SIRISH CANOPY, TONG TEA STALLS, BAMBOO & HILLS
    ========================================================= */
 
+function addAlphaCanopyCluster(parent,rx,ry,rz,mat,x,y,z){
+ const m=new THREE.Mesh(instCanopyGeo,mat);
+ m.scale.set(rx,ry,rz);
+ m.position.set(x,y,z);
+ m.castShadow=false;
+ m.receiveShadow=true;
+ parent.add(m);
+ return m;
+}
+
 function createTree(parent,x,y,z,seed){
  const group=new THREE.Group();
- addCylinder(group,.22+seeded(seed+5)*.06,3.1,M.trunk,0,1.55,0);
-
- const size=2.1+seeded(seed)*.95;
+ addCylinder(group,.22+seeded(seed+5)*.06,3.2,M.trunk,0,1.6,0);
+ const size=2.2+seeded(seed)*.95;
  const foliageMat=seeded(seed+3)>.5?M.tree:M.treeLight;
 
- addSphere(group,size,size*1.12,size,foliageMat,0,4.1,0);
- addSphere(group,size*.75,size*.82,size*.75,M.tree,.85,4.7,.15);
- addSphere(group,size*.68,size*.75,size*.68,M.treeLight,-.75,4.5,-.2);
+ addAlphaCanopyCluster(group,size,size*0.98,size,foliageMat,0,4.2,0);
+ addAlphaCanopyCluster(group,size*.78,size*.75,size*.78,M.tree,.95,4.7,.2);
+ addAlphaCanopyCluster(group,size*.72,size*.70,size*.72,M.treeLight,-.85,4.4,-.25);
 
  group.rotation.y=seeded(seed+7)*Math.PI*2;
- const vScale=0.90+seeded(seed+9)*0.24;
- group.scale.set(vScale,0.92+seeded(seed+11)*0.22,vScale);
+ const vScale=0.92+seeded(seed+9)*0.24;
+ group.scale.set(vScale,0.94+seeded(seed+11)*0.22,vScale);
  group.position.set(x,y,z);
  parent.add(group);
  windSwayObjects.push({obj:group,phase:seeded(seed)*Math.PI*2,amp:0.016,baseZ:group.rotation.z});
@@ -5428,11 +5448,11 @@ function createTree(parent,x,y,z,seed){
 
 function createKrishnachuraTree(parent,x,y,z,seed){
  const group=new THREE.Group();
- addCylinder(group,.24,3.4,M.trunk,0,1.7,0);
+ addCylinder(group,.24,3.5,M.trunk,0,1.75,0);
  const mat=seeded(seed+5)>.32?M.krishnachuraTree:M.jarulTree;
- addSphere(group,2.8,1.5,2.8,mat,0,4.2,0);
- addSphere(group,2.0,1.2,2.0,M.tree,-1.1,3.7,0.4);
- addSphere(group,1.9,1.2,1.9,mat,1.1,4.4,-0.3);
+ addAlphaCanopyCluster(group,3.1,1.45,3.1,mat,0,4.4,0);
+ addAlphaCanopyCluster(group,2.2,1.15,2.2,M.tree,-1.25,3.9,0.45);
+ addAlphaCanopyCluster(group,2.1,1.2,2.1,mat,1.2,4.5,-0.35);
  group.position.set(x,y,z);
  parent.add(group);
  windSwayObjects.push({obj:group,phase:seeded(seed)*Math.PI*2,amp:0.015,baseZ:group.rotation.z});
@@ -5441,12 +5461,13 @@ function createKrishnachuraTree(parent,x,y,z,seed){
 function createBanyanTree(parent,x,y,z,seed){
  const group=new THREE.Group();
  addCylinder(group,.52,4.4,M.trunk,0,2.2,0);
- for(let r=0;r<4;r++){
-  const a=r*Math.PI*0.5+0.4;
-  addCylinder(group,.09,3.6,M.trunk,Math.cos(a)*1.7,1.8,Math.sin(a)*1.7);
+ for(let r=0;r<5;r++){
+  const a=r*Math.PI*0.4+0.3;
+  addCylinder(group,.08,3.8,M.trunk,Math.cos(a)*1.85,1.9,Math.sin(a)*1.85);
  }
- addSphere(group,4.6,2.5,4.4,M.sirishTree,0,5.4,0);
- addSphere(group,3.2,2.0,3.2,M.tree,1.8,5.0,0.8);
+ addAlphaCanopyCluster(group,4.8,2.4,4.6,M.sirishTree,0,5.5,0);
+ addAlphaCanopyCluster(group,3.3,1.9,3.3,M.tree,1.9,5.1,0.9);
+ addAlphaCanopyCluster(group,3.0,1.8,3.0,M.treeLight,-1.7,4.9,-0.8);
  group.position.set(x,y,z);
  parent.add(group);
  windSwayObjects.push({obj:group,phase:seeded(seed)*Math.PI*2,amp:0.008,baseZ:group.rotation.z});
@@ -5456,11 +5477,11 @@ function createBanyanTree(parent,x,y,z,seed){
 function createSirishCanopyTree(parent,x,y,z,side,seed){
  const group=new THREE.Group();
  addCylinder(group,.42,5.6,M.trunk,0,2.8,0);
- const arch=addCylinder(group,.24,5.4,M.trunk,-side*2.1,5.6,0);
+ const arch=addCylinder(group,.24,5.6,M.trunk,-side*2.2,5.6,0);
  arch.rotation.z=side*0.62;
- addSphere(group,5.4,2.4,4.8,M.sirishTree,-side*1.8,7.0,0);
- addSphere(group,4.2,2.0,3.8,M.tree,-side*4.6,6.8,1.2);
- addSphere(group,3.6,2.1,3.6,M.treeLight,side*1.2,6.5,-1.0);
+ addAlphaCanopyCluster(group,5.4,2.3,4.8,M.sirishTree,-side*1.8,7.1,0);
+ addAlphaCanopyCluster(group,4.3,1.9,3.9,M.tree,-side*4.7,6.8,1.2);
+ addAlphaCanopyCluster(group,3.6,2.0,3.6,M.treeLight,side*1.3,6.6,-1.0);
  group.position.set(x,y,z);
  parent.add(group);
  windSwayObjects.push({obj:group,phase:seeded(seed)*Math.PI*2,amp:0.009,baseZ:group.rotation.z});
@@ -5930,9 +5951,20 @@ function createBuilding(parent,x,y,z,index,area,roadAngle=null,side=null){
   height=5+r*7;width=6.8+r*4.2;
  }
 
+
  const materials=[M.building1,M.building2,M.building3,M.buildingComm,M.buildingTerra];
- const mat=(area.zone==="gec"||area.zone==="lalkhan"||area.zone==="wasa")&&r>.36?
-  M.buildingComm:materials[Math.floor(r*materials.length)];
+ let mat=materials[Math.floor(r*materials.length)];
+ if(area.zone==="gec"||area.zone==="lalkhan"||area.zone==="wasa"){
+  mat=r>.32?M.buildingComm:(r>.15?M.building1:M.building3);
+ }else if(area.zone==="coxsbazar"||area.zone==="marinedrive"||area.zone==="inani"){
+  mat=r>.28?M.buildingResort:M.buildingComm;
+ }else if(area.zone==="rangamati"||area.zone==="ghagra_sitapahar"||area.zone==="kaptai"||area.zone==="chunati"){
+  mat=r>.35?M.buildingHillWood:M.buildingTerra;
+ }else if(area.zone==="hathazari"||area.zone==="raozan"||area.zone==="dohazari"||area.zone==="patiya"||area.zone==="chakaria"){
+  mat=r>.38?M.buildingRural:(r>.18?M.building1:M.buildingTerra);
+ }else if(area.zone==="oxygen"||area.zone==="bahaddarhat"){
+  mat=r>.48?M.buildingIndustrial:materials[Math.floor(r*materials.length)];
+ }
 
  const building=new THREE.Group();
 
@@ -6009,15 +6041,51 @@ function createBuilding(parent,x,y,z,index,area,roadAngle=null,side=null){
   const pitchR=addBox(building,width+0.7,0.18,depth*0.56,M.tinRoof,0,height+0.75,depth*0.24,false);
   pitchR.rotation.x=-0.34;
  }else if(bStyle==="machang_pavilion"||bStyle==="hill_station_sparse"||bStyle==="hillside_terraced"){
+  // Bamboo stilts, front verandah deck & pitched hill roof
   for(const sx of [-width*0.38,0,width*0.38]){
-   addCylinder(building,0.16,2.4,M.bambooGreen,sx,1.2,depth/2+0.30,false);
+   addCylinder(building,0.16,2.6,M.bambooGreen,sx,1.3,depth/2+0.35,false);
   }
-  addBox(building,width*0.95,0.18,1.1,M.trunk,0,2.25,depth/2+0.55,false);
+  addBox(building,width*0.96,0.18,1.3,M.trunk,0,2.35,depth/2+0.62,false);
+  const hRoofL=addBox(building,width+0.8,0.16,depth*0.58,M.tinRoof,0,height+0.65,-depth*0.24,false);
+  hRoofL.rotation.x=0.32;
+  const hRoofR=addBox(building,width+0.8,0.16,depth*0.58,M.tinRoof,0,height+0.65,depth*0.24,false);
+  hRoofR.rotation.x=-0.32;
  }else if(bStyle==="beach_resorts"||bStyle==="watchtower_stalls"||bStyle==="beach_resort_camp"){
-  // Coastal resort white balcony railings
-  for(let fl=1;fl<Math.min(5,Math.floor(height/3.2));fl++){
-   addBox(building,width*0.96,0.35,0.65,M.white,0,fl*3.1,depth/2+0.32,false);
+  // Coastal resort white balcony railings & glass terrace overhang
+  for(let fl=1;fl<Math.min(6,Math.floor(height/3.2));fl++){
+   addBox(building,width*0.98,0.38,0.75,M.white,0,fl*3.1,depth/2+0.36,false);
   }
+  addBox(building,width*0.92,0.22,1.2,M.tarpBlue,0,height+0.35,depth/2+0.45,false);
+ }else if(bStyle==="civic_monument"){
+  // Classical arched colonnade & rooftop dome accent
+  for(let px=-width*0.38;px<=width*0.39;px+=width*0.19){
+   addCylinder(building,0.24,Math.min(height,6.4),M.white,px,Math.min(height,6.4)*0.5,depth/2+0.42,false);
+  }
+  addSphere(building,width*0.22,height*0.16,depth*0.22,M.white,0,height+0.55,0);
+ }else if(bStyle==="midrise_commercial"){
+  // Horizontal concrete sun-breaker louvers (chajja) & rooftop sign frame
+  for(let fl=1;fl<Math.min(6,Math.floor(height/3.2));fl++){
+   addBox(building,width*0.96,0.14,0.62,M.sidewalk,0,fl*3.1,depth/2+0.28,false);
+  }
+  addBox(building,width*0.72,1.2,0.18,M.gold,0,height+0.85,depth/2-0.2,false);
+ }else if(bStyle==="industrial_shrine"){
+  // Industrial corrugated warehouse shed + loading bay awning
+  addBox(building,width*0.94,0.22,1.8,M.steel,0,3.2,depth/2+0.85,false);
+  addCylinder(building,0.32,2.2,M.steel,-width*0.25,height+1.1,0,false);
+  addCylinder(building,0.32,2.2,M.steel,width*0.25,height+1.1,0,false);
+ }else if(bStyle==="campus_gatehouse"){
+  // Red-brick academic facade with white vertical pilasters & entry porch
+  for(const px of [-width*0.35,width*0.35]){
+   addBox(building,0.45,height,0.35,M.white,px,height*0.5,depth/2+0.12,false);
+  }
+  addBox(building,width*0.48,0.28,1.8,M.buildingTerra,0,2.8,depth/2+0.85,false);
+ }else if(bStyle==="checkpost_rest"||bStyle==="forest_outpost"||bStyle==="safari_suburban"){
+  // Forest / Hill Outpost with green tin roof & timber verandah posts
+  for(const sx of [-width*0.36,width*0.36]){
+   addCylinder(building,0.15,2.8,M.trunk,sx,1.4,depth/2+0.65,false);
+  }
+  const fRoof=addBox(building,width+0.9,0.20,depth+1.2,M.green,0,height+0.42,0.25,false);
+  fRoof.rotation.x=0.16;
  }
  if(height>18&&seeded(index)>.42){
   addCylinder(building,.75,1.45,M.black,-width*.25,height+.95,0);
@@ -7621,9 +7689,21 @@ function createInstancedNatureChunk(parent,startM,endM,chunkCenter,isMountain,ar
  const grassCap=Math.max(4,Math.min(40,Math.round((isUrbanCore?4:12+densityFactor*28)*qScale)));
  const rockCap=Math.max(2,Math.min(18,Math.round(14*qScale)));
 
- const trunkMat=M.trunk;
- const canopyMat=(midLoc.zone==="chunati")?M.sirishTree:((midLoc.zone==="marinedrive"||midLoc.zone==="inani"||midLoc.zone==="coxsbazar")?M.palmFrondMat:(isMountain?M.hillGrass:((midLoc.zone==="chawkbazar"||midLoc.zone==="cu_gate")?M.krishnachuraTree:M.tree)));
- const bushMat=(midLoc.zone==="marinedrive"||midLoc.zone==="inani"||midLoc.zone==="coxsbazar")?M.coastalShrubMat:((midLoc.zone==="chunati"||midLoc.zone==="ghagra_sitapahar")?M.bushDarkMat:M.treeLight);
+ const vegType=midProf?.vegetationType||"";
+ const tTypes=midProf?.treeTypes||[];
+ const bTypes=midProf?.bushTypes||[];
+ const trunkMat=(tTypes.includes("garjan")||tTypes.includes("teak"))?M.white:M.trunk;
+ let canopyMat=M.tree;
+ if(vegType.includes("coastal")||tTypes.includes("coconut_palm")||tTypes.includes("jhau"))canopyMat=M.palmFrondMat;
+ else if(vegType.includes("flowering")||tTypes.includes("krishnachura"))canopyMat=M.krishnachuraTree;
+ else if(tTypes.includes("jarul"))canopyMat=M.jarulTree;
+ else if(vegType.includes("sirish")||vegType.includes("sanctuary")||tTypes.includes("sirish")||tTypes.includes("garjan"))canopyMat=M.sirishTree;
+ else if(isMountain||vegType.includes("bamboo")||vegType.includes("tea_rubber"))canopyMat=M.hillGrass;
+
+ let bushMat=M.treeLight;
+ if(bTypes.some(b=>b.includes("dune")||b.includes("beach")||b.includes("coastal")))bushMat=M.coastalShrubMat;
+ else if(bTypes.some(b=>b.includes("fern")||b.includes("undergrowth")||b.includes("bamboo")))bushMat=M.bushDarkMat;
+ else if(bTypes.some(b=>b.includes("flower")))bushMat=M.krishnachuraTree;
 
  const trunks=new THREE.InstancedMesh(instTrunkGeo,trunkMat,treeCap);
  const canopies=new THREE.InstancedMesh(instCanopyGeo,canopyMat,treeCap);
@@ -7762,6 +7842,8 @@ function createInstancedNatureChunk(parent,startM,endM,chunkCenter,isMountain,ar
  bushes.count=bPlaced;grasses.count=gPlaced;rocks.count=rPlaced;
  trunks.instanceMatrix.needsUpdate=true;canopies.instanceMatrix.needsUpdate=true;
  bushes.instanceMatrix.needsUpdate=true;grasses.instanceMatrix.needsUpdate=true;rocks.instanceMatrix.needsUpdate=true;
+ trunks.userData.lodTier=1;canopies.userData.lodTier=1;
+ bushes.userData.lodTier=0;grasses.userData.lodTier=0;rocks.userData.lodTier=0;
  if(tPlaced>0){parent.add(trunks);parent.add(canopies);}
  if(bPlaced>0)parent.add(bushes);
  if(gPlaced>0)parent.add(grasses);
@@ -8421,6 +8503,185 @@ function createRoadChunk(index){
  chunks.set(index,group);
 }
 
+const CHUNK_PERF_OPTIMIZER={
+ lastLodDist:-99999,
+ frameTick:0,
+ lastTier0:true,
+ lastTier1:true,
+ tmpBox:new THREE.Box3(),
+ tmpPos:new THREE.Vector3(),
+ tmpQuat:new THREE.Quaternion(),
+ tmpScale:new THREE.Vector3(),
+ chunkInv:new THREE.Matrix4(),
+ localMat:new THREE.Matrix4()
+};
+
+function buildChunkProtectedSet(group){
+ const pSet=new Set();
+ const markTree=(obj)=>{
+  if(!obj)return;
+  let cur=obj;
+  while(cur&&cur!==group){
+   pSet.add(cur);
+   cur=cur.parent;
+  }
+  obj.traverse(c=>pSet.add(c));
+ };
+ if(typeof windSwayObjects!=="undefined"){
+  for(let i=0;i<windSwayObjects.length;i++){
+   const w=windSwayObjects[i];
+   if(w&&w.obj&&isDescendantOf(w.obj,group))markTree(w.obj);
+  }
+ }
+ if(typeof dynamicTollBars!=="undefined"){
+  for(let i=0;i<dynamicTollBars.length;i++){
+   const b=dynamicTollBars[i];
+   if(b&&b.pivot&&isDescendantOf(b.pivot,group))markTree(b.pivot);
+  }
+ }
+ if(typeof policeCarLights!=="undefined"){
+  for(let i=0;i<policeCarLights.length;i++){
+   const p=policeCarLights[i];
+   if(p&&p.blue&&isDescendantOf(p.blue,group))markTree(p.blue.parent||p.blue);
+  }
+ }
+ if(typeof streetLightPools!=="undefined"){
+  for(let i=0;i<streetLightPools.length;i++){
+   if(streetLightPools[i]&&isDescendantOf(streetLightPools[i],group))markTree(streetLightPools[i]);
+  }
+ }
+ if(typeof streetLightAnchors!=="undefined"){
+  for(let i=0;i<streetLightAnchors.length;i++){
+   const a=streetLightAnchors[i];
+   if(a&&a.group&&isDescendantOf(a.group,group))markTree(a.group);
+  }
+ }
+ if(typeof animatedPedestrians!=="undefined"){
+  for(let i=0;i<animatedPedestrians.length;i++){
+   const ped=animatedPedestrians[i];
+   if(ped&&ped.group&&isDescendantOf(ped.group,group))markTree(ped.group);
+  }
+ }
+ if(typeof animatedTrafficPolice!=="undefined"){
+  for(let i=0;i<animatedTrafficPolice.length;i++){
+   const tp=animatedTrafficPolice[i];
+   if(tp&&tp.group&&isDescendantOf(tp.group,group))markTree(tp.group);
+  }
+ }
+ if(typeof trafficSignals!=="undefined"){
+  for(let i=0;i<trafficSignals.length;i++){
+   const sig=trafficSignals[i];
+   if(sig&&sig.group&&isDescendantOf(sig.group,group))markTree(sig.group);
+  }
+ }
+ group.traverse(o=>{
+  if(o.userData&&(o.userData.isKaptaiBoat||o.userData.isMonsoonPuddle||o.userData.noBatch||o.userData.roadSurfaceRole)){
+   markTree(o);
+  }
+  if(o.isLight||o.name){
+   pSet.add(o);
+  }
+ });
+ return pSet;
+}
+
+function finalizeChunkOptimization(group,chunkIndex){
+ if(!group||group.userData.perfOptimized)return;
+ group.userData.perfOptimized=true;
+ const pSet=buildChunkProtectedSet(group);
+ group.updateMatrixWorld(true);
+ CHUNK_PERF_OPTIMIZER.chunkInv.copy(group.matrixWorld).invert();
+
+ const buckets=new Map();
+ const candidates=[];
+ group.traverse(o=>{
+  if(!o.isMesh||o.isInstancedMesh||o.isSkinnedMesh||o.isLine||o.isSprite||o.isPoints)return;
+  if(pSet.has(o)||o.onBeforeRender)return;
+  const g=o.geometry,m=o.material;
+  if(!g||!m||Array.isArray(m)||!protectedGeos.has(g))return;
+  if((m.transparent&&!(m.alphaTest>0))||(m.emissiveIntensity||0)>0.45)return;
+  if(!g.boundingBox)g.computeBoundingBox();
+  const bb=g.boundingBox;
+  const gx=bb.max.x-bb.min.x,gy=bb.max.y-bb.min.y,gz=bb.max.z-bb.min.z;
+  const gMax=Math.max(gx,gy,gz);
+  o.matrixWorld.decompose(CHUNK_PERF_OPTIMIZER.tmpPos,CHUNK_PERF_OPTIMIZER.tmpQuat,CHUNK_PERF_OPTIMIZER.tmpScale);
+  const wMax=Math.max(Math.abs(CHUNK_PERF_OPTIMIZER.tmpScale.x),Math.abs(CHUNK_PERF_OPTIMIZER.tmpScale.y),Math.abs(CHUNK_PERF_OPTIMIZER.tmpScale.z));
+  const estSize=gMax*wMax;
+  const sizeClass=estSize<2.4?0:(estSize<7.5?1:2);
+  const key=`${g.uuid}|${m.uuid}|${o.castShadow?1:0}|${o.receiveShadow?1:0}|${sizeClass}`;
+  let list=buckets.get(key);
+  if(!list){list=[];buckets.set(key,list);}
+  list.push({mesh:o,sizeClass});
+  candidates.push({mesh:o,sizeClass});
+ });
+
+ for(const list of buckets.values()){
+  if(list.length<4)continue;
+  const first=list[0].mesh;
+  const im=new THREE.InstancedMesh(first.geometry,first.material,list.length);
+  im.castShadow=first.castShadow;
+  im.receiveShadow=first.receiveShadow;
+  im.userData.lodTier=list[0].sizeClass;
+  im.userData.isBatchedProp=true;
+  for(let k=0;k<list.length;k++){
+   const item=list[k].mesh;
+   CHUNK_PERF_OPTIMIZER.localMat.multiplyMatrices(CHUNK_PERF_OPTIMIZER.chunkInv,item.matrixWorld);
+   im.setMatrixAt(k,CHUNK_PERF_OPTIMIZER.localMat);
+   if(item.parent)item.parent.remove(item);
+  }
+  im.instanceMatrix.needsUpdate=true;
+  im.computeBoundingSphere();
+  group.add(im);
+ }
+
+ const lod0Nodes=[];
+ const lod1Nodes=[];
+ group.traverse(o=>{
+  if(o===group)return;
+  if(o.userData&&o.userData.lodTier===0){lod0Nodes.push(o);return;}
+  if(o.userData&&o.userData.lodTier===1){lod1Nodes.push(o);return;}
+  if(o.isMesh&&!o.isInstancedMesh&&!pSet.has(o)&&o.geometry&&!o.userData?.roadSurfaceRole){
+   if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
+   const bb=o.geometry.boundingBox;
+   if(bb){
+    const sz=Math.max(bb.max.x-bb.min.x,bb.max.y-bb.min.y,bb.max.z-bb.min.z);
+    if(sz>0&&sz<2.0)lod0Nodes.push(o);
+   }
+  }
+ });
+ group.userData.lod0Nodes=lod0Nodes;
+ group.userData.lod1Nodes=lod1Nodes;
+ group.userData.lod0Visible=true;
+ group.userData.lod1Visible=true;
+}
+
+function updateChunkLodTiers(force){
+ CHUNK_PERF_OPTIMIZER.frameTick++;
+ if(!force&&Math.abs(distance-CHUNK_PERF_OPTIMIZER.lastLodDist)<14&&(CHUNK_PERF_OPTIMIZER.frameTick%6)!==0)return;
+ CHUNK_PERF_OPTIMIZER.lastLodDist=distance;
+ const isLow=(graphicsQuality==="low"||perfState.tier>=2);
+ const isMed=(graphicsQuality==="medium"||perfState.tier===1);
+ const tier0Max=isLow?190:(isMed?240:290);
+ const tier1Max=isLow?390:(isMed?500:640);
+ for(const [idx,grp] of chunks){
+  if(!grp||!grp.userData.perfOptimized)continue;
+  const midM=(idx+0.5)*CONFIG.CHUNK_LENGTH;
+  const dz=Math.abs(midM-distance);
+  const show0=dz<=tier0Max;
+  const show1=dz<=tier1Max;
+  if(grp.userData.lod0Visible!==show0){
+   grp.userData.lod0Visible=show0;
+   const nodes=grp.userData.lod0Nodes;
+   if(nodes){for(let i=0;i<nodes.length;i++)nodes[i].visible=show0;}
+  }
+  if(grp.userData.lod1Visible!==show1){
+   grp.userData.lod1Visible=show1;
+   const nodes=grp.userData.lod1Nodes;
+   if(nodes){for(let i=0;i<nodes.length;i++)nodes[i].visible=show1;}
+  }
+ }
+}
+
 function updateWorld(){
  const current=Math.floor(distance/CONFIG.CHUNK_LENGTH);
  const min=Math.max(0,current-CONFIG.CHUNKS_BEHIND);
@@ -8453,8 +8714,10 @@ function updateWorld(){
    for(const ps of petrolStations){
     if(ps.meters>=startM&&ps.meters<endM)createPetrolStation3D(ps,grp,chunkCenter);
    }
+   finalizeChunkOptimization(grp,i);
   }
  }
+ updateChunkLodTiers(true);
 }
 
 function lerpPedAngle(cur,target,alpha){
@@ -10057,6 +10320,10 @@ function updateStreetAndBuildingLights(factor){
  M.building2.emissiveIntensity=winGlow;
  M.building3.emissiveIntensity=winGlow;
  M.buildingTerra.emissiveIntensity=winGlow;
+ M.buildingRural.emissiveIntensity=winGlow*0.75;
+ M.buildingResort.emissiveIntensity=Math.max(0.05,winGlow*1.10);
+ M.buildingHillWood.emissiveIntensity=winGlow*0.85;
+ M.buildingIndustrial.emissiveIntensity=winGlow*0.70;
  M.buildingComm.emissiveIntensity=Math.max(0.10,winGlow*1.20);
 
  const showPools=f>0.02;
@@ -14796,6 +15063,7 @@ function animate(now){
    syncSunToPlayer();
    updatePooledStreetLights();
    updateWorld();
+   updateChunkLodTiers(false);
    updateTraffic(dt);
    updatePedestrians(dt);
    updateHighwayEvents(dt);
@@ -14989,7 +15257,8 @@ const ULTRA_SHADERS = {
   uWaveAmp: { value: 0.14 },
   uSkyHorizon: { value: new THREE.Color(0x9bc5e8) },
   uSkyZenith: { value: new THREE.Color(0x2e6fb8) },
-  uNightFactor: { value: 0.0 }
+  uNightFactor: { value: 0.0 },
+  uBiomeMode: { value: 0.0 } // 0 = urban, 1 = rural/foothill, 2 = hill/forest, 3 = coastal
  },
  patched: false,
  lastBiomeCategory: ""
@@ -15109,12 +15378,14 @@ vUltraNormalY = normalize(mat3(modelMatrix) * objectNormal).y;
 #include <project_vertex>`
    );
 
+  shader.uniforms.uBiomeMode = u.uBiomeMode;
   let frag = shader.fragmentShader.replace(
    "#include <common>",
    `#include <common>
 uniform float uValleyFogDensity;
 uniform float uValleyFogBaseY;
 uniform vec3 uValleyFogColor;
+uniform float uBiomeMode;
 varying vec3 vUltraWorldPos;
 varying float vUltraNormalY;
 float uTHash(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.2);return fract(p.x*p.y);}
@@ -15132,6 +15403,13 @@ float slopeFactor = smoothstep(0.84, 0.56, abs(vUltraNormalY));
 vec3 redLaterite = vec3(0.45, 0.27, 0.17) * (0.82 + 0.25 * detailN);
 vec3 cliffRock = vec3(0.26, 0.25, 0.23) * (0.78 + 0.32 * strata);
 vec3 cliffMix = mix(redLaterite, cliffRock, smoothstep(0.45, 0.85, strata * 0.6 + slopeFactor * 0.5));
+float biomeSand = smoothstep(2.1, 2.9, uBiomeMode);
+float biomeForest = smoothstep(1.1, 1.9, uBiomeMode) * (1.0 - biomeSand);
+float rippleSand = sin(vUltraWorldPos.x * 1.8 + macroN * 3.0) * 0.5 + 0.5;
+vec3 coastalSandCol = vec3(0.76, 0.68, 0.50) * (0.90 + 0.14 * rippleSand);
+vec3 forestLitterCol = vec3(0.24, 0.22, 0.14) * (0.82 + 0.34 * detailN);
+diffuseColor.rgb = mix(diffuseColor.rgb, forestLitterCol, biomeForest * smoothstep(0.45, 0.78, detailN) * 0.45);
+diffuseColor.rgb = mix(diffuseColor.rgb, coastalSandCol, biomeSand * (0.35 + 0.40 * macroN));
 diffuseColor.rgb *= (0.86 + 0.28 * macroN);
 diffuseColor.rgb = mix(diffuseColor.rgb, cliffMix, slopeFactor * 0.82);`
    );
@@ -15407,6 +15685,12 @@ function updateUltraShadersAndBiomeIBL(dt) {
   u.uSkyZenith.value.setHex(timeOfDay === "night" ? 0x040914 : (timeOfDay === "evening" ? 0x3b2c54 : 0x2464b0));
  }
 
+ // Update GPU Biome Mode & Distant Horizon Silhouette
+ const isRuralOrFoot = (area.zone === "hathazari" || area.zone === "raozan" || area.zone === "patiya" || area.zone === "dohazari" || area.zone === "chakaria");
+ const targetBiomeMode = isCoastal ? 3.0 : (isHillOrLake ? 2.0 : (isRuralOrFoot ? 1.0 : 0.0));
+ u.uBiomeMode.value = THREE.MathUtils.lerp(u.uBiomeMode.value, targetBiomeMode, Math.min(1, dt * 1.2));
+ if (typeof updateBiomeHorizonBackdrop === "function") updateBiomeHorizonBackdrop(isCoastal, isHillOrLake);
+
  // Biome-Aware IBL Refresh when crossing between Urban / Forest-Hill / Coastal
  const biomeCat = isCoastal ? "coastal" : (isHillOrLake ? "forest_hill" : "urban");
  if (biomeCat !== ULTRA_SHADERS.lastBiomeCategory && typeof updateSceneEnvironmentIBL === "function" && timeOfDay === "day" && weather === "clear") {
@@ -15415,6 +15699,83 @@ function updateUltraShadersAndBiomeIBL(dt) {
   else if (biomeCat === "forest_hill") updateSceneEnvironmentIBL("#1d5c9e", "#76b0c8", "#2d4c26", 0.56);
   else updateSceneEnvironmentIBL("#1d64b8", "#78b5e8", "#55644e", 0.58);
  }
+}
+
+
+/* =========================================================================
+   STEP 1: BIOME DISTANT HORIZON SILHOUETTE BACKDROP (CITY / HILLS / SEA)
+   ========================================================================= */
+const BIOME_HORIZON = {
+ group: null,
+ hillRing: null,
+ cityRing: null,
+ seaRing: null
+};
+
+function ensureBiomeHorizonBackdrop() {
+ if (BIOME_HORIZON.group || typeof scene === "undefined") return;
+ const g = new THREE.Group();
+
+ // 1. Layered Chittagong Hill Tracts Distant Blue-Green Mountain Ring
+ const hillRing = new THREE.Group();
+ const hillMatFar = new THREE.MeshBasicMaterial({ color: 0x3b5b66, transparent: true, opacity: 0.52, fog: true });
+ protectedMats.add(hillMatFar);
+ for (let i = 0; i < 18; i++) {
+  const ang = (i / 18) * Math.PI * 2;
+  const dist = 820 + (i % 3) * 90;
+  const w = 190 + (i % 4) * 55;
+  const h = 85 + (i % 5) * 32;
+  const m = new THREE.Mesh(coneGeo, hillMatFar);
+  m.scale.set(w, h, w * 0.75);
+  m.position.set(Math.cos(ang) * dist, h * 0.35 - 18, Math.sin(ang) * dist);
+  m.rotation.y = ang;
+  hillRing.add(m);
+ }
+ hillRing.visible = false;
+ g.add(hillRing);
+
+ // 2. Distant Urban Chattogram Skyline Haze Ring
+ const cityRing = new THREE.Group();
+ const cityMatFar = new THREE.MeshBasicMaterial({ color: 0x3d4856, transparent: true, opacity: 0.44, fog: true });
+ protectedMats.add(cityMatFar);
+ for (let i = 0; i < 24; i++) {
+  const ang = (i / 24) * Math.PI * 2;
+  const dist = 760 + (i % 2) * 80;
+  const bw = 28 + (i % 3) * 14;
+  const bh = 42 + (i % 6) * 18;
+  const b = new THREE.Mesh(boxGeo, cityMatFar);
+  b.scale.set(bw, bh, bw);
+  b.position.set(Math.cos(ang) * dist, bh * 0.45 - 10, Math.sin(ang) * dist);
+  b.rotation.y = ang;
+  cityRing.add(b);
+ }
+ cityRing.visible = false;
+ g.add(cityRing);
+
+ // 3. Open Bay of Bengal Distant Ocean Band
+ const seaMatFar = new THREE.MeshBasicMaterial({ color: 0x1e5c78, transparent: true, opacity: 0.58, fog: true, side: THREE.DoubleSide });
+ protectedMats.add(seaMatFar);
+ const seaRing = new THREE.Mesh(new THREE.RingGeometry(360, 1150, 32), seaMatFar);
+ seaRing.rotation.x = -Math.PI / 2;
+ seaRing.position.y = -4.5;
+ seaRing.visible = false;
+ g.add(seaRing);
+
+ scene.add(g);
+ BIOME_HORIZON.group = g;
+ BIOME_HORIZON.hillRing = hillRing;
+ BIOME_HORIZON.cityRing = cityRing;
+ BIOME_HORIZON.seaRing = seaRing;
+}
+
+function updateBiomeHorizonBackdrop(isCoastal, isHillOrLake) {
+ ensureBiomeHorizonBackdrop();
+ if (!BIOME_HORIZON.group) return;
+ BIOME_HORIZON.group.position.set(player.position.x, playerY * 0.35, player.position.z);
+ const cat = isCoastal ? "coastal" : (isHillOrLake ? "hill" : "urban");
+ BIOME_HORIZON.hillRing.visible = (cat === "hill");
+ BIOME_HORIZON.cityRing.visible = (cat === "urban");
+ BIOME_HORIZON.seaRing.visible = (cat === "coastal");
 }
 
 applyAllUltraShaders();
@@ -21384,24 +21745,40 @@ function applyZoneVisualAtmosphere(dt) {
   M.streetLampBulb.emissive.setHex(lampHex);
  }
 
- // Apply zone fog multiplier even in rain, fog, evening & night
- if (scene.fog instanceof THREE.FogExp2 && weather === "clear" && timeOfDay === "day") {
-  _zoneColorTmp.setHex(atm.daySky ?? zoneAtm.daySky ?? 0x74b6e8);
-  scene.background.lerp(_zoneColorTmp, blend);
-  const baseFog = Number.isFinite(atm.dayFogDensity) ? atm.dayFogDensity : (zoneAtm.dayFogDensity || 0.00072);
-  const targetFog = baseFog * (0.65 + 0.35 * (envProf.fogMult || 1.0));
-  scene.fog.color.copy(scene.background);
-  scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, targetFog, blend);
+ // Apply zone atmosphere & fog multiplier across ALL weather & time modes
+ if (scene.fog instanceof THREE.FogExp2) {
+  const fogMult = 0.65 + 0.35 * (envProf.fogMult || 1.0);
+  if (weather === "clear" && timeOfDay === "day") {
+   _zoneColorTmp.setHex(atm.daySky ?? zoneAtm.daySky ?? 0x74b6e8);
+   scene.background.lerp(_zoneColorTmp, blend);
+   const baseFog = Number.isFinite(atm.dayFogDensity) ? atm.dayFogDensity : (zoneAtm.dayFogDensity || 0.00072);
+   const targetFog = baseFog * fogMult;
+   scene.fog.color.copy(scene.background);
+   scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, targetFog, blend);
 
-  _zoneSunTmp.setHex(atm.sunTint ?? zoneAtm.sunTint ?? 0xfff2dc);
-  sun.color.lerp(_zoneSunTmp, blend);
+   _zoneSunTmp.setHex(atm.sunTint ?? zoneAtm.sunTint ?? 0xfff2dc);
+   sun.color.lerp(_zoneSunTmp, blend);
 
-  _zoneGndTmp.setHex(atm.hemiGround ?? zoneAtm.hemiGround ?? 0x5d4f3d);
-  hemi.groundColor.lerp(_zoneGndTmp, blend);
+   _zoneGndTmp.setHex(atm.hemiGround ?? zoneAtm.hemiGround ?? 0x5d4f3d);
+   hemi.groundColor.lerp(_zoneGndTmp, blend);
 
-  const targetExp = Number.isFinite(atm.exposure) ? atm.exposure : (Number.isFinite(zoneAtm.exposure) ? zoneAtm.exposure : 0.96);
-  const curExp = Number.isFinite(renderer.toneMappingExposure) ? renderer.toneMappingExposure : targetExp;
-  renderer.toneMappingExposure = THREE.MathUtils.lerp(curExp, targetExp, blend);
+   const targetExp = Number.isFinite(atm.exposure) ? atm.exposure : (Number.isFinite(zoneAtm.exposure) ? zoneAtm.exposure : 0.96);
+   const curExp = Number.isFinite(renderer.toneMappingExposure) ? renderer.toneMappingExposure : targetExp;
+   renderer.toneMappingExposure = THREE.MathUtils.lerp(curExp, targetExp, blend);
+  } else {
+   // Evening, Night, Rain & Fog still honor zone ground bounce & micro-fog density
+   _zoneGndTmp.setHex(atm.hemiGround ?? zoneAtm.hemiGround ?? 0x5d4f3d);
+   if (timeOfDay === "night") _zoneGndTmp.multiplyScalar(0.28);
+   else if (timeOfDay === "evening") _zoneGndTmp.multiplyScalar(0.55);
+   hemi.groundColor.lerp(_zoneGndTmp, blend * 0.65);
+
+   const wp = typeof getWeatherLightingProfile === "function" ? getWeatherLightingProfile() : { fogDensity: 0.0008 };
+   let baseNonDayFog = wp.fogDensity || 0.0008;
+   if (timeOfDay === "evening" && weather === "clear") baseNonDayFog = 0.00068;
+   else if (timeOfDay === "night" && weather === "clear") baseNonDayFog = 0.00078;
+   const valleyFogMult = (weather === "fog") ? THREE.MathUtils.clamp(1.35 - (playerY / 75), 0.48, 1.35) : 1.0;
+   scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, baseNonDayFog * fogMult * valleyFogMult, blend * 0.6);
+  }
  }
 }
 
