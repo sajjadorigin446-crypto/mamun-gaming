@@ -3305,7 +3305,7 @@ function syncRendererResolution(dprCap=1.5){
  }
 }
 
-function getMaxAniso(){return (rendererReady&&renderer&&renderer.capabilities)?getMaxAniso():1;}
+function getMaxAniso(){return (rendererReady&&renderer&&renderer.capabilities)?Math.min(8,renderer.capabilities.getMaxAnisotropy()):1;}
 let envRenderTarget=null;
 function updateSceneEnvironmentIBL(topCol,midCol,botCol,intensity=0.85){
  if(!rendererReady||!pmremGenerator||webglContextLost)return;
