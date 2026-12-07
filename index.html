@@ -1,4 +1,4 @@
-```html
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -8257,7 +8257,7 @@ function lerpPedAngle(cur,target,alpha){
 }
 
 function isCrossingClearForPed(pedWorldM,pedWorldZ){
- if(!onFlyover&&!activeBranch){
+ if(!onFlyover&&!onExpresswayViaduct&&!(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp)&&!activeBranch){
   const pDz=Math.abs(pedWorldZ-player.position.z);
   if(pDz<28&&Math.abs(speed)>4.5)return false;
   if(pDz<14&&Math.abs(speed)>1.5)return false;
@@ -8291,7 +8291,7 @@ function updatePedestrians(dt){
   ped.group.visible=true;
 
   const distToPlayer=Math.hypot(px-player.position.x,pz-player.position.z);
-  const playerThreat=distToPlayer<14&&Math.abs(speed)>10&&!onFlyover;
+  const playerThreat=distToPlayer<14&&Math.abs(speed)>10&&!onFlyover&&!onExpresswayViaduct&&!(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp);
 
   if(ped.canCross&&ped.crossSigM>0){
    const sigPhase=getTrafficSignalPhase(ped.crossSigM);
@@ -9101,7 +9101,8 @@ function updateTraffic(dt){
   const pDz=player.position.z-(car.worldZPos??car.z);
   const pDx=player.position.x-car.x;
   const longGap=(pDx*Math.sin(curCarAngle)+pDz*Math.cos(curCarAngle))*car.direction-(car.length*0.5+playerHalfL);
-  if(carOnFlyover===onFlyover&&!activeBranch&&longGap>0&&longGap<30&&Math.abs(roadOffset-car.laneOffset)<(car.width*0.5+playerHalfW+0.55)){
+  const playerOnExpOrLoop=onExpresswayViaduct||(typeof ULTRA_ENGINE!=="undefined"&&Boolean(ULTRA_ENGINE.activeLoopRamp));
+  if(!playerOnExpOrLoop&&carOnFlyover===onFlyover&&!activeBranch&&longGap>0&&longGap<30&&Math.abs(roadOffset-car.laneOffset)<(car.width*0.5+playerHalfW+0.55)){
    const pDesired=beh.minGap+car.speed*beh.headway;
    if(longGap<pDesired*1.5){
     if(longGap<=2.2){
@@ -9218,7 +9219,7 @@ function updateTraffic(dt){
 
   const carZWorld=car.worldZPos??car.z;
   const passedDelta=(player.position.z-carZWorld)*travelDir;
-  if(!car.passedByPlayer&&carOnFlyover===onFlyover&&passedDelta>3&&passedDelta<25){
+  if(!car.passedByPlayer&&!playerOnExpOrLoop&&carOnFlyover===onFlyover&&passedDelta>3&&passedDelta<25){
    car.passedByPlayer=true;
    const lateralGap=Math.abs(roadOffset-car.laneOffset);
    if(speed>75&&lateralGap<6.5){
@@ -9288,7 +9289,7 @@ function updateTraffic(dt){
    for(const hc of car.headCones)hc.visible=showBeam;
   }
 
-  if(car.type==="RICKSHAW"&&!onFlyover&&Math.hypot(player.position.x-car.x,player.position.z-(car.worldZPos??car.z))<14&&performance.now()-lastRickshawBellTime>6500){
+  if(car.type==="RICKSHAW"&&!onFlyover&&!playerOnExpOrLoop&&Math.hypot(player.position.x-car.x,player.position.z-(car.worldZPos??car.z))<14&&performance.now()-lastRickshawBellTime>6500){
    lastRickshawBellTime=performance.now();
    playRickshawBell(car.x,car.worldZPos??car.z);
   }
@@ -9342,7 +9343,7 @@ function updateTraffic(dt){
   }
 
   // Ambulance Doppler Siren & Yield Bonus
-  if(car.type==="AMBULANCE"&&carOnFlyover===onFlyover){
+  if(car.type==="AMBULANCE"&&!playerOnExpOrLoop&&carOnFlyover===onFlyover){
    const distToAmb=Math.hypot(player.position.x-car.x,player.position.z-(car.worldZPos??car.z));
    if(distToAmb<55){
     updateAmbulanceDoppler(distToAmb,car.z<player.position.z?-1:1,car.speed);
@@ -9380,10 +9381,11 @@ function updateHighwayEvents(dt){
   if(Math.abs(distance-sigM)>500)triggeredRedLights.delete(sigM);
  }
 
+ const onExpOrLoopEvt=onExpresswayViaduct||(typeof ULTRA_ENGINE!=="undefined"&&Boolean(ULTRA_ENGINE.activeLoopRamp));
  const headingBack=Math.cos(carHeading-getRoadTangentAngle(worldZ))<-0.2;
  for(const cp of policeCheckpoints){
   const distToCp=headingBack?(distance-cp.meters):(cp.meters-distance);
-  if(distToCp>0&&distToCp<190&&!onFlyover){
+  if(distToCp>0&&distToCp<190&&!onFlyover&&!onExpOrLoopEvt){
    activeBanner={
     text:`🚓 সামনে পুলিশ তল্লাশি (${Math.round(distToCp)}M) • গতি ${cp.limitKmh} KM/H রাখুন`,
     cls:""
@@ -9411,7 +9413,7 @@ function updateHighwayEvents(dt){
 
  for(const tp of tollPlazas){
   const distToTp=headingBack?(distance-tp.meters):(tp.meters-distance);
-  if(distToTp>0&&distToTp<210&&!onFlyover){
+  if(distToTp>0&&distToTp<210&&!onFlyover&&!onExpOrLoopEvt){
    activeBanner={
     text:`🚧 সামনে টোল বুথ (${Math.round(distToTp)}M) • টোল ফি: ${tp.fee} BDT`,
     cls:"toll"
@@ -9449,7 +9451,7 @@ function updateHighwayEvents(dt){
    if(!tc||!tc.group||!tc.group.visible||tc.onFlyover)continue;
    if(Math.abs(Math.max(0,-tc.z)-bar.meters)<16){npcNear=true;break;}
   }
-  const keepOpen=(d<14&&!onFlyover)||(d<36&&Math.abs(speed)<75&&!onFlyover)||npcNear;
+  const keepOpen=(d<14&&!onFlyover&&!onExpOrLoopEvt)||(d<36&&Math.abs(speed)<75&&!onFlyover&&!onExpOrLoopEvt)||npcNear;
   const targetRot=keepOpen?Math.PI*0.44:0;
   bar.pivot.rotation.z=THREE.MathUtils.lerp(bar.pivot.rotation.z,targetRot,Math.min(1,dt*6));
  }
@@ -9480,7 +9482,7 @@ function updateHighwayEvents(dt){
  }
 
  for(const cz of constructionZones){
-  if(distance>=cz.startM-90&&distance<=cz.endM&&!onFlyover&&!activeBranch){
+  if(distance>=cz.startM-90&&distance<=cz.endM&&!onFlyover&&!onExpOrLoopEvt&&!activeBranch){
    if(!activeBanner){
     activeBanner={
      text:`⚠️ ${cz.name} • ${cz.blockedSide===1?"বাম":"ডান"} লেন ব্যবহার করুন`,
@@ -9521,7 +9523,7 @@ function updateHighwayEvents(dt){
   if(dLs>0&&dLs<180&&!activeBanner){
    activeBanner={text:`⚠️ ${ls.name} (${Math.round(dLs)}M)`,cls:"toll"};
   }
-  if(Math.abs(distance-ls.meters)<6&&!activeBranch&&!onFlyover){
+  if(Math.abs(distance-ls.meters)<6&&!activeBranch&&!onFlyover&&!onExpOrLoopEvt){
    if(Math.sign(roadOffset)===ls.side&&Math.abs(roadOffset)>4.4&&Math.abs(speed)>12&&performance.now()-lastCollision>850){
     handleCollision(Math.abs(speed)*0.6+18,player.position.x,player.position.z);
     showToast("🪨 পাহাড়ি পাথরে ধাক্কা লেগেছে!");
@@ -9531,7 +9533,7 @@ function updateHighwayEvents(dt){
 
 
 
- if(!activeBanner&&!onFlyover&&!activeBranch){
+ if(!activeBanner&&!onFlyover&&!onExpOrLoopEvt&&!activeBranch){
   for(let pi=0;pi<petrolStations.length;pi++){
    const ps=petrolStations[pi];
    const dPs=ps.meters-distance;
@@ -9544,7 +9546,7 @@ function updateHighwayEvents(dt){
    }
   }
  }
- if(!activeBanner&&!onFlyover&&!activeBranch&&typeof highwayRestAreas!=="undefined"){
+ if(!activeBanner&&!onFlyover&&!onExpOrLoopEvt&&!activeBranch&&typeof highwayRestAreas!=="undefined"){
   for(let ri=0;ri<highwayRestAreas.length;ri++){
    const ra=highwayRestAreas[ri];
    const dRa=ra.meters-distance;
@@ -11797,7 +11799,8 @@ function updatePlayerStep(dt,isFinalStep){
  let mainOffset=roadOffset;
  let branchProj=null;
 
- if(!onFlyover&&prevBranch){
+ const onExpOrLoop=onExpresswayViaduct||(typeof ULTRA_ENGINE!=="undefined"&&Boolean(ULTRA_ENGINE.activeLoopRamp));
+ if(!onFlyover&&!onExpOrLoop&&prevBranch){
   const bp=projectToBranch(prevBranch,worldX,worldZ,distance);
   const nearEntryReturn=(bp.rawM<prevBranch.entryM+135)&&(bp.roadOffset*(-prevBranch.side)>4.8);
   if(bp.rawM>=prevBranch.entryM-4&&bp.rawM<=prevBranch.exitM+1.5&&Math.abs(bp.roadOffset)<7.8&&!nearEntryReturn){
@@ -11815,7 +11818,7 @@ function updatePlayerStep(dt,isFinalStep){
   mainFrame=proj.frame;
   mainOffset=proj.roadOffset;
   const mainHalfW=getZoneRoadWidth(distance)*0.5;
-  if(!onFlyover){
+  if(!onFlyover&&!onExpOrLoop){
    for(const br of BRANCH_ROUTES){
     if(distance>=br.entryM-12&&distance<=br.entryM+180){
      if(distance<=br.entryM+95&&branchSteerPrompted!==br.id){
@@ -12069,8 +12072,16 @@ function updatePlayerStep(dt,isFinalStep){
  if(onExpresswayViaduct){
   const vCenter=getExpresswayLateralCenter(distance,activeRoadW);
   const vMin=vCenter-3.4,vMax=vCenter+3.4;
-  if(roadOffset<vMin){roadOffset=vMin;lateralVel=Math.max(0,lateralVel)*0.25;}
-  if(roadOffset>vMax){roadOffset=vMax;lateralVel=Math.min(0,lateralVel)*0.25;}
+  if(roadOffset<vMin){
+   roadOffset=vMin;lateralVel=Math.max(0,lateralVel)*0.25;velocityX=lateralVel;
+   const angDiffE=Math.atan2(Math.sin(alignAngle-carHeading),Math.cos(alignAngle-carHeading));
+   carHeading+=angDiffE*0.08;
+  }
+  if(roadOffset>vMax){
+   roadOffset=vMax;lateralVel=Math.min(0,lateralVel)*0.25;velocityX=lateralVel;
+   const angDiffE=Math.atan2(Math.sin(alignAngle-carHeading),Math.cos(alignAngle-carHeading));
+   carHeading+=angDiffE*0.08;
+  }
  }
  if(roadOffset>roadLimit){
   roadOffset=roadLimit;
@@ -16083,7 +16094,8 @@ function updatePolicePursuit(dt){
   }
  }
  // Physical 3D CMP Police Roadblock at >= 75% heat
- if(policeHeat>=75&&!onFlyover&&!activeBranch&&!activeRoadblock){
+ const onExpOrLoopPol=onExpresswayViaduct||(typeof ULTRA_ENGINE!=="undefined"&&Boolean(ULTRA_ENGINE.activeLoopRamp));
+ if(policeHeat>=75&&!onFlyover&&!onExpOrLoopPol&&!activeBranch&&!activeRoadblock){
   const rbM=distance+240;
   const rf=getRoadFrame(rbM);
   const rbGroup=new THREE.Group();
@@ -16104,7 +16116,7 @@ function updatePolicePursuit(dt){
   showToast("🚧 CMP POLICE ROADBLOCK AHEAD • FIND THE SHOULDER GAP!");
  }
  if(activeRoadblock){
-  if(Math.abs(distance-activeRoadblock.meters)<2.6&&!onFlyover&&!activeRoadblock.hit){
+  if(Math.abs(distance-activeRoadblock.meters)<2.6&&!onFlyover&&!onExpOrLoopPol&&!activeRoadblock.hit){
    const inGap=(Math.sign(roadOffset)===activeRoadblock.gapSide&&Math.abs(roadOffset)>6.0);
    if(!inGap){
     activeRoadblock.hit=true;
@@ -16201,7 +16213,7 @@ function updateCrossTraffic(dt){
   const wz=f.z+f.rightZ*ct.lat;
   ct.group.position.set(wx,f.y,wz);
   ct.group.rotation.y=f.angle+(ct.dir>0?-Math.PI/2:Math.PI/2);
-  if(!onFlyover&&!activeBranch&&Math.hypot(player.position.x-wx,player.position.z-wz)<2.8&&performance.now()-lastCollision>800){
+  if(!onFlyover&&!(typeof onExpresswayViaduct!=="undefined"&&onExpresswayViaduct)&&!(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp)&&!activeBranch&&Math.abs(playerY-f.y)<1.8&&Math.hypot(player.position.x-wx,player.position.z-wz)<2.8&&performance.now()-lastCollision>800){
    handleCollision(Math.abs(speed)*0.6+20,wx,wz);
   }
  }
@@ -16963,7 +16975,7 @@ function getTurnGuidanceText(){
   }
  }
  const fZone=getFlyoverZone(distance+220);
- if(fZone&&!onFlyover&&distance<fZone.startM){
+ if(fZone&&!onFlyover&&!onExpresswayViaduct&&distance<fZone.startM){
   return "▲ KEEP CENTER FOR FLYOVER";
  }
  const cz=constructionZones.find(c=>distance>=c.startM-180&&distance<=c.endM);
@@ -17017,7 +17029,7 @@ function updateGpsHud(){
  const rawRemKm=(destKm*1000-distance)/1000;
  const headingTowardBack=Math.abs(Math.cos(carHeading-getRoadTangentAngle(worldZ)))>0.2&&Math.cos(carHeading-getRoadTangentAngle(worldZ))<0;
  const remKm=Math.abs(rawRemKm);
- const onTargetBranch=isBranchDest&&Boolean(activeBranch&&activeBranch.id===dest.id)&&!onFlyover;
+ const onTargetBranch=isBranchDest&&Boolean(activeBranch&&activeBranch.id===dest.id)&&!onFlyover&&!onExpresswayViaduct;
  const canArrive=isBranchDest?onTargetBranch:(!activeBranch);
  if(remKm<=0.18&&canArrive){
   strip.style.display="none";
@@ -18809,7 +18821,7 @@ function updateKalboishakhiRoadHazards(dt) {
  const isSquall = (weather === "kalboishakhi" || weather === "thunderstorm");
  const now = performance.now();
 
- if (isSquall && !onFlyover && !isInKarnaphuliTunnel(distance) && now > nextDebrisSpawnTime && kalboishakhiDebris.length < 4) {
+ if (isSquall && !onFlyover && !onExpresswayViaduct && !(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp) && !activeBranch && !isInKarnaphuliTunnel(distance) && now > nextDebrisSpawnTime && kalboishakhiDebris.length < 4) {
   nextDebrisSpawnTime = now + 9000 + Math.random() * 7000;
   const aheadM = distance + 150 + Math.random() * 55;
   const f = getRoadFrame(aheadM);
@@ -19752,7 +19764,7 @@ function updateChattogramDynamicEvents(dt) {
   if (clearedSchoolZones.has(sz.id) && Math.abs(distance - sz.meters) > 600) {
    clearedSchoolZones.delete(sz.id);
   }
-  if (!clearedSchoolZones.has(sz.id) && Math.abs(distance - sz.meters) < 35 && !onFlyover && !activeBranch) {
+  if (!clearedSchoolZones.has(sz.id) && Math.abs(distance - sz.meters) < 35 && !onFlyover && !onExpresswayViaduct && !(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp) && !activeBranch) {
    if (Math.abs(speed) <= 40) {
     clearedSchoolZones.add(sz.id);
     careerProfile.schoolZonesCleared++;
@@ -19764,7 +19776,7 @@ function updateChattogramDynamicEvents(dt) {
  }
 
  // 3. Stalled Bus/Truck Outer-Lane Hazard with Warning Triangle
- if (!activeStalledHazard && !onFlyover && !activeBranch && now > nextStalledHazardTime && distance > 900 && !isSpecialZoneAt(distance + 220)) {
+ if (!activeStalledHazard && !onFlyover && !onExpresswayViaduct && !(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp) && !activeBranch && now > nextStalledHazardTime && distance > 900 && !isSpecialZoneAt(distance + 220)) {
   nextStalledHazardTime = now + 38000 + Math.random() * 20000;
   const hazM = distance + 210;
   const f = getRoadFrame(hazM);
@@ -19827,7 +19839,7 @@ function updateChattogramDynamicEvents(dt) {
  }
 
  // 4. VIP / CMP Protocol Convoy Escort
- if (!activeVipConvoy && !onFlyover && !activeBranch && now > nextVipConvoyTime && distance > 1400 && distance < 130000) {
+ if (!activeVipConvoy && !onFlyover && !onExpresswayViaduct && !(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp) && !activeBranch && now > nextVipConvoyTime && distance > 1400 && distance < 130000) {
   nextVipConvoyTime = now + 52000 + Math.random() * 25000;
   const startM = Math.max(50, distance - 95);
   const f = getRoadFrame(startM);
@@ -27608,4 +27620,3 @@ boot();
 </script>
 </body>
  </html>
-```
