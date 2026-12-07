@@ -15407,7 +15407,16 @@ float biomeSand = smoothstep(2.1, 2.9, uBiomeMode);
 float biomeForest = smoothstep(1.1, 1.9, uBiomeMode) * (1.0 - biomeSand);
 float rippleSand = sin(vUltraWorldPos.x * 1.8 + macroN * 3.0) * 0.5 + 0.5;
 vec3 coastalSandCol = vec3(0.76, 0.68, 0.50) * (0.90 + 0.14 * rippleSand);
+float biomeRural = smoothstep(0.35, 0.95, uBiomeMode) * (1.0 - smoothstep(1.15, 1.85, uBiomeMode));
+vec2 ruralCell = floor(vUltraWorldPos.xz * 0.032);
+float cellId = uTHash(ruralCell);
+vec2 cellFrac = fract(vUltraWorldPos.xz * 0.032);
+float bundLine = max(step(0.94, cellFrac.x), step(0.94, cellFrac.y));
+vec3 paddyCol = mix(vec3(0.24, 0.48, 0.16), vec3(0.76, 0.60, 0.18), smoothstep(0.45, 0.85, cellId));
+paddyCol = mix(paddyCol, vec3(0.85, 0.74, 0.12), step(0.84, cellId));
+paddyCol = mix(paddyCol, vec3(0.32, 0.26, 0.18), bundLine * 0.65);
 vec3 forestLitterCol = vec3(0.24, 0.22, 0.14) * (0.82 + 0.34 * detailN);
+diffuseColor.rgb = mix(diffuseColor.rgb, paddyCol, biomeRural * 0.58);
 diffuseColor.rgb = mix(diffuseColor.rgb, forestLitterCol, biomeForest * smoothstep(0.45, 0.78, detailN) * 0.45);
 diffuseColor.rgb = mix(diffuseColor.rgb, coastalSandCol, biomeSand * (0.35 + 0.40 * macroN));
 diffuseColor.rgb *= (0.86 + 0.28 * macroN);
@@ -15475,6 +15484,7 @@ vUltraWorldPos = ultraWp.xyz;
     "#include <common>",
     `#include <common>
 uniform float uTime;
+uniform float uWaveAmp;
 uniform vec3 uSkyHorizon;
 uniform vec3 uSkyZenith;
 uniform float uValleyFogDensity;
@@ -15489,7 +15499,10 @@ vec3 viewDirW = normalize(cameraPosition - vUltraWorldPos);
 float fresnel = pow(1.0 - clamp(abs(viewDirW.y), 0.0, 1.0), 3.2);
 vec3 skyRefl = mix(uSkyHorizon, uSkyZenith, clamp(fresnel, 0.0, 1.0));
 float shimmer = pow(max(0.0, sin(vUltraWorldPos.x * 0.45 + uTime * 2.2) * cos(vUltraWorldPos.z * 0.45 - uTime * 1.8)), 8.0) * 0.18;
-diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, clamp(fresnel * 0.68, 0.08, 0.72)) + vec3(shimmer);`
+float crestWave = sin(vUltraWorldPos.x * 0.22 + uTime * 1.8) * cos(vUltraWorldPos.z * 0.16 - uTime * 1.4);
+float whiteCap = smoothstep(0.78, 0.96, crestWave) * smoothstep(0.20, 0.42, uWaveAmp);
+diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, clamp(fresnel * 0.68, 0.08, 0.72)) + vec3(shimmer);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.97, 1.0), whiteCap * 0.52);`
    )
    .replace(
     "#include <fog_fragment>",
@@ -29269,6 +29282,574 @@ function updateZoneLivingSoundscape() {
 }
 
 registerFrameTicker(updateZoneLivingSoundscape);
+
+
+/* =========================================================================
+   MODULE 49: COMPLETE ULTRA-REALISTIC BIOME & ZONE ENVIRONMENT OVERHAUL
+   - Step 1: GPU Terrain Rural Cropland & Ocean Whitecap Shaders (above)
+   - Step 2: Instanced Paddy/Mustard, Vegetable Trellises, Canals, Sako,
+             Water-Hyacinth Doba Ponds & Ducks, Banana & Betel Nut Palms
+   - Step 3: Zone-Distinct createBuilding() Architecture Overhaul
+   - Step 4: Zone-Specific Audio Soundscape & lodTier=0/1 Optimization
+   ========================================================================= */
+
+const ULTRA_BIOME_ASSETS = {
+ ready: false,
+ geos: {},
+ mats: {},
+ surfFoamMeshes: [],
+ duckGroups: []
+};
+
+function ensureUltraBiomeAssets() {
+ if (ULTRA_BIOME_ASSETS.ready) return;
+ ULTRA_BIOME_ASSETS.ready = true;
+
+ const paddyGeo = new THREE.ConeGeometry(0.24, 0.95, 5);
+ paddyGeo.translate(0, 0.45, 0);
+ protectedGeos.add(paddyGeo);
+ ULTRA_BIOME_ASSETS.geos.paddy = paddyGeo;
+
+ const paddyGreenMat = new THREE.MeshStandardMaterial({ color: 0x458b2c, roughness: 0.86, metalness: 0.0 });
+ const paddyGoldMat = new THREE.MeshStandardMaterial({ color: 0xd4a428, roughness: 0.82, metalness: 0.02 });
+ const mustardMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.78, metalness: 0.0 });
+ const hyacinthMat = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.72, metalness: 0.05 });
+ const hyacinthFlowerMat = new THREE.MeshStandardMaterial({ color: 0xc084fc, roughness: 0.7, metalness: 0.0 });
+ const wetSandMat = new THREE.MeshPhysicalMaterial({
+  color: 0x7c6a4e, roughness: 0.14, metalness: 0.08,
+  clearcoat: 0.85, clearcoatRoughness: 0.12, envMapIntensity: 1.25
+ });
+ const surfFoamMat = new THREE.MeshBasicMaterial({
+  color: 0xf0f9ff, transparent: true, opacity: 0.72, depthWrite: false
+ });
+ const haystackMat = new THREE.MeshStandardMaterial({ color: 0xc29b48, roughness: 0.95, metalness: 0.0 });
+ const bananaLeafMat = new THREE.MeshStandardMaterial({
+  color: 0x3b8726, roughness: 0.75, metalness: 0.02, side: THREE.DoubleSide
+ });
+ const geoBagMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.92, metalness: 0.0 });
+
+ [paddyGreenMat, paddyGoldMat, mustardMat, hyacinthMat, bananaLeafMat].forEach(m => {
+  if (typeof enhanceFoliageMaterialShader === "function") enhanceFoliageMaterialShader(m);
+ });
+ [
+  paddyGreenMat, paddyGoldMat, mustardMat, hyacinthMat, hyacinthFlowerMat,
+  wetSandMat, surfFoamMat, haystackMat, bananaLeafMat, geoBagMat
+ ].forEach(m => protectedMats.add(m));
+
+ ULTRA_BIOME_ASSETS.mats = {
+  paddyGreen: paddyGreenMat, paddyGold: paddyGoldMat, mustard: mustardMat,
+  hyacinth: hyacinthMat, hyacinthFlower: hyacinthFlowerMat,
+  wetSand: wetSandMat, surfFoam: surfFoamMat, haystack: haystackMat,
+  bananaLeaf: bananaLeafMat, geoBag: geoBagMat
+ };
+}
+
+function createBananaTreeProp(parent, x, y, z, seed) {
+ ensureUltraBiomeAssets();
+ const g = new THREE.Group();
+ g.userData.lodTier = 0;
+ addCylinder(g, 0.14, 2.2, M.bambooGreen, 0, 1.1, 0, false);
+ for (let i = 0; i < 6; i++) {
+  const ang = (i / 6) * Math.PI * 2 + seeded(seed + i) * 0.4;
+  const leaf = addBox(g, 0.42, 0.04, 1.55, ULTRA_BIOME_ASSETS.mats.bananaLeaf, Math.sin(ang) * 0.75, 2.15, Math.cos(ang) * 0.75, false);
+  leaf.rotation.y = ang;
+  leaf.rotation.x = -0.35 - (i % 2) * 0.18;
+ }
+ g.position.set(x, y, z);
+ parent.add(g);
+}
+
+function createBetelNutPalm(parent, x, y, z, seed) {
+ const g = new THREE.Group();
+ g.userData.lodTier = 1;
+ const h = 6.2 + seeded(seed) * 2.4;
+ addCylinder(g, 0.08, h, M.trunk, 0, h * 0.5, 0, false);
+ for (let i = 0; i < 6; i++) {
+  const ang = (i / 6) * Math.PI * 2;
+  const frond = addBox(g, 0.16, 0.05, 1.45, M.palmFrondMat, Math.sin(ang) * 0.6, h, Math.cos(ang) * 0.6, false);
+  frond.rotation.y = ang;
+  frond.rotation.x = -0.28;
+ }
+ g.position.set(x, y, z);
+ parent.add(g);
+}
+
+/* STEP 2: RURAL, URBAN, HILL & COASTAL BIOME PROPS */
+function createUltraRuralEnvironment(parent, startM, endM, chunkCenter) {
+ const midM = (startM + endM) * 0.5;
+ const area = getArea(midM);
+ if (!area) return;
+ const isRural = (
+  area.zone === "hathazari" || area.zone === "raozan" || area.zone === "cu_gate" ||
+  area.zone === "patiya" || area.zone === "dohazari" || area.zone === "chakaria"
+ );
+ if (!isRural) return;
+ ensureUltraBiomeAssets();
+
+ const qMult = graphicsQuality === "low" ? 0.35 : (graphicsQuality === "medium" ? 0.65 : 1.0);
+ const f = getRoadFrame(midM);
+ const rw = getZoneRoadWidth(midM);
+ const lz = f.z - chunkCenter;
+
+ // Roadside Canal (খাল) + Bamboo Sako (সাঁকো) + Water Hyacinths (কচুরিপানা)
+ if (Math.floor(startM / 224) % 2 === 0) {
+  const canalSide = (Math.floor(startM / 448) % 2 === 0) ? -1 : 1;
+  const canalLat = canalSide * (rw * 0.5 + 10.5);
+  const cx = f.cx + f.rightX * canalLat;
+  const cz = lz + f.rightZ * canalLat;
+  if (isClearOfRoadCorridor(cx, chunkCenter + cz, 5.2)) {
+   const canal = new THREE.Group();
+   const water = new THREE.Mesh(new THREE.PlaneGeometry(7.2, CONFIG.CHUNK_LENGTH * 0.78), M.lake);
+   water.rotation.x = -Math.PI / 2;
+   water.position.set(0, -0.32, 0);
+   canal.add(water);
+   addBox(canal, 1.4, 0.45, CONFIG.CHUNK_LENGTH * 0.78, M.ruralSoil, -4.0, -0.15, 0, false);
+   addBox(canal, 1.4, 0.45, CONFIG.CHUNK_LENGTH * 0.78, M.ruralSoil, 4.0, -0.15, 0, false);
+
+   const sako = new THREE.Group();
+   sako.userData.lodTier = 0;
+   addBox(sako, 8.6, 0.14, 1.15, M.bambooGreen, 0, 0.52, 0, false);
+   addBox(sako, 8.6, 0.08, 0.08, M.bambooGreen, 0, 1.25, 0.52, false);
+   for (const sx of [-3.4, -1.2, 1.2, 3.4]) {
+    addCylinder(sako, 0.06, 1.55, M.bambooGreen, sx, 0.48, 0.52, false);
+    addCylinder(sako, 0.06, 1.45, M.bambooGreen, sx, 0.25, -0.52, false);
+   }
+   sako.position.set(0, 0, -18);
+   canal.add(sako);
+
+   const hCap = Math.max(4, Math.round(18 * qMult));
+   const hInst = new THREE.InstancedMesh(sphereGeo, ULTRA_BIOME_ASSETS.mats.hyacinth, hCap);
+   const hFlInst = new THREE.InstancedMesh(sphereGeo, ULTRA_BIOME_ASSETS.mats.hyacinthFlower, Math.max(2, Math.floor(hCap * 0.4)));
+   hInst.userData.lodTier = 0;
+   hFlInst.userData.lodTier = 0;
+   const dummy = new THREE.Object3D();
+   for (let i = 0; i < hCap; i++) {
+    const hx = (seeded(midM + i * 7) - 0.5) * 4.8;
+    const hz = (seeded(midM + i * 13) - 0.5) * (CONFIG.CHUNK_LENGTH * 0.65);
+    const sc = 0.55 + seeded(midM + i * 3) * 0.55;
+    dummy.position.set(hx, -0.24, hz);
+    dummy.scale.set(sc * 1.4, 0.22, sc * 1.2);
+    dummy.updateMatrix();
+    hInst.setMatrixAt(i, dummy.matrix);
+    if (i < hFlInst.count) {
+     dummy.position.set(hx + 0.15, -0.06, hz);
+     dummy.scale.set(0.16, 0.18, 0.16);
+     dummy.updateMatrix();
+     hFlInst.setMatrixAt(i, dummy.matrix);
+    }
+   }
+   hInst.instanceMatrix.needsUpdate = true;
+   hFlInst.instanceMatrix.needsUpdate = true;
+   canal.add(hInst, hFlInst);
+
+   canal.position.set(cx, f.y, cz);
+   canal.rotation.y = f.angle;
+   parent.add(canal);
+  }
+ }
+
+ // Rural Doba / Pond (ডোবা) with Swimming Ducks & Ghat
+ if (Math.floor(startM / 448) !== Math.floor(endM / 448)) {
+  const pondSide = (Math.floor(startM / 224) % 2 === 0) ? 1 : -1;
+  const pondLat = pondSide * (rw * 0.5 + 22);
+  const px = f.cx + f.rightX * pondLat;
+  const pz = lz + f.rightZ * pondLat;
+  if (isClearOfRoadCorridor(px, chunkCenter + pz, 11)) {
+   const pond = new THREE.Group();
+   const pWater = new THREE.Mesh(new THREE.CircleGeometry(9.5, 16), M.lake);
+   pWater.rotation.x = -Math.PI / 2;
+   pWater.position.set(0, -0.18, 0);
+   pond.add(pWater);
+
+   for (let s = 0; s < 3; s++) {
+    addBox(pond, 2.8, 0.22, 1.1, M.brickWall, -7.2 + s * 0.9, 0.18 - s * 0.16, 0, false);
+   }
+
+   for (let d = 0; d < 3; d++) {
+    const duck = new THREE.Group();
+    duck.userData.lodTier = 0;
+    addSphere(duck, 0.24, 0.18, 0.34, M.white, 0, 0.1, 0);
+    addSphere(duck, 0.11, 0.12, 0.12, M.white, 0, 0.28, -0.22);
+    addBox(duck, 0.08, 0.05, 0.14, M.amber, 0, 0.26, -0.34, false);
+    duck.position.set((d - 1) * 2.2, -0.12, (d % 2) * 1.8 - 0.8);
+    duck.userData.baseX = duck.position.x;
+    duck.userData.phase = d * 1.9 + midM * 0.01;
+    pond.add(duck);
+    ULTRA_BIOME_ASSETS.duckGroups.push(duck);
+   }
+
+   createBananaTreeProp(pond, 8.8, -0.1, -5.5, midM + 11);
+   createBananaTreeProp(pond, 8.2, -0.1, 5.2, midM + 23);
+   createBetelNutPalm(pond, -8.8, -0.1, 6.2, midM + 37);
+
+   pond.position.set(px, f.y, pz);
+   pond.rotation.y = f.angle;
+   parent.add(pond);
+  }
+ }
+
+ // Instanced Paddy Fields (Green & Golden), Mustard Fields & Vegetable Trellises
+ for (const side of [-1, 1]) {
+  const fieldLat = side * (rw * 0.5 + 34);
+  const fx = f.cx + f.rightX * fieldLat;
+  const fz = lz + f.rightZ * fieldLat;
+  if (!isClearOfRoadCorridor(fx, chunkCenter + fz, 16)) continue;
+
+  const cropRoll = seeded(Math.floor(startM / 224) * 17 + side);
+  const fieldGroup = new THREE.Group();
+
+  if (area.zone === "dohazari" || (cropRoll > 0.72 && cropRoll <= 0.88)) {
+   addBox(fieldGroup, 26, 0.18, 32, M.ruralSoil, 0, 0.09, 0, false);
+   for (let r = -12; r <= 12; r += 6) addBox(fieldGroup, 22, 0.24, 1.4, M.grass, 0, 0.24, r, false);
+   const trellis = new THREE.Group();
+   trellis.userData.lodTier = 0;
+   for (const px of [-6, 6]) for (const pz of [-8, 8]) addCylinder(trellis, 0.07, 2.2, M.bambooGreen, px, 1.1, pz, false);
+   addBox(trellis, 13, 0.08, 17, M.bambooGreen, 0, 2.15, 0, false);
+   addBox(trellis, 12.2, 0.14, 16, M.treeLight, 0, 2.24, 0, false);
+   fieldGroup.add(trellis);
+  } else {
+   const isMustard = cropRoll > 0.88;
+   const isGolden = !isMustard && cropRoll > 0.42;
+   const cropMat = isMustard
+    ? ULTRA_BIOME_ASSETS.mats.mustard
+    : (isGolden ? ULTRA_BIOME_ASSETS.mats.paddyGold : ULTRA_BIOME_ASSETS.mats.paddyGreen);
+
+   addBox(fieldGroup, 28, 0.16, 36, M.ruralSoil, 0, 0.08, 0, false);
+   addBox(fieldGroup, 28.4, 0.34, 0.55, M.ruralSoil, 0, 0.17, -18, false);
+   addBox(fieldGroup, 28.4, 0.34, 0.55, M.ruralSoil, 0, 0.17, 18, false);
+
+   const stalkCap = Math.max(24, Math.round(90 * qMult));
+   const stalks = new THREE.InstancedMesh(ULTRA_BIOME_ASSETS.geos.paddy, cropMat, stalkCap);
+   stalks.userData.lodTier = 0;
+   const dummy = new THREE.Object3D();
+   for (let s = 0; s < stalkCap; s++) {
+    const sx = (seeded(midM + s * 11 + side) - 0.5) * 24;
+    const sz = (seeded(midM + s * 19 + side) - 0.5) * 32;
+    const sc = 0.85 + seeded(s + side * 5) * 0.45;
+    dummy.position.set(sx, 0.14, sz);
+    dummy.rotation.set(0, seeded(s) * Math.PI, (seeded(s + 3) - 0.5) * 0.12);
+    dummy.scale.set(sc * 1.4, sc * (isMustard ? 0.78 : 1.05), sc * 1.4);
+    dummy.updateMatrix();
+    stalks.setMatrixAt(s, dummy.matrix);
+   }
+   stalks.instanceMatrix.needsUpdate = true;
+   fieldGroup.add(stalks);
+  }
+
+  if (Math.floor(startM / 224) % 2 === 1 && side === 1) {
+   const house = new THREE.Group();
+   house.userData.lodTier = 1;
+   addBox(house, 6.4, 2.6, 4.8, M.ruralSoil, 0, 1.3, 0);
+   const rL = addBox(house, 7.2, 0.16, 3.2, M.tinRoof, 0, 2.95, -1.35, false);
+   rL.rotation.x = 0.36;
+   const rR = addBox(house, 7.2, 0.16, 3.2, M.tinRoof, 0, 2.95, 1.35, false);
+   rR.rotation.x = -0.36;
+   const hay = new THREE.Mesh(coneGeo, ULTRA_BIOME_ASSETS.mats.haystack);
+   hay.scale.set(1.6, 2.6, 1.6);
+   hay.position.set(5.4, 1.3, 1.4);
+   house.add(hay);
+   createBananaTreeProp(house, -5.0, 0, 2.5, midM + 5);
+   createBetelNutPalm(house, -5.5, 0, -2.5, midM + 9);
+   house.position.set(0, 0.1, -24);
+   fieldGroup.add(house);
+  }
+
+  fieldGroup.position.set(fx, f.y - 0.12, fz);
+  fieldGroup.rotation.y = f.angle;
+  parent.add(fieldGroup);
+ }
+}
+
+function createUltraUrbanDetails(parent, startM, endM, chunkCenter) {
+ if (graphicsQuality === "low") return;
+ const midM = (startM + endM) * 0.5;
+ const area = getArea(midM);
+ if (!area || isIntersectionAt(midM) || isSpecialZoneAt(midM)) return;
+
+ const rw = getZoneRoadWidth(midM);
+
+ if (area.zone === "newmarket" || area.zone === "kotwali" || area.zone === "chawkbazar") {
+  for (let h = 0; h < 2; h++) {
+   const hm = startM + 48 + h * 92;
+   if (isIntersectionAt(hm) || isSpecialZoneAt(hm)) continue;
+   const hf = getRoadFrame(hm);
+   const hlz = hf.z - chunkCenter;
+   const side = h === 0 ? -1 : 1;
+   const lat = side * (rw * 0.5 + 1.85);
+   const wx = hf.cx + hf.rightX * lat;
+   const wz = hlz + hf.rightZ * lat;
+   if (!isClearOfRoadCorridor(wx, chunkCenter + wz, 1.5)) continue;
+
+   const van = new THREE.Group();
+   van.userData.lodTier = 0;
+   addBox(van, 1.3, 0.18, 2.2, M.trunk, 0, 0.58, 0, false);
+   addBox(van, 1.15, 0.35, 1.9, h === 0 ? M.yellow : M.trainRed, 0, 0.84, 0, false);
+   const umb = new THREE.Mesh(coneGeo, h === 0 ? M.tarpBlue : M.trainRed);
+   umb.scale.set(1.1, 0.38, 1.1);
+   umb.position.set(0, 2.05, 0);
+   van.add(umb);
+   addCylinder(van, 0.03, 1.4, M.steel, 0, 1.35, 0, false);
+   van.position.set(wx, hf.y + 0.16, wz);
+   van.rotation.y = hf.angle;
+   parent.add(van);
+  }
+ }
+
+ if (area.zone === "muradpur" || area.zone === "bahaddarhat") {
+  for (const side of [-1, 1]) {
+   const dLat = side * (rw * 0.5 + 0.85);
+   for (let dm = startM + 18; dm < endM - 18; dm += 24) {
+    if (isIntersectionAt(dm) || isSpecialZoneAt(dm)) continue;
+    const df = getRoadFrame(dm);
+    const dlz = df.z - chunkCenter;
+    const slab = addBox(parent, 1.0, 0.12, 3.2, M.flyoverConcrete, df.cx + df.rightX * dLat, df.y + 0.18, dlz + df.rightZ * dLat, false);
+    slab.userData.lodTier = 0;
+    slab.rotation.y = df.angle;
+   }
+  }
+ }
+}
+
+function createUltraHillDetails(parent, startM, endM, chunkCenter) {
+ const midM = (startM + endM) * 0.5;
+ const area = getArea(midM);
+ if (!area) return;
+ const isHill = (area.zone === "kaptai" || area.zone === "ghagra_sitapahar" || area.zone === "rangamati" || area.zone === "chunati");
+ if (!isHill) return;
+ ensureUltraBiomeAssets();
+
+ const f = getRoadFrame(midM);
+ const rw = getZoneRoadWidth(midM);
+ const lz = f.z - chunkCenter;
+
+ if (area.zone === "ghagra_sitapahar" || area.zone === "rangamati") {
+  for (let gm = startM + 26; gm < endM - 24; gm += 48) {
+   if (isIntersectionAt(gm) || isSpecialZoneAt(gm)) continue;
+   const gf = getRoadFrame(gm);
+   const glz = gf.z - chunkCenter;
+   const gLat = rw * 0.5 + 2.4;
+   const bagStack = new THREE.Group();
+   bagStack.userData.lodTier = 0;
+   for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 3; col++) {
+     addBox(bagStack, 0.75, 0.36, 1.2, ULTRA_BIOME_ASSETS.mats.geoBag, row * 0.25, 0.18 + row * 0.38, (col - 1) * 1.3, false);
+    }
+   }
+   bagStack.position.set(gf.cx + gf.rightX * gLat, gf.y, glz + gf.rightZ * gLat);
+   bagStack.rotation.y = gf.angle;
+   parent.add(bagStack);
+  }
+ }
+
+ if (area.zone !== "chunati" && Math.floor(startM / 224) % 2 === 0) {
+  const jLat = rw * 0.5 + 26;
+  const jx = f.cx + f.rightX * jLat;
+  const jz = lz + f.rightZ * jLat;
+  if (isClearOfRoadCorridor(jx, chunkCenter + jz, 12)) {
+   const jhum = new THREE.Group();
+   jhum.userData.lodTier = 1;
+   for (let step = 0; step < 4; step++) {
+    const stepMat = step % 2 === 0 ? ULTRA_BIOME_ASSETS.mats.paddyGreen : ULTRA_BIOME_ASSETS.mats.paddyGold;
+    addBox(jhum, 5.2, 1.2, 26 - step * 3, stepMat, step * 3.8, 1.5 + step * 2.4, 0, false);
+   }
+   jhum.position.set(jx, f.y, jz);
+   jhum.rotation.y = f.angle;
+   parent.add(jhum);
+  }
+ }
+
+ if (graphicsQuality !== "low") {
+  for (let b = 0; b < 3; b++) {
+   const bm = startM + 35 + b * 62;
+   const bf = getRoadFrame(bm);
+   const blz = bf.z - chunkCenter;
+   const side = b % 2 === 0 ? 1 : -1;
+   const bx = bf.cx + bf.rightX * (side * (rw * 0.5 + 4.8));
+   const bz = blz + bf.rightZ * (side * (rw * 0.5 + 4.8));
+   if (isClearOfRoadCorridor(bx, chunkCenter + bz, 3.2)) {
+    createBananaTreeProp(parent, bx, bf.y, bz, bm + b);
+   }
+  }
+ }
+}
+
+function createUltraCoastalDetails(parent, startM, endM, chunkCenter) {
+ const midM = (startM + endM) * 0.5;
+ const area = getArea(midM);
+ const inPatenga = (endM > 3750 && startM < 4850);
+ const inCox = (area && (area.zone === "coxsbazar" || area.zone === "marinedrive" || area.zone === "inani"));
+ if (!inPatenga && !inCox) return;
+ ensureUltraBiomeAssets();
+
+ const f = getRoadFrame(midM);
+ const rw = getZoneRoadWidth(midM);
+ const lz = f.z - chunkCenter;
+
+ const wetSandLat = -(rw * 0.5 + 29);
+ const wetSand = new THREE.Mesh(
+  new THREE.PlaneGeometry(11, CONFIG.CHUNK_LENGTH + 12),
+  ULTRA_BIOME_ASSETS.mats.wetSand
+ );
+ wetSand.rotation.x = -Math.PI / 2;
+ wetSand.rotation.z = f.angle;
+ wetSand.position.set(f.cx + f.rightX * wetSandLat, f.y - 1.38, lz + f.rightZ * wetSandLat);
+ parent.add(wetSand);
+
+ for (let w = 0; w < 2; w++) {
+  const foam = new THREE.Mesh(
+   new THREE.PlaneGeometry(2.6 + w * 0.9, CONFIG.CHUNK_LENGTH + 10),
+   ULTRA_BIOME_ASSETS.mats.surfFoam
+  );
+  foam.rotation.x = -Math.PI / 2;
+  foam.rotation.z = f.angle;
+  const baseLat = -(rw * 0.5 + 32 + w * 9);
+  foam.position.set(f.cx + f.rightX * baseLat, f.y - 1.32, lz + f.rightZ * baseLat);
+  foam.userData.baseX = foam.position.x;
+  foam.userData.baseZ = foam.position.z;
+  foam.userData.rightX = f.rightX;
+  foam.userData.rightZ = f.rightZ;
+  foam.userData.phase = w * Math.PI * 0.75 + midM * 0.005;
+  parent.add(foam);
+  ULTRA_BIOME_ASSETS.surfFoamMeshes.push(foam);
+ }
+
+ if (inCox && Math.floor(startM / 448) !== Math.floor(endM / 448)) {
+  const rack = new THREE.Group();
+  rack.userData.lodTier = 0;
+  for (const rx of [-2.2, 2.2]) {
+   for (const rz of [-2.4, 2.4]) {
+    addCylinder(rack, 0.07, 1.4, M.bambooGreen, rx, 0.7, rz, false);
+   }
+  }
+  addBox(rack, 5.2, 0.08, 5.4, M.bambooGreen, 0, 1.35, 0, false);
+  addBox(rack, 4.6, 0.08, 4.8, M.white, 0, 1.42, 0, false);
+  addSphere(rack, 1.35, 0.42, 1.15, M.tarpBlue, 4.2, 0.28, 1.5);
+  rack.position.set(f.cx - f.rightX * (rw * 0.5 + 16), f.y - 0.65, lz - f.rightZ * (rw * 0.5 + 16));
+  rack.rotation.y = f.angle;
+  parent.add(rack);
+ }
+}
+
+/* STEP 3: ZONE ARCHITECTURE OVERHAUL FOR createBuilding() */
+const _ultraBaseCreateBuilding = createBuilding;
+createBuilding = function(parent, x, y, z, index, area, roadAngle = null, side = null) {
+ const prevCount = parent.children.length;
+ _ultraBaseCreateBuilding(parent, x, y, z, index, area, roadAngle, side);
+ const bGroup = parent.children[parent.children.length - 1];
+ if (!bGroup || parent.children.length <= prevCount || !area) return;
+
+ const zId = area.zone;
+ // Add zone-authentic 3D architectural extensions onto the spawned building group
+ if (zId === "hathazari" || zId === "raozan" || zId === "dohazari" || zId === "patiya") {
+  // Rural homestead bamboo fence & small granary shed (গোলাঘর)
+  const extra = new THREE.Group();
+  extra.userData.lodTier = 0;
+  addBox(extra, 2.4, 2.1, 2.4, M.bambooGreen, 5.6, 1.05, 1.2, false);
+  const gRoof = new THREE.Mesh(coneGeo, M.tinRoof);
+  gRoof.scale.set(2.1, 1.2, 2.1);
+  gRoof.position.set(5.6, 2.6, 1.2);
+  extra.add(gRoof);
+  bGroup.add(extra);
+ } else if (zId === "newmarket" || zId === "kotwali" || zId === "chawkbazar") {
+  // Bazaar overhanging tin-shed awning & rooftop water tank
+  const extra = new THREE.Group();
+  extra.userData.lodTier = 0;
+  const shed = addBox(extra, 7.8, 0.14, 2.2, M.tinRoof, 0, 2.6, 5.4, false);
+  shed.rotation.x = 0.22;
+  addCylinder(extra, 0.55, 1.15, M.policeBlue, -1.8, 12.2, 0, false);
+  bGroup.add(extra);
+ } else if (zId === "gec" || zId === "lalkhan" || zId === "wasa") {
+  // Modern Glass CBD vertical illuminated fin & rooftop helipad ring
+  const extra = new THREE.Group();
+  extra.userData.lodTier = 1;
+  addBox(extra, 0.24, 16.0, 0.35, M.shopSignGlow, 0, 9.0, 5.6, false);
+  bGroup.add(extra);
+ } else if (zId === "coxsbazar" || zId === "marinedrive" || zId === "inani") {
+  // Coastal Beach Resort rooftop umbrella & terrace railing
+  const extra = new THREE.Group();
+  extra.userData.lodTier = 0;
+  addBox(extra, 7.6, 0.24, 2.2, M.white, 0, 3.2, 5.2, false);
+  const bUmb = new THREE.Mesh(coneGeo, M.tarpBlue);
+  bUmb.scale.set(1.6, 0.5, 1.6);
+  bUmb.position.set(2.0, 4.6, 5.2);
+  extra.add(bUmb);
+  bGroup.add(extra);
+ }
+};
+
+/* STEP 4: ZONE-SPECIFIC AUDIO SOUNDSCAPE & ANIMATION TICKER */
+let ruralCricketGain = null;
+let lastRuralBirdTime = 0;
+
+function updateUltraBiomeAnimationsAndAudio(dt) {
+ const t = performance.now() * 0.001;
+
+ for (let i = ULTRA_BIOME_ASSETS.surfFoamMeshes.length - 1; i >= 0; i--) {
+  const fm = ULTRA_BIOME_ASSETS.surfFoamMeshes[i];
+  if (!fm || !fm.parent || !fm.parent.parent) {
+   ULTRA_BIOME_ASSETS.surfFoamMeshes.splice(i, 1);
+   continue;
+  }
+  const surge = Math.sin(t * 1.15 + fm.userData.phase) * 3.4;
+  fm.position.x = fm.userData.baseX + fm.userData.rightX * surge;
+  fm.position.z = fm.userData.baseZ + fm.userData.rightZ * surge;
+ }
+
+ for (let i = ULTRA_BIOME_ASSETS.duckGroups.length - 1; i >= 0; i--) {
+  const dk = ULTRA_BIOME_ASSETS.duckGroups[i];
+  if (!dk || !dk.parent || !dk.parent.parent) {
+   ULTRA_BIOME_ASSETS.duckGroups.splice(i, 1);
+   continue;
+  }
+  dk.position.x = dk.userData.baseX + Math.sin(t * 0.55 + dk.userData.phase) * 1.1;
+  dk.rotation.y = Math.cos(t * 0.55 + dk.userData.phase) > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
+ }
+
+ if (!audioContext || !running || paused) {
+  if (ruralCricketGain && audioContext) {
+   ruralCricketGain.gain.setTargetAtTime(0, audioContext.currentTime, 0.25);
+  }
+  return;
+ }
+
+ if (!ruralCricketGain && sharedNoiseBuffer && audioBuses.environment) {
+  const src = audioContext.createBufferSource();
+  src.buffer = sharedNoiseBuffer;
+  src.loop = true;
+  const flt = audioContext.createBiquadFilter();
+  flt.type = "bandpass";
+  flt.frequency.value = 4200;
+  flt.Q.value = 4.5;
+  ruralCricketGain = audioContext.createGain();
+  ruralCricketGain.gain.value = 0;
+  src.connect(flt);
+  flt.connect(ruralCricketGain);
+  ruralCricketGain.connect(audioBuses.environment);
+  src.start();
+ }
+
+ const area = getArea(distance);
+ const isRural = area && (area.zone === "hathazari" || area.zone === "raozan" || area.zone === "dohazari" || area.zone === "patiya");
+ const isStorm = (weather === "thunderstorm" || weather === "heavy_rain" || weather === "kalboishakhi");
+
+ if (ruralCricketGain) {
+  const pulse = 0.55 + 0.45 * Math.sin(t * 14.0);
+  const nightBoost = (timeOfDay === "night" || timeOfDay === "evening") ? 1.35 : 0.75;
+  const target = (isRural && !isStorm) ? (0.0055 * pulse * nightBoost * sfxVolume) : 0;
+  ruralCricketGain.gain.setTargetAtTime(target, audioContext.currentTime, 0.35);
+ }
+
+ if (isRural && !isStorm && timeOfDay === "day" && performance.now() - lastRuralBirdTime > 7200) {
+  lastRuralBirdTime = performance.now() + Math.random() * 4000;
+  if (typeof playBirdChirp === "function") playBirdChirp();
+ }
+}
+
+registerChunkBuilder(createUltraRuralEnvironment);
+registerChunkBuilder(createUltraUrbanDetails);
+registerChunkBuilder(createUltraHillDetails);
+registerChunkBuilder(createUltraCoastalDetails);
+registerFrameTicker(updateUltraBiomeAnimationsAndAudio);
 
 boot();
 </script>
