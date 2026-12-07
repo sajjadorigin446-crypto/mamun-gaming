@@ -1,6 +1,4 @@
 ```html
-```html
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -3081,6 +3079,11 @@ function loadSave(){
   if(Array.isArray(d.triggeredTolls))triggeredTolls=new Set(d.triggeredTolls);
   if(Array.isArray(d.triggeredSpeedTraps))triggeredSpeedTraps=new Set(d.triggeredSpeedTraps);
   if(typeof d.triggeredRangamatiEnd==="boolean")triggeredRangamatiEnd=d.triggeredRangamatiEnd;
+  if(typeof d.activeLiveryId==="string"&&typeof activeLiveryId!=="undefined")activeLiveryId=d.activeLiveryId;
+  if(typeof d.activeHeadlightKelvin==="string"&&typeof activeHeadlightKelvin!=="undefined")activeHeadlightKelvin=d.activeHeadlightKelvin;
+  if(typeof d.personalTopSpeedKmh==="number"&&typeof personalTopSpeedKmh!=="undefined")personalTopSpeedKmh=Math.max(0,Math.round(d.personalTopSpeedKmh));
+  if(typeof d.tripAMeters==="number"&&typeof tripAMeters!=="undefined")tripAMeters=Math.max(0,d.tripAMeters);
+  if(Number.isFinite(d.manualGear))manualGear=clampInt(d.manualGear,1,6);
   if(Number.isFinite(d.roadOffset))roadOffset=THREE.MathUtils.clamp(d.roadOffset,-32,32);
   if(typeof d.activeBranchId==="string"&&typeof BRANCH_ROUTES!=="undefined"){
    const brFound=BRANCH_ROUTES.find(b=>b.id===d.activeBranchId);
@@ -3108,6 +3111,8 @@ function loadSave(){
    missionState.crashes=Math.max(0,Math.floor(finiteOr(d.missionSnapshot.crashes,0)));
    missionState.fines=Math.max(0,Math.floor(finiteOr(d.missionSnapshot.fines,0)));
    missionState.flyoverDist=Math.max(0,finiteOr(d.missionSnapshot.flyoverDist,0));
+   missionState.speedSamples=Math.max(0,Math.floor(finiteOr(d.missionSnapshot.speedSamples,0)));
+   missionState.speedSum=Math.max(0,finiteOr(d.missionSnapshot.speedSum,0));
    missionState.finished=false;
    if(Number.isFinite(d.missionSnapshot.cargoStability))cargoStability=THREE.MathUtils.clamp(d.missionSnapshot.cargoStability,0,100);
   }
@@ -3178,6 +3183,11 @@ function saveGame(){
    triggeredTolls:Array.from(triggeredTolls),
    triggeredSpeedTraps:Array.from(triggeredSpeedTraps),
    triggeredRangamatiEnd:Boolean(triggeredRangamatiEnd),
+   activeLiveryId:typeof activeLiveryId==="string"?activeLiveryId:"none",
+   activeHeadlightKelvin:typeof activeHeadlightKelvin==="string"?activeHeadlightKelvin:"xenon",
+   personalTopSpeedKmh:typeof personalTopSpeedKmh==="number"?Math.max(0,Math.round(personalTopSpeedKmh)):0,
+   tripAMeters:typeof tripAMeters==="number"?Math.max(0,tripAMeters):0,
+   manualGear:clampInt(manualGear,1,6),
    roadOffset:Number.isFinite(roadOffset)?roadOffset:-6.8,
    activeBranchId:activeBranch?activeBranch.id:null,
    onFlyover:Boolean(onFlyover),
@@ -3198,6 +3208,8 @@ function saveGame(){
     crashes:Math.max(0,Math.floor(finiteOr(missionState.crashes,0))),
     fines:Math.max(0,Math.floor(finiteOr(missionState.fines,0))),
     flyoverDist:Math.max(0,finiteOr(missionState.flyoverDist,0)),
+    speedSamples:Math.max(0,Math.floor(finiteOr(missionState.speedSamples,0))),
+    speedSum:Math.max(0,finiteOr(missionState.speedSum,0)),
     finished:Boolean(missionState.finished),
     cargoStability:Math.max(0,finiteOr(cargoStability,100))
    }:null
@@ -3293,6 +3305,7 @@ function syncRendererResolution(dprCap=1.5){
  }
 }
 
+function getMaxAniso(){return (rendererReady&&renderer&&renderer.capabilities)?getMaxAniso():1;}
 let envRenderTarget=null;
 function updateSceneEnvironmentIBL(topCol,midCol,botCol,intensity=0.85){
  if(!rendererReady||!pmremGenerator||webglContextLost)return;
@@ -3623,7 +3636,7 @@ function createRoadTexture(){
  tex.wrapS=THREE.RepeatWrapping;
  tex.wrapT=THREE.RepeatWrapping;
  tex.repeat.set(2,2);
- tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ tex.anisotropy=getMaxAniso();
  tex.needsUpdate=true;
  return tex;
 }
@@ -3677,7 +3690,7 @@ function createBuildingTexture(baseHex,accentHex,nightLit=false){
  tex.colorSpace=THREE.SRGBColorSpace;
  tex.wrapS=THREE.RepeatWrapping;tex.wrapT=THREE.RepeatWrapping;
  tex.repeat.set(1,2);
- tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ tex.anisotropy=getMaxAniso();
  tex.needsUpdate=true;
 
  const rCanvas=document.createElement("canvas");
@@ -3811,7 +3824,7 @@ function buildBengaliBillboardTextures(){
 
   const tex=new THREE.CanvasTexture(canvas);
   tex.colorSpace=THREE.SRGBColorSpace;
-  tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  tex.anisotropy=getMaxAniso();
   tex.needsUpdate=true;
   sharedTextures.add(tex);
   billboardTextureCache.push(tex);
@@ -3838,7 +3851,7 @@ function createWaterTexture(){
  tex.wrapS=THREE.RepeatWrapping;
  tex.wrapT=THREE.RepeatWrapping;
  tex.repeat.set(8,8);
- tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ tex.anisotropy=getMaxAniso();
  tex.needsUpdate=true;
  return tex;
 }
@@ -4026,7 +4039,7 @@ function createDividerKerbTexture(c1,c2){
  t.colorSpace=THREE.SRGBColorSpace;
  t.wrapS=THREE.RepeatWrapping;
  t.wrapT=THREE.ClampToEdgeWrapping;
- t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ t.anisotropy=getMaxAniso();
  t.needsUpdate=true;
  return t;
 }
@@ -10441,13 +10454,19 @@ function applyAudioMixer(){
   if(audioBuses.radio)audioBuses.radio.gain.setTargetAtTime(THREE.MathUtils.clamp(AUDIO_MIXER.radio,0,1),now,0.05);
   if(audioBuses.ui)audioBuses.ui.gain.setTargetAtTime(THREE.MathUtils.clamp(AUDIO_MIXER.ui,0,1),now,0.04);
  }
- bgmAudio.volume=THREE.MathUtils.clamp(bgmVolume*masterVal,0,1);
- radioAudio.volume=THREE.MathUtils.clamp(AUDIO_MIXER.radio*masterVal,0,1);
+ const bgmV=THREE.MathUtils.clamp(bgmVolume*masterVal,0,1);
+ const radV=THREE.MathUtils.clamp(AUDIO_MIXER.radio*masterVal,0,1);
+ bgmAudio.volume=bgmV;
+ bgmAudio.muted=(AUDIO_MIXER.muted||bgmV<=0.001);
+ radioAudio.volume=radV;
+ radioAudio.muted=(AUDIO_MIXER.muted||radV<=0.001);
 }
 
 function updateBGM(){
  const muteMult=AUDIO_MIXER.muted?0:1;
- bgmAudio.volume=THREE.MathUtils.clamp(bgmVolume*AUDIO_MIXER.master*muteMult,0,1);
+ const bgmV=THREE.MathUtils.clamp(bgmVolume*AUDIO_MIXER.master*muteMult,0,1);
+ bgmAudio.volume=bgmV;
+ bgmAudio.muted=(AUDIO_MIXER.muted||bgmV<=0.001);
  const shouldPlay=running&&!paused&&musicEnabled&&!radioPlaying&&!document.hidden&&!AUDIO_MIXER.muted;
  if(bgmUnavailable||!bgmAudio.src){
   bgmAudio.pause();
@@ -11834,7 +11853,7 @@ function updatePlayerStep(dt,isFinalStep){
  }
 
  // Rangamati 95 KM+ Scenic Summit & U-Turn Loop
- if(distance>=95000&&!triggeredRangamatiEnd){
+ if(distance>=94800&&distance<=95500&&!triggeredRangamatiEnd){
   triggeredRangamatiEnd=true;
   coins+=2500;
   unlockedAchievements.add("RANGAMATI_SUMMIT");
@@ -13149,6 +13168,8 @@ function clearDynamicHazards(){
  }
  if(typeof onExpresswayViaduct!=="undefined")onExpresswayViaduct=false;
  if(typeof expresswayTollTriggered!=="undefined")expresswayTollTriggered=false;
+ if(typeof cuShuttleTrain!=="undefined"&&cuShuttleTrain)cuShuttleTrain.visible=false;
+ if(typeof patengaJetGroup!=="undefined"&&patengaJetGroup)patengaJetGroup.visible=false;
 }
 
 function clearParticles(){
@@ -13927,10 +13948,14 @@ window.addEventListener("keydown",e=>{
  if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(key))e.preventDefault();
  if(e.repeat)return;
  if(key==="escape"&&running){
-  const subModals=["fullMapOverlay","zoneExplorerOverlay","serviceGarageOverlay","careerRankOverlay","careerAppOverlay","gpsOverlay","settingsScreen","tuningScreen"];
+  const subModals=["fullMapOverlay","zoneExplorerOverlay","serviceGarageOverlay","careerRankOverlay","careerAppOverlay","gpsOverlay","settingsScreen","tuningScreen","codexOverlay","logbookOverlay","weatherRadarOverlay","audioMixerOverlay","controlsHelpOverlay","brtaManualOverlay"];
   const openModal=subModals.find(id=>$(id)&&!$(id).classList.contains("hidden"));
   if(openModal){
    $(openModal).classList.add("hidden");
+   if(openModal==="weatherRadarOverlay"&&typeof radarAnimTimer!=="undefined"&&radarAnimTimer){
+    clearInterval(radarAnimTimer);
+    radarAnimTimer=null;
+   }
    resumeGame();
   }else{
    paused?resumeGame():pauseGame();
@@ -14208,11 +14233,25 @@ $("photoZoomBtn").addEventListener("click",()=>{
 });
 
 $("photoSnapBtn").addEventListener("click",()=>{
+ if(!rendererReady||!renderer||webglContextLost){
+  showToast("CANVAS UNAVAILABLE");
+  return;
+ }
  renderOnce();
  try{
+  const srcCanvas=renderer.domElement;
+  const outCanvas=document.createElement("canvas");
+  outCanvas.width=srcCanvas.width;
+  outCanvas.height=srcCanvas.height;
+  const octx=outCanvas.getContext("2d");
+  const activeFilter=(typeof PHOTO_FILTERS!=="undefined"&&PHOTO_FILTERS[photoFilterIndex])?PHOTO_FILTERS[photoFilterIndex].css:"none";
+  if(octx){
+   octx.filter=activeFilter||"none";
+   octx.drawImage(srcCanvas,0,0);
+  }
   const link=document.createElement("a");
   link.download=`mamuns-drive-${Date.now()}.png`;
-  link.href=renderer.domElement.toDataURL("image/png");
+  link.href=(octx?outCanvas:srcCanvas).toDataURL("image/png");
   link.click();
   showToast("SCREENSHOT SAVED!");
  }catch(e){
@@ -14764,7 +14803,7 @@ function getCachedCanvasTexture(key,width,height,drawFn){
  tex.colorSpace=THREE.SRGBColorSpace;
  tex.magFilter=THREE.LinearFilter;
  tex.minFilter=THREE.LinearMipmapLinearFilter;
- tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ tex.anisotropy=getMaxAniso();
  tex.needsUpdate=true;
  sharedTextures.add(tex);
  signTextureCache.set(key,tex);
@@ -16607,12 +16646,14 @@ if($("radioStopBtn")){
 }
 
 let photoDrag=false,photoLastX=0,photoLastY=0;
+if(rendererReady&&renderer&&renderer.domElement){
 renderer.domElement.addEventListener("pointerdown",e=>{
  if(!photoMode)return;
  photoDrag=true;
  photoLastX=e.clientX;
  photoLastY=e.clientY;
 });
+}
 window.addEventListener("pointermove",e=>{
  if(!photoMode||!photoDrag)return;
  const dx=e.clientX-photoLastX;
@@ -18725,8 +18766,6 @@ const ZONE_DETAILED_GUIDES = [
  }
 ];
 
-const animatedLightBeacons = [];
-const animatedOceanWaves = [];
 const kalboishakhiDebris = [];
 let nextDebrisSpawnTime = 0;
 
@@ -18809,7 +18848,7 @@ function updateKalboishakhiRoadHazards(dt) {
    continue;
   }
 
-  if (!d.hit && !onFlyover && !activeBranch && Math.hypot(player.position.x - d.x, player.position.z - d.z) < 2.9) {
+  if (!d.hit && !onFlyover && !onExpresswayViaduct && !(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp) && !activeBranch && Math.hypot(player.position.x - d.x, player.position.z - d.z) < 2.9) {
    d.hit = true;
    handleCollision(Math.abs(speed) * 0.55 + 16, d.x, d.z);
    showToast("🌿 ঝড়ে পড়া গাছের ডালে ধাক্কা লেগেছে!");
@@ -19769,7 +19808,7 @@ function updateChattogramDynamicEvents(dt) {
   activeStalledHazard.bL.visible = blink;
   activeStalledHazard.bR.visible = blink;
 
-  if (!activeStalledHazard.hit && !onFlyover && Math.hypot(player.position.x - activeStalledHazard.x, player.position.z - activeStalledHazard.z) < 3.6) {
+  if (!activeStalledHazard.hit && !onFlyover && !onExpresswayViaduct && !(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp) && !activeBranch && Math.hypot(player.position.x - activeStalledHazard.x, player.position.z - activeStalledHazard.z) < 3.6) {
    activeStalledHazard.hit = true;
    handleCollision(Math.abs(speed) * 0.7 + 18, activeStalledHazard.x, activeStalledHazard.z);
    showToast("💥 বিকল গাড়িতে ধাক্কা লেগেছে!");
@@ -19905,7 +19944,7 @@ function updateChattogramDynamicEvents(dt) {
   const hitHalfW = 1.08 + (playerVehicleDims.halfW || 1.07);
   const hitHalfL = 2.45 + (playerVehicleDims.halfL || 2.38);
   const hitTargetM = dToLead <= dToVipSuv ? activeVipConvoy.meters : (activeVipConvoy.meters - 9.5);
-  if (!onFlyover && !activeBranch && Math.abs(hitTargetM - distance) < hitHalfL && hitLat < hitHalfW) {
+  if (!onFlyover && !onExpresswayViaduct && !(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp) && !activeBranch && Math.abs(hitTargetM - distance) < hitHalfL && hitLat < hitHalfW) {
    const pushDir = roadOffset >= activeVipConvoy.lat ? 1 : -1;
    roadOffset = activeVipConvoy.lat + pushDir * (hitHalfW + 0.15);
    worldX = cf.cx + cf.rightX * roadOffset;
@@ -21605,6 +21644,13 @@ checkZoneDiscoveryAndRest = function(dt) {
    console.warn("Ultra frame ticker error:", err);
   }
  }
+ for (let i = 0; i < ULTRA_ENGINE.hudTickers.length; i++) {
+  try {
+   ULTRA_ENGINE.hudTickers[i](dt);
+  } catch (err) {
+   console.warn("Ultra hud ticker error:", err);
+  }
+ }
 };
 
 const _ultraBaseVehicleHook = buildPlayerVehicle;
@@ -22689,6 +22735,10 @@ function clearUltraTrafficPools() {
   if (expresswayTrafficPool[i] && expresswayTrafficPool[i].group) disposeGroup(expresswayTrafficPool[i].group);
  }
  expresswayTrafficPool.length = 0;
+ for (let i = 0; i < loopTrafficPool.length; i++) {
+  if (loopTrafficPool[i] && loopTrafficPool[i].group) disposeGroup(loopTrafficPool[i].group);
+ }
+ loopTrafficPool.length = 0;
 }
 
 const _ultraBaseClearHazards = clearDynamicHazards;
@@ -22996,7 +23046,7 @@ function playTrafficPoliceWhistle() {
 }
 
 function updatePoliceWhistleCheck() {
- if (!running || paused || onFlyover || activeBranch) return;
+ if (!running || paused || onFlyover || onExpresswayViaduct || (typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp) || activeBranch) return;
  const now = performance.now();
  if (now - lastPoliceWhistleTime < 4500) return;
 
@@ -24817,7 +24867,7 @@ function createWeighbridgeStations(parent, startM, endM, chunkCenter) {
 }
 
 function updateWeighbridgeCheck() {
- if (!running || paused || onFlyover || activeBranch) return;
+ if (!running || paused || onFlyover || onExpresswayViaduct || (typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp) || activeBranch) return;
  const vType = vehicles[selectedVehicle]?.type || "car";
  const isHeavy = (vType === "truck" || vType === "covered_van" || vType === "coach" || vType === "double_decker");
  if (!isHeavy) return;
@@ -24958,7 +25008,7 @@ const BRTA_ROAD_SIGNS = [
  if ($("brtaCloseBtn")) {
   $("brtaCloseBtn").addEventListener("click", () => {
    $("brtaManualOverlay").classList.add("hidden");
-   if (running) resumeGame();
+   if (running) $("pauseOverlay").classList.remove("hidden");
   });
  }
 
@@ -25238,21 +25288,39 @@ registerFrameTicker(updateActiveBusLineProgress);
  `;
  document.body.appendChild(div);
 
+ let controlsHelpFromPause = false;
  if ($("controlsHelpCloseBtn")) {
   $("controlsHelpCloseBtn").addEventListener("click", () => {
    $("controlsHelpOverlay").classList.add("hidden");
-   if (running) resumeGame();
+   if (controlsHelpFromPause && running) {
+    controlsHelpFromPause = false;
+    $("pauseOverlay").classList.remove("hidden");
+   } else if (running) {
+    resumeGame();
+   }
   });
  }
 
  const pausePanel = document.querySelector("#pauseOverlay .panel");
  const homeBtn = $("homeBtn");
+ if (pausePanel && homeBtn && !$("pauseBrtaGuideBtn")) {
+  const brtaBtn = document.createElement("button");
+  brtaBtn.id = "pauseBrtaGuideBtn";
+  brtaBtn.className = "menu-btn secondary";
+  brtaBtn.textContent = "BRTA TRAFFIC SIGNS GUIDE";
+  brtaBtn.addEventListener("click", () => {
+   $("pauseOverlay").classList.add("hidden");
+   if ($("brtaManualOverlay")) $("brtaManualOverlay").classList.remove("hidden");
+  });
+  pausePanel.insertBefore(brtaBtn, homeBtn);
+ }
  if (pausePanel && homeBtn && !$("pauseControlsHelpBtn")) {
   const b = document.createElement("button");
   b.id = "pauseControlsHelpBtn";
   b.className = "menu-btn secondary";
   b.textContent = "CONTROLS & SHORTCUTS [F1]";
   b.addEventListener("click", () => {
+   controlsHelpFromPause = true;
    $("pauseOverlay").classList.add("hidden");
    $("controlsHelpOverlay").classList.remove("hidden");
   });
@@ -25675,15 +25743,20 @@ registerFrameTicker(updateRotatingRadarsAndRushFlow);
 
   $("exportSaveBtn").addEventListener("click", () => {
    saveGame();
-   const raw = localStorage.getItem(CONFIG.SAVE_KEY) || "{}";
-   const blob = new Blob([raw], { type: "application/json" });
+   const bundle = {
+    bundleVersion: 2,
+    mainSave: JSON.parse(localStorage.getItem(CONFIG.SAVE_KEY) || "{}"),
+    career: JSON.parse(localStorage.getItem("mamuns_drive_career_v1") || "{}"),
+    codex: JSON.parse(localStorage.getItem("mamuns_drive_codex_v1") || "[]")
+   };
+   const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
    const url = URL.createObjectURL(blob);
    const a = document.createElement("a");
    a.href = url;
    a.download = `mamuns-drive-save-${Date.now()}.json`;
    a.click();
    setTimeout(() => URL.revokeObjectURL(url), 1000);
-   showToast("💾 SAVE FILE EXPORTED!");
+   showToast("💾 FULL SAVE BUNDLE EXPORTED!");
   });
 
   $("importSaveBtn").addEventListener("click", () => {
@@ -25697,15 +25770,29 @@ registerFrameTicker(updateRotatingRadarsAndRushFlow);
    reader.onload = (ev) => {
     try {
      const parsed = JSON.parse(String(ev.target.result || "{}"));
-     if (!parsed || typeof parsed !== "object" || !Number.isFinite(Number(parsed.coins))) {
+     const mainData = (parsed && parsed.mainSave && typeof parsed.mainSave === "object") ? parsed.mainSave : parsed;
+     if (!mainData || typeof mainData !== "object" || !Number.isFinite(Number(mainData.coins))) {
       showToast("❌ INVALID SAVE FILE");
       return;
      }
-     localStorage.setItem(CONFIG.SAVE_KEY, JSON.stringify(parsed));
+     localStorage.setItem(CONFIG.SAVE_KEY, JSON.stringify(mainData));
+     if (parsed.career && typeof parsed.career === "object") {
+      localStorage.setItem("mamuns_drive_career_v1", JSON.stringify(parsed.career));
+     }
+     if (Array.isArray(parsed.codex)) {
+      localStorage.setItem("mamuns_drive_codex_v1", JSON.stringify(parsed.codex));
+      discoveredLandmarks.clear();
+      parsed.codex.forEach(id => { if (typeof id === "string") discoveredLandmarks.add(id); });
+     }
      loadSave();
+     if (initialized) {
+      buildPlayerVehicle();
+      applyEnvironment(false);
+      applyGraphics();
+     }
      updateMenuSummary();
      showProfile();
-     showToast("✅ SAVE RESTORED SUCCESSFULLY!");
+     showToast("✅ FULL SAVE RESTORED SUCCESSFULLY!");
     } catch (_) {
      showToast("❌ FAILED TO PARSE SAVE JSON");
     }
@@ -26712,7 +26799,7 @@ function getTrafficSignalRemainingSec(worldMeters) {
 function updateTrafficSignalCountdownHud() {
  const pill = $("signalCountdownPill");
  if (!pill) return;
- if (!running || paused || onFlyover || activeBranch) {
+ if (!running || paused || onFlyover || onExpresswayViaduct || (typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp) || activeBranch) {
   pill.classList.add("hidden");
   return;
  }
@@ -27464,6 +27551,58 @@ ULTRA_ENGINE.getSystemSummary = function() {
   topSpeedKmh: personalTopSpeedKmh
  };
 };
+
+
+/* COLLAPSIBLE HUD TOOLS DRAWER (PREVENT MOBILE OVERLAP) */
+(function initHudToolsDrawer() {
+ const hudRight = $("hudRight");
+ const hud = $("hud");
+ if (!hudRight || !hud || $("hudToolsBtn")) return;
+
+ const secondaryIds = [
+  "codexHudBtn", "careerRankBtn", "serviceGarageBtn", "zoneExplorerBtn",
+  "careerAppBtn", "proTelemetryBtn", "logbookHudBtn", "quickEnvBtn",
+  "weatherRadarHudBtn", "musicBtn"
+ ];
+
+ const drawer = document.createElement("div");
+ drawer.id = "hudToolsDrawer";
+ drawer.className = "hud-box hidden";
+ drawer.style.cssText =
+  "position:absolute;top:calc(max(8px,var(--sat)) + 44px);right:max(8px,var(--sar));z-index:28;display:grid;grid-template-columns:repeat(5,36px);gap:6px;padding:8px;background:rgba(10,13,19,0.96);border:1px solid var(--gold);border-radius:12px;pointer-events:auto;";
+ hud.appendChild(drawer);
+
+ const btn = document.createElement("button");
+ btn.id = "hudToolsBtn";
+ btn.className = "hud-action";
+ btn.title = "More Tools & Apps";
+ btn.innerHTML = `<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`;
+
+ const closeDrawer = () => {
+  drawer.classList.add("hidden");
+  btn.classList.remove("active");
+ };
+
+ for (let i = 0; i < secondaryIds.length; i++) {
+  const el = $(secondaryIds[i]);
+  if (el) {
+   el.addEventListener("click", closeDrawer);
+   drawer.appendChild(el);
+  }
+ }
+
+ btn.addEventListener("click", () => {
+  const hiddenNow = drawer.classList.toggle("hidden");
+  btn.classList.toggle("active", !hiddenNow);
+  if (!hiddenNow) {
+   if ($("radioPanel")) $("radioPanel").classList.add("hidden");
+   if ($("quickEnvBar")) $("quickEnvBar").classList.add("hidden");
+  }
+ });
+ if ($("radioBtn")) $("radioBtn").addEventListener("click", closeDrawer);
+ if ($("pauseBtn")) $("pauseBtn").addEventListener("click", closeDrawer);
+ hudRight.insertBefore(btn, $("pauseBtn"));
+})();
 
 boot();
 </script>
