@@ -5983,13 +5983,40 @@ function createBuilding(parent,x,y,z,index,area,roadAngle=null,side=null){
   addBox(building,width*0.86,0.28,depth*0.86,M.gold,0,height*0.55,0,false);
   addBox(building,1.8,0.95,1.2,M.steel,-width*0.24,height+0.58,0,false);
   addBox(building,1.8,0.95,1.2,M.steel,width*0.24,height+0.58,0,false);
- }else if(bStyle==="colonial_civic"){
+  // Vertical glowing LED fins & rooftop telecom mast
+  for(const fx of [-width*0.44,width*0.44]){
+   addBox(building,0.18,height*0.82,0.18,M.shopSignGlow,fx,height*0.5,depth/2+0.08,false);
+  }
+  if(r2>0.55)addCylinder(building,0.10,4.2,M.steel,0,height+2.2,0,false);
+ }else if(bStyle==="colonial_civic"||bStyle==="college_commercial"){
   for(let px=-width*0.36;px<=width*0.37;px+=width*0.24){
    addCylinder(building,0.22,Math.min(height,5.4),M.white,px,Math.min(height,5.4)*0.5,depth/2+0.35,false);
   }
- }else if(bStyle==="machang_pavilion"){
-  for(const sx of [-width*0.38,width*0.38]){
-   addCylinder(building,0.16,2.2,M.bambooGreen,sx,1.1,depth/2+0.25,false);
+  addBox(building,width*0.98,0.28,0.75,M.buildingTerra,0,Math.min(height,5.4)+0.15,depth/2+0.36,false);
+ }else if(bStyle==="dense_bazaar"||bStyle==="terminal_tower"||bStyle==="hospital_commercial"){
+  // Recessed bazaar arcade & overhead hanging vertical signboards
+  addBox(building,width*0.92,0.16,1.15,r2>0.5?M.tarpBlue:M.tarpOrange,0,2.38,depth/2+0.52,false);
+  if(r2>0.4){
+   addBox(building,0.22,2.6,0.75,M.green,width*0.42,4.2,depth/2+0.42,false);
+   addBox(building,0.24,2.2,0.65,M.gold,width*0.42,4.2,depth/2+0.45,false);
+  }
+  // Rooftop blue/black Gazi-style water tank
+  addCylinder(building,0.68,1.35,r2>0.5?M.policeBlue:M.black,width*0.22,height+0.72,-depth*0.18,false);
+ }else if(bStyle==="rural_tin_roof"||bStyle==="brick_kiln_market"||bStyle==="sparse_rural"||bStyle==="suburban_highway"){
+  // Authentic pitched Dochala corrugated tin roof
+  const pitchL=addBox(building,width+0.7,0.18,depth*0.56,M.tinRoof,0,height+0.75,-depth*0.24,false);
+  pitchL.rotation.x=0.34;
+  const pitchR=addBox(building,width+0.7,0.18,depth*0.56,M.tinRoof,0,height+0.75,depth*0.24,false);
+  pitchR.rotation.x=-0.34;
+ }else if(bStyle==="machang_pavilion"||bStyle==="hill_station_sparse"||bStyle==="hillside_terraced"){
+  for(const sx of [-width*0.38,0,width*0.38]){
+   addCylinder(building,0.16,2.4,M.bambooGreen,sx,1.2,depth/2+0.30,false);
+  }
+  addBox(building,width*0.95,0.18,1.1,M.trunk,0,2.25,depth/2+0.55,false);
+ }else if(bStyle==="beach_resorts"||bStyle==="watchtower_stalls"||bStyle==="beach_resort_camp"){
+  // Coastal resort white balcony railings
+  for(let fl=1;fl<Math.min(5,Math.floor(height/3.2));fl++){
+   addBox(building,width*0.96,0.35,0.65,M.white,0,fl*3.1,depth/2+0.32,false);
   }
  }
  if(height>18&&seeded(index)>.42){
@@ -10988,6 +11015,9 @@ function silenceContinuousAudio(){
  if(windGain)windGain.gain.setTargetAtTime(0,now,0.06);
  if(trafficHumGain)trafficHumGain.gain.setTargetAtTime(0,now,0.06);
  if(policeSirenGain)policeSirenGain.gain.setTargetAtTime(0,now,0.06);
+ if(typeof coastalSurfGain!=="undefined"&&coastalSurfGain)coastalSurfGain.gain.setTargetAtTime(0,now,0.08);
+ if(typeof waterfallAudioGain!=="undefined"&&waterfallAudioGain)waterfallAudioGain.gain.setTargetAtTime(0,now,0.08);
+ if(typeof forestCicadaGain!=="undefined"&&forestCicadaGain)forestCicadaGain.gain.setTargetAtTime(0,now,0.08);
 }
 
 function playEngineStartSound(){
@@ -11876,14 +11906,14 @@ function updatePlayerStep(dt,isFinalStep){
  const rawInputSteer=THREE.MathUtils.clamp(
   (steering+(steerAssist==="tilt"?gyroSteer:0))*steerSensitivitySetting,-1,1
  );
- const deadzone=0.035;
+ const deadzone=0.025;
  const absRaw=Math.abs(rawInputSteer);
- const curvedInputSteer=absRaw<=deadzone?0:Math.sign(rawInputSteer)*Math.pow((absRaw-deadzone)/(1-deadzone),1.35);
+ const curvedInputSteer=absRaw<=deadzone?0:Math.sign(rawInputSteer)*Math.pow((absRaw-deadzone)/(1-deadzone),1.12);
 
  const absSpdNow=Math.abs(speed);
  const steerSpeedScale=vehicle.steerSpeedScale||1.0;
- const steerSmoothing=(absSpdNow>110?6.8:(absSpdNow>55?9.2:12.5))*steerSpeedScale;
- const returnSmoothing=absRaw<=deadzone?(11.0+Math.min(6.0,absSpdNow*0.05)):steerSmoothing;
+ const steerSmoothing=(absSpdNow>110?7.8:(absSpdNow>55?10.5:14.5))*steerSpeedScale;
+ const returnSmoothing=absRaw<=deadzone?(10.0+Math.min(5.0,absSpdNow*0.04)):steerSmoothing;
  smoothSteer=THREE.MathUtils.lerp(smoothSteer,curvedInputSteer,Math.min(1,dt*returnSmoothing));
 
  const ms=speed/3.6;
@@ -11896,9 +11926,10 @@ function updatePlayerStep(dt,isFinalStep){
  const frontLoadBias=THREE.MathUtils.clamp(0.50+(brakePressure*0.14)-(throttleInput*0.10),0.38,0.66);
  const drivetrainGrip=(vehicle.drivetrain==="AWD")?1.06:(vehicle.drivetrain==="FWD"?0.98:1.0);
  // Progressive high-speed attenuation: nimble in city, rock-solid on highway
- const speedAtten=1/(1+Math.pow(absSpdNow/52,1.48));
- const wbSteerScale=THREE.MathUtils.clamp(Math.pow(2.75/wheelbase,0.45),0.72,1.28);
- const maxWheelAngle=0.38*speedAtten*steerSensitivity*drivetrainGrip*(0.88+frontLoadBias*0.24)*wbSteerScale;
+ const speedAtten=1/(1+Math.pow(absSpdNow/56,1.45));
+ const lowSpeedLockBoost=1+0.78*(1-THREE.MathUtils.clamp(absSpdNow/34,0,1));
+ const wbSteerScale=THREE.MathUtils.clamp(Math.pow(2.75/wheelbase,0.45),0.74,1.30);
+ const maxWheelAngle=0.39*lowSpeedLockBoost*speedAtten*steerSensitivity*drivetrainGrip*(0.88+frontLoadBias*0.24)*wbSteerScale;
  const dirSign=speed<-0.2?-1:1;
  const steerAngle=smoothSteer*maxWheelAngle;
 
@@ -12133,7 +12164,8 @@ function updatePlayerStep(dt,isFinalStep){
   roadOffset=roadOffset>=0?divClearance:-divClearance;
   lateralVel*=0.2;
   velocityX=lateralVel;
-  carHeading=THREE.MathUtils.lerp(carHeading,mainFrame.angle,0.25);
+  const divAlign=Math.cos(carHeading-mainFrame.angle)>=0?mainFrame.angle:(mainFrame.angle+Math.PI);
+  carHeading+=Math.atan2(Math.sin(divAlign-carHeading),Math.cos(divAlign-carHeading))*0.12;
   if(Math.abs(speed)>15&&performance.now()-lastCollision>800){
    handleCollision(Math.abs(speed)*0.65,mainFrame.cx,mainFrame.z);
   }
@@ -12153,7 +12185,8 @@ function updatePlayerStep(dt,isFinalStep){
   roadOffset=roadOffset>=0?underFlyClearance:-underFlyClearance;
   lateralVel*=0.2;
   velocityX=lateralVel;
-  carHeading=THREE.MathUtils.lerp(carHeading,mainFrame.angle,0.25);
+  const divAlign=Math.cos(carHeading-mainFrame.angle)>=0?mainFrame.angle:(mainFrame.angle+Math.PI);
+  carHeading+=Math.atan2(Math.sin(divAlign-carHeading),Math.cos(divAlign-carHeading))*0.12;
   if(Math.abs(speed)>15&&performance.now()-lastCollision>800){
    handleCollision(Math.abs(speed)*0.68,mainFrame.cx,mainFrame.z);
   }
@@ -12262,13 +12295,14 @@ function updatePlayerStep(dt,isFinalStep){
    carHeading+=angDiffE*0.08;
   }
  }
+ const wallAlignAngle=Math.cos(carHeading-alignAngle)>=0?alignAngle:(alignAngle+Math.PI);
  if(roadOffset>roadLimit){
   roadOffset=roadLimit;
   lateralVel=Math.min(0,lateralVel)*0.25;
   velocityX=lateralVel;
-  const angDiffR=Math.atan2(Math.sin(alignAngle-carHeading),Math.cos(alignAngle-carHeading));
-  carHeading+=angDiffR*0.08;
-  speed*=.97;
+  const angDiffR=Math.atan2(Math.sin(wallAlignAngle-carHeading),Math.cos(wallAlignAngle-carHeading));
+  if(Math.abs(angDiffR)<0.95)carHeading+=angDiffR*0.04;
+  speed*=.98;
   if(Math.abs(speed)>36&&performance.now()-lastCollision>950){
    handleCollision(Math.abs(speed)*0.35,player.position.x,player.position.z);
   }
@@ -12277,9 +12311,9 @@ function updatePlayerStep(dt,isFinalStep){
   roadOffset=-leftLimit;
   lateralVel=Math.max(0,lateralVel)*0.25;
   velocityX=lateralVel;
-  const angDiffL=Math.atan2(Math.sin(alignAngle-carHeading),Math.cos(alignAngle-carHeading));
-  carHeading+=angDiffL*0.08;
-  speed*=.97;
+  const angDiffL=Math.atan2(Math.sin(wallAlignAngle-carHeading),Math.cos(wallAlignAngle-carHeading));
+  if(Math.abs(angDiffL)<0.95)carHeading+=angDiffL*0.04;
+  speed*=.98;
   if(Math.abs(speed)>36&&performance.now()-lastCollision>950){
    handleCollision(Math.abs(speed)*0.35,player.position.x,player.position.z);
   }
@@ -17425,6 +17459,8 @@ function buildRoadGraph(){
 
  for(let i=0;i<locations.length-1;i++){
   const a=nodes[i],b=nodes[i+1];
+  // Separate North Hill Corridor (Rangamati loc_16) from South N1 Corridor (Patiya loc_17)
+  if(i===16)continue;
   const distKm=Math.max(0.1,b.km-a.km);
   const hasWork=constructionZones.some(cz=>cz.startM>=a.km*1000&&cz.endM<=b.km*1000);
   const hasFlyover=flyovers.some(f=>f.startM>=a.km*1000&&f.startM<b.km*1000);
@@ -17433,6 +17469,11 @@ function buildRoadGraph(){
   if(hasFlyover){
    edges[a.id].push({to:b.id,cost:distKm+0.6,dist:distKm,via:"GROUND SERVICE ROAD"});
   }
+ }
+ // Real-world Bahaddarhat (loc_9) <-> Shah Amanat Bridge <-> Patiya South N1 (loc_17)
+ if(edges["loc_9"]&&edges["loc_17"]){
+  edges["loc_9"].push({to:"loc_17",cost:12.5,dist:12.5,via:"SOUTH N1 (SHAH AMANAT)"});
+  edges["loc_17"].push({to:"loc_9",cost:12.5,dist:12.5,via:"RETURN TO BAHADDARHAT"});
  }
  BRANCH_ROUTES.forEach(br=>{
   const lenKm=(br.exitM-br.entryM)/1000;
@@ -17671,7 +17712,16 @@ function updateGpsPreview(){
  if(!dest){prev.textContent="Select a valid destination.";return;}
  const route=dest.isBranch?{nodes:[{id:"loc_"+startLocIdx},{id:dest.branch.id}]}:computeDijkstraRoute(startLocIdx,dest.idx,false);
  if(!route){prev.textContent="No connected route found.";return;}
- const deltaKm=(dest.meters-startMeters)/1000;
+ const startIsMetro=(startMeters<20000);
+ const destIsSouth=!dest.isBranch&&dest.idx>=17;
+ const startIsSouth=(startMeters>=95500);
+ const destIsMetro=!dest.isBranch&&dest.idx<=9;
+ let deltaKm=(dest.meters-startMeters)/1000;
+ if(startIsMetro&&destIsSouth){
+  deltaKm=Math.max(0,16.95-startMeters/1000)+12.5+(dest.km-96.0);
+ }else if(startIsSouth&&destIsMetro){
+  deltaKm=-(Math.max(0,startMeters/1000-95.8)+12.5+Math.max(0,16.8-dest.km));
+ }
  if(deltaKm<0){
   const backKm=Math.abs(deltaKm);
   const backEta=Math.max(1,Math.round(backKm/(Math.abs(speed)>=5?Math.abs(speed):55)*60));
@@ -17747,7 +17797,13 @@ function updateGpsHud(){
   if(routeRec&&routeRec.nodes&&routeRec.nodes.length>=1)activeGpsRoute=routeRec;
  }
  const destKm=isBranchDest?((dest.entryM+dest.exitM)*0.0005):dest.km;
- const rawRemKm=(destKm*1000-distance)/1000;
+ const isSouthN1Dest=!isBranchDest&&gpsDestinationIndex>=17&&gpsDestinationIndex<locations.length;
+ const isMetroDest=!isBranchDest&&gpsDestinationIndex<=9;
+ const viaBahaddarhatSouth=isSouthN1Dest&&distance<20000;
+ const viaPatiyaReturn=isMetroDest&&distance>=95500;
+ const rawRemKm=viaBahaddarhatSouth
+  ?(Math.max(0,16.95-distance/1000)+12.5+(destKm-96.0))
+  :(viaPatiyaReturn?-(Math.max(0,distance/1000-95.8)+12.5+Math.max(0,16.8-destKm)):((destKm*1000-distance)/1000));
  const headingTowardBack=Math.abs(Math.cos(carHeading-getRoadTangentAngle(worldZ)))>0.2&&Math.cos(carHeading-getRoadTangentAngle(worldZ))<0;
  const remKm=Math.abs(rawRemKm);
  const onTargetBranch=isBranchDest&&Boolean(activeBranch&&activeBranch.id===dest.id)&&!onFlyover&&!onExpresswayViaduct;
@@ -17764,7 +17820,8 @@ function updateGpsHud(){
  const etaText=speedKmh>=5?`~${Math.max(1,Math.round(remKm/speedKmh*60))} MIN`:"ETA —";
  const wrongDir=(rawRemKm>0.2&&headingTowardBack)||(rawRemKm<-0.2&&!headingTowardBack);
  const missedBranch=isBranchDest&&!onTargetBranch&&distance>=dest.entryM-10&&distance<=dest.exitM+200;
- const turn=wrongDir?"🔄 OFF ROUTE • MAKE U-TURN":(missedBranch?`↰ ENTER ${dest.name} BRANCH`:getTurnGuidanceText());
+ const nearSouthSplit=viaBahaddarhatSouth&&distance>=16350&&distance<=17120;
+ const turn=wrongDir?"🔄 OFF ROUTE • MAKE U-TURN":(nearSouthSplit?"↱ KEEP RIGHT AT BAHADDARHAT FOR SOUTH N1":(missedBranch?`↰ ENTER ${dest.name} BRANCH`:getTurnGuidanceText()));
  const bCol=(wrongDir||missedBranch)?"#f59e0b":"#39a868";
  const tCol=(wrongDir||missedBranch)?"#fde68a":"#8cf0b4";
  const txt=`🧭 ${turn} • ${dest.name} (${remKm.toFixed(1)} KM • ${etaText})`;
@@ -17979,14 +18036,30 @@ function drawFullChattogramMap(){
   return{x,y};
  };
 
- // Main Corridor
+ // Metro & North Hill Corridor (0 -> 95km)
  ctx.strokeStyle="#475569";ctx.lineWidth=8*Math.min(1.4,fullMapZoom);ctx.lineCap="round";
  ctx.beginPath();
- for(let m=0;m<=145000;m+=1000){
+ for(let m=0;m<=95000;m+=1000){
   const p=mapProj(m);
   if(m===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
  }
  ctx.stroke();
+ // South N1 & Marine Drive Corridor (96km -> 145km)
+ ctx.beginPath();
+ for(let m=96000;m<=145000;m+=1000){
+  const p=mapProj(m);
+  if(m===96000)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
+ }
+ ctx.stroke();
+ // Bahaddarhat (16.8km) <-> Patiya South N1 (96km) Shah Amanat Connector
+ ctx.strokeStyle="#22c55e";ctx.lineWidth=4.2*Math.min(1.4,fullMapZoom);
+ ctx.setLineDash([7,5]);
+ ctx.beginPath();
+ const pBah=mapProj(16800),pPat=mapProj(96000);
+ ctx.moveTo(pBah.x,pBah.y);
+ ctx.quadraticCurveTo((pBah.x+pPat.x)*0.5,(pBah.y+pPat.y)*0.5+42*fullMapZoom,pPat.x,pPat.y);
+ ctx.stroke();
+ ctx.setLineDash([]);
 
  // Branch Spurs
  BRANCH_ROUTES.forEach(br=>{
@@ -28338,6 +28411,487 @@ ULTRA_ENGINE.getSystemSummary = function() {
  if ($("pauseBtn")) $("pauseBtn").addEventListener("click", closeDrawer);
  hudRight.insertBefore(btn, $("pauseBtn"));
 })();
+
+
+/* =========================================================================
+   MODULE 46: MASTERCLASS ZONE-AUTHENTIC FLORA, URBAN PROPS & ROAD DETAILS
+   - Coastal Jhau (Casuarina) Pines for Patenga, Cox's Bazar & Marine Drive
+   - Tall Garjan & Teak Forest Giants for Chunati, Ghagra & Sitapahar
+   - Terraced Tea-Garden Bushes for Raozan & Kaptai Foothills
+   - Flyover Pillar Alpona/Safety Bands & Urban Manhole/Drainage Realism
+   ========================================================================= */
+
+const MASTERCLASS_FLORA = {
+ ready: false,
+ jhauGeo: null,
+ jhauMat: null,
+ garjanCrownGeo: null,
+ garjanMat: null,
+ teaBushGeo: null,
+ teaBushMat: null
+};
+
+function ensureMasterclassFloraAssets() {
+ if (MASTERCLASS_FLORA.ready) return;
+ MASTERCLASS_FLORA.ready = true;
+
+ // Slender conical Jhau (Casuarina) coastal pine silhouette
+ const jGeo = new THREE.ConeGeometry(1.15, 3.6, 7);
+ jGeo.translate(0, 1.4, 0);
+ protectedGeos.add(jGeo);
+ MASTERCLASS_FLORA.jhauGeo = jGeo;
+
+ const jMat = new THREE.MeshStandardMaterial({
+  color: 0x264d2b,
+  roughness: 0.88,
+  metalness: 0.0
+ });
+ if (typeof enhanceFoliageMaterialShader === "function") enhanceFoliageMaterialShader(jMat);
+ protectedMats.add(jMat);
+ MASTERCLASS_FLORA.jhauMat = jMat;
+
+ // Tall broad Garjan/Teak rainforest crown
+ const gGeo = new THREE.DodecahedronGeometry(1.35, 1);
+ gGeo.scale(1.25, 0.72, 1.25);
+ protectedGeos.add(gGeo);
+ MASTERCLASS_FLORA.garjanCrownGeo = gGeo;
+
+ const gMat = new THREE.MeshStandardMaterial({
+  color: 0x1e4722,
+  roughness: 0.86,
+  metalness: 0.0
+ });
+ if (typeof enhanceFoliageMaterialShader === "function") enhanceFoliageMaterialShader(gMat);
+ protectedMats.add(gMat);
+ MASTERCLASS_FLORA.garjanMat = gMat;
+
+ // Neat Tea-Garden Bush row block
+ const tGeo = new THREE.DodecahedronGeometry(0.85, 0);
+ tGeo.scale(1.6, 0.68, 1.1);
+ protectedGeos.add(tGeo);
+ MASTERCLASS_FLORA.teaBushGeo = tGeo;
+
+ const tMat = new THREE.MeshStandardMaterial({
+  color: 0x3b7a2c,
+  roughness: 0.85,
+  metalness: 0.0
+ });
+ if (typeof enhanceFoliageMaterialShader === "function") enhanceFoliageMaterialShader(tMat);
+ protectedMats.add(tMat);
+ MASTERCLASS_FLORA.teaBushMat = tMat;
+}
+
+function createMasterclassBiomeFlora(parent, startM, endM, chunkCenter) {
+ if (graphicsQuality === "low") return;
+ ensureMasterclassFloraAssets();
+
+ const midM = (startM + endM) * 0.5;
+ const area = getArea(midM);
+ if (!area) return;
+
+ const dummy = new THREE.Object3D();
+
+ // 1. Cox's Bazar, Marine Drive, Inani & Patenga: Coastal Jhau (Casuarina) Pine Groves
+ if (area.zone === "coxsbazar" || area.zone === "marinedrive" || area.zone === "inani" || (endM > 3800 && startM < 4850)) {
+  const cap = 18;
+  const trunks = new THREE.InstancedMesh(instTrunkGeo, M.trunk, cap);
+  const crowns = new THREE.InstancedMesh(MASTERCLASS_FLORA.jhauGeo, MASTERCLASS_FLORA.jhauMat, cap);
+  let placed = 0;
+  for (let i = 0; i < 28 && placed < cap; i++) {
+   const m = startM + 10 + seeded(startM + i * 19) * (CONFIG.CHUNK_LENGTH - 20);
+   const f = getRoadFrame(m);
+   const rw = getZoneRoadWidth(m) * 0.5;
+   const side = -1; // ocean / beach side
+   const distOut = rw + 5.5 + seeded(startM + i * 31) * 16;
+   const wx = f.cx + f.rightX * (side * distOut);
+   const lz = (f.z - chunkCenter) + f.rightZ * (side * distOut);
+   if (!isClearOfRoadCorridor(wx, chunkCenter + lz, 4.2)) continue;
+   const h = 4.6 + seeded(startM + i * 7) * 3.8;
+   dummy.position.set(wx, f.y - 0.3 + h * 0.32, lz);
+   dummy.rotation.set(0, seeded(i) * Math.PI * 2, (seeded(i + 3) - 0.5) * 0.08);
+   dummy.scale.set(0.65, h * 0.72, 0.65);
+   dummy.updateMatrix();
+   trunks.setMatrixAt(placed, dummy.matrix);
+
+   dummy.position.set(wx, f.y - 0.3 + h * 0.58, lz);
+   dummy.scale.set(1.0 + seeded(i + 9) * 0.5, h * 0.36, 1.0 + seeded(i + 9) * 0.5);
+   dummy.updateMatrix();
+   crowns.setMatrixAt(placed, dummy.matrix);
+   placed++;
+  }
+  if (placed > 0) {
+   trunks.count = placed; crowns.count = placed;
+   trunks.instanceMatrix.needsUpdate = true; crowns.instanceMatrix.needsUpdate = true;
+   parent.add(trunks); parent.add(crowns);
+  }
+ }
+
+ // 2. Chunati Wildlife Sanctuary & Ghagra/Sitapahar: Tall Garjan & Teak Canopy Giants
+ if (area.zone === "chunati" || area.zone === "ghagra_sitapahar" || area.zone === "rangamati") {
+  const cap = 22;
+  const trunks = new THREE.InstancedMesh(instTrunkGeo, M.white, cap);
+  const crowns = new THREE.InstancedMesh(MASTERCLASS_FLORA.garjanCrownGeo, MASTERCLASS_FLORA.garjanMat, cap);
+  let placed = 0;
+  for (let i = 0; i < 34 && placed < cap; i++) {
+   const m = startM + 12 + seeded(startM + i * 23) * (CONFIG.CHUNK_LENGTH - 24);
+   const f = getRoadFrame(m);
+   const rw = getZoneRoadWidth(m) * 0.5;
+   const side = (i % 2 === 0) ? 1 : -1;
+   const distOut = rw + 8.5 + seeded(startM + i * 41) * 36;
+   const wx = f.cx + f.rightX * (side * distOut);
+   const lz = (f.z - chunkCenter) + f.rightZ * (side * distOut);
+   if (!isClearOfRoadCorridor(wx, chunkCenter + lz, 6.0)) continue;
+   const h = 11.5 + seeded(startM + i * 11) * 6.5;
+   dummy.position.set(wx, f.y + h * 0.45, lz);
+   dummy.rotation.set(0, seeded(i) * Math.PI * 2, 0);
+   dummy.scale.set(1.15, h, 1.15);
+   dummy.updateMatrix();
+   trunks.setMatrixAt(placed, dummy.matrix);
+
+   dummy.position.set(wx, f.y + h * 0.96, lz);
+   const cSc = 2.6 + seeded(i + 5) * 1.4;
+   dummy.scale.set(cSc, cSc * 0.85, cSc);
+   dummy.updateMatrix();
+   crowns.setMatrixAt(placed, dummy.matrix);
+   placed++;
+  }
+  if (placed > 0) {
+   trunks.count = placed; crowns.count = placed;
+   trunks.instanceMatrix.needsUpdate = true; crowns.instanceMatrix.needsUpdate = true;
+   parent.add(trunks); parent.add(crowns);
+  }
+ }
+
+ // 3. Raozan & Kaptai Foothills: Neat Terraced Tea-Garden Bushes
+ if (area.zone === "raozan" || area.zone === "kaptai") {
+  const cap = 26;
+  const bushes = new THREE.InstancedMesh(MASTERCLASS_FLORA.teaBushGeo, MASTERCLASS_FLORA.teaBushMat, cap);
+  let placed = 0;
+  for (let i = 0; i < cap; i++) {
+   const m = startM + 14 + i * 8.0;
+   if (isIntersectionAt(m) || isSpecialZoneAt(m)) continue;
+   const f = getRoadFrame(m);
+   const rw = getZoneRoadWidth(m) * 0.5;
+   const side = (i % 2 === 0) ? 1 : -1;
+   const distOut = rw + 8.5 + (i % 3) * 2.8;
+   const wx = f.cx + f.rightX * (side * distOut);
+   const lz = (f.z - chunkCenter) + f.rightZ * (side * distOut);
+   if (!isClearOfRoadCorridor(wx, chunkCenter + lz, 3.2)) continue;
+   dummy.position.set(wx, f.y + 0.32, lz);
+   dummy.rotation.set(0, f.angle, 0);
+   dummy.scale.set(1.25, 0.95, 1.8);
+   dummy.updateMatrix();
+   bushes.setMatrixAt(placed, dummy.matrix);
+   placed++;
+  }
+  if (placed > 0) {
+   bushes.count = placed;
+   bushes.instanceMatrix.needsUpdate = true;
+   parent.add(bushes);
+  }
+ }
+
+ // 4. Urban Road Manhole Covers in Low-Lying City Zones
+ if (area.lowLying && !isIntersectionAt(midM) && !isSpecialZoneAt(midM)) {
+  for (let m = startM + 22; m < endM - 22; m += 55) {
+   if (getFlyoverDeckY(m) > 0.2) continue;
+   const f = getRoadFrame(m);
+   const lz = f.z - chunkCenter;
+   for (const lat of [-4.6, 4.6]) {
+    const mh = new THREE.Mesh(cylGeo, M.steel);
+    mh.scale.set(0.45, 0.022, 0.45);
+    mh.position.set(f.cx + f.rightX * lat, f.y + 0.018, lz + f.rightZ * lat);
+    parent.add(mh);
+   }
+  }
+ }
+}
+
+registerChunkBuilder(createMasterclassBiomeFlora);
+
+
+/* =========================================================================
+   MODULE 47: BAHADDARHAT NORTH-SOUTH CORRIDOR SPLIT & SEAMLESS N1 PORTAL
+   - Physical 3D Right-Side Slip Road & Bilingual Overhead Gantry (16,840m-17,100m)
+   - Seamless Drive-Through Transition to South N1 (Patiya -> Cox's Bazar)
+   ========================================================================= */
+
+let lastCorridorPortalTime = 0;
+
+function createBahaddarhatSouthN1Portal(parent, startM, endM, chunkCenter) {
+ if (endM < 16840 || startM > 17120) return;
+
+ // Build physical right-side asphalt slip road from 16,860m to 17,080m
+ const sM = Math.max(startM, 16860);
+ const eM = Math.min(endM, 17080);
+ if (eM > sM + 4) {
+  const steps = 14;
+  const pos = [], idx = [], uv = [];
+  for (let i = 0; i <= steps; i++) {
+   const m = THREE.MathUtils.lerp(sM, eM, i / steps);
+   const t = THREE.MathUtils.clamp((m - 16860) / 220, 0, 1);
+   const f = getRoadFrame(m);
+   const lz = f.z - chunkCenter;
+   const rw = getZoneRoadWidth(m) * 0.5;
+   const innerLat = rw - 0.5;
+   const outerLat = rw + 3.5 + smoothRampT(t) * 6.5;
+   pos.push(
+    f.cx + f.rightX * innerLat, f.y + 0.025, lz + f.rightZ * innerLat,
+    f.cx + f.rightX * outerLat, f.y + 0.025, lz + f.rightZ * outerLat
+   );
+   uv.push(0, m * 0.25, 1, m * 0.25);
+   if (i < steps) {
+    const b = i * 2;
+    idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+   }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const slipMesh = new THREE.Mesh(g, M.road);
+  slipMesh.userData.roadSurfaceRole = "branch";
+  slipMesh.receiveShadow = true;
+  parent.add(slipMesh);
+ }
+
+ // Overhead Bilingual North/South Split Gantry at 16,850m
+ if (16850 >= startM && 16850 < endM) {
+  const f = getRoadFrame(16850);
+  const rw = getZoneRoadWidth(16850);
+  const lz = f.z - chunkCenter;
+  const gantry = new THREE.Group();
+  const span = rw + 6.0;
+  addCylinder(gantry, 0.22, 6.8, M.steel, -span * 0.5, 3.4, 0, false);
+  addCylinder(gantry, 0.22, 6.8, M.steel, span * 0.5, 3.4, 0, false);
+  addBox(gantry, span + 0.6, 2.2, 0.36, M.green, 0, 6.8, 0, false);
+  addBox(gantry, span + 0.8, 0.16, 0.40, M.gold, 0, 7.95, 0, false);
+
+  const key = "bahaddarhat-ns-split-gantry";
+  const tex = getCachedCanvasTexture(key, 1280, 200, (ctx) => {
+   ctx.fillStyle = "#0b3b24";
+   ctx.fillRect(0, 0, 1280, 200);
+   ctx.strokeStyle = "#f2d477";
+   ctx.lineWidth = 10;
+   ctx.strokeRect(8, 8, 1264, 184);
+   ctx.fillStyle = "#f2d477";
+   ctx.font = "900 40px 'Noto Sans Bengali', sans-serif";
+   ctx.textAlign = "center";
+   ctx.fillText("বহদ্দারহাট উত্তর-দক্ষিণ করিডোর বিভাজন", 640, 66);
+   ctx.fillStyle = "#ffffff";
+   ctx.font = "700 30px 'Noto Sans Bengali', sans-serif";
+   ctx.fillText("↑ সোজা: অক্সিজেন ও রাঙ্গামাটি (উত্তর)   |   ↱ ডানে: শাহ আমানত সেতু, পটিয়া ও কক্সবাজার (দক্ষিণ N1)", 640, 140);
+  });
+
+  const face = new THREE.Mesh(
+   new THREE.PlaneGeometry(span - 0.8, 1.9),
+   getCachedCanvasMaterial(key, tex)
+  );
+  face.position.set(0, 6.8, 0.21);
+  gantry.add(face);
+  gantry.position.set(f.cx, f.y, lz);
+  gantry.rotation.y = f.angle;
+  parent.add(gantry);
+ }
+
+ // Glowing Green Guide Chevrons along the Right Slip-Road (16,920m - 17,050m)
+ for (let m = 16920; m <= 17050; m += 32) {
+  if (m < startM || m >= endM) continue;
+  const f = getRoadFrame(m);
+  const rw = getZoneRoadWidth(m) * 0.5;
+  const lz = f.z - chunkCenter;
+  const beacon = addBox(parent, 0.35, 0.35, 0.35, M.signalGreen, f.cx + f.rightX * (rw + 5.2), f.y + 0.4, lz + f.rightZ * (rw + 5.2), false);
+  beacon.rotation.y = f.angle;
+ }
+}
+
+function updateBahaddarhatNorthSouthPortal() {
+ if (!running || paused || onFlyover || onExpresswayViaduct || activeBranch) return;
+ const now = performance.now();
+ if (now - lastCorridorPortalTime < 4000) return;
+
+ // Entering South N1 Corridor via Bahaddarhat Right Slip-Road
+ if (distance >= 16930 && distance <= 17080 && roadOffset > 9.5 && Math.abs(speed) > 8) {
+  lastCorridorPortalTime = now;
+  const savedSpd = speed;
+  relocatePlayerTo(95950, {
+   roadOffset: -6.8,
+   branch: null,
+   onFlyoverDeck: false
+  });
+  speed = savedSpd;
+  showToast("🛣️ দক্ষিণ N1 করিডোর: শাহ আমানত সেতু → পটিয়া → কক্সবাজার হাইওয়েতে প্রবেশ!");
+  return;
+ }
+
+ // Returning from South N1 (Patiya) back to Bahaddarhat Metro Hub
+ const headingBack = Math.cos(carHeading - getRoadTangentAngle(worldZ)) < -0.25;
+ if (distance >= 95760 && distance <= 95880 && headingBack && Math.abs(speed) > 6) {
+  lastCorridorPortalTime = now;
+  const savedSpd = speed;
+  relocatePlayerTo(16820, {
+   roadOffset: 5.5,
+   branch: null,
+   onFlyoverDeck: false,
+   headingOffset: Math.PI
+  });
+  speed = savedSpd;
+  showToast("🛣️ শাহ আমানত সেতু পার হয়ে বহদ্দারহাট মেট্রো হাবে প্রত্যাবর্তন!");
+ }
+}
+
+registerChunkBuilder(createBahaddarhatSouthN1Portal);
+registerFrameTicker(updateBahaddarhatNorthSouthPortal);
+
+
+/* =========================================================================
+   MODULE 48: FLYOVER PILLAR ALPONA MURALS & ZONE-SPECIFIC LIVING SOUNDSCAPE
+   - Colorful Bangladeshi Alpona / Street-Art Wraps on Chattogram Flyover Pillars
+   - Chunati Cicada/Forest Chorus, Distant Elephant Trumpet & Urban Market Life
+   ========================================================================= */
+
+let _alponaMuralMat = null;
+function getFlyoverAlponaMaterial() {
+ if (_alponaMuralMat) return _alponaMuralMat;
+ const tex = getCachedCanvasTexture("flyover-alpona-mural-v1", 512, 256, (ctx) => {
+  const g = ctx.createLinearGradient(0, 0, 512, 256);
+  g.addColorStop(0, "#0e472d");
+  g.addColorStop(0.5, "#155e3c");
+  g.addColorStop(1, "#0b3622");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Gold & crimson geometric border bands
+  ctx.fillStyle = "#d4af37";
+  ctx.fillRect(0, 0, 512, 18);
+  ctx.fillRect(0, 238, 512, 18);
+  ctx.fillStyle = "#c81d25";
+  ctx.fillRect(0, 20, 512, 10);
+  ctx.fillRect(0, 226, 512, 10);
+
+  // Traditional circular Alpona lotus medallions
+  for (let cx = 64; cx < 512; cx += 128) {
+   ctx.save();
+   ctx.translate(cx, 128);
+   for (let p = 0; p < 10; p++) {
+    ctx.rotate((Math.PI * 2) / 10);
+    ctx.fillStyle = p % 2 === 0 ? "#facc15" : "#f8fafc";
+    ctx.beginPath();
+    ctx.ellipse(0, -38, 10, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+   }
+   ctx.fillStyle = "#dc2626";
+   ctx.beginPath();
+   ctx.arc(0, 0, 18, 0, Math.PI * 2);
+   ctx.fill();
+   ctx.restore();
+  }
+ });
+ _alponaMuralMat = new THREE.MeshStandardMaterial({
+  map: tex,
+  roughness: 0.72,
+  metalness: 0.05
+ });
+ protectedMats.add(_alponaMuralMat);
+ return _alponaMuralMat;
+}
+
+function createFlyoverAlponaMurals(parent, startM, endM, chunkCenter) {
+ if (graphicsQuality === "low") return;
+ const muralMat = getFlyoverAlponaMaterial();
+ for (let fIdx = 0; fIdx < flyovers.length; fIdx++) {
+  const fz = flyovers[fIdx];
+  if (endM < fz.startM || startM > fz.endM) continue;
+  const sM = Math.max(startM, fz.startM + 100);
+  const eM = Math.min(endM, fz.endM - 100);
+  for (let m = Math.ceil(sM / 48) * 48; m < eM; m += 48) {
+   if (isIntersectionAt(m) || isSpecialZoneAt(m)) continue;
+   const relDeck = getFlyoverDeckY(m);
+   if (relDeck < 3.2) continue;
+   const f = getRoadFrame(m);
+   const lz = f.z - chunkCenter;
+   const wrap = new THREE.Mesh(cylGeo, muralMat);
+   wrap.scale.set(0.77, 1.95, 0.77);
+   wrap.position.set(f.cx, f.y + 2.55, lz);
+   wrap.rotation.y = f.angle;
+   parent.add(wrap);
+  }
+ }
+}
+
+registerChunkBuilder(createFlyoverAlponaMurals);
+
+let forestCicadaGain = null;
+let lastChunatiElephantTime = 0;
+
+function playDistantElephantTrumpet() {
+ if (!audioContext || !running || paused) return;
+ try {
+  const now = audioContext.currentTime;
+  const bus = audioBuses.environment || audioContext.destination;
+  const osc = audioContext.createOscillator();
+  const flt = audioContext.createBiquadFilter();
+  const g = audioContext.createGain();
+  osc.type = "sawtooth";
+  osc.frequency.setValueAtTime(240, now);
+  osc.frequency.exponentialRampToValueAtTime(580, now + 0.22);
+  osc.frequency.exponentialRampToValueAtTime(320, now + 0.85);
+  flt.type = "bandpass";
+  flt.frequency.value = 620;
+  flt.Q.value = 2.0;
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.linearRampToValueAtTime(Math.max(0.003, 0.032 * sfxVolume), now + 0.14);
+  g.gain.exponentialRampToValueAtTime(0.0002, now + 0.92);
+  osc.connect(flt);
+  flt.connect(g);
+  connectSpatialOrBus(g, bus, (Math.random() - 0.5) * 1.3);
+  osc.start(now);
+  osc.stop(now + 0.95);
+ } catch (_) {}
+}
+
+function updateZoneLivingSoundscape() {
+ if (!audioContext || !running || paused) {
+  if (forestCicadaGain && audioContext) {
+   forestCicadaGain.gain.setTargetAtTime(0, audioContext.currentTime, 0.25);
+  }
+  return;
+ }
+
+ if (!forestCicadaGain && sharedNoiseBuffer && audioBuses.environment) {
+  const src = audioContext.createBufferSource();
+  src.buffer = sharedNoiseBuffer;
+  src.loop = true;
+  const flt = audioContext.createBiquadFilter();
+  flt.type = "bandpass";
+  flt.frequency.value = 3400;
+  flt.Q.value = 3.2;
+  forestCicadaGain = audioContext.createGain();
+  forestCicadaGain.gain.value = 0;
+  src.connect(flt);
+  flt.connect(forestCicadaGain);
+  forestCicadaGain.connect(audioBuses.environment);
+  src.start();
+ }
+
+ const area = getArea(distance);
+ const inDeepForest = area && (area.zone === "chunati" || area.zone === "ghagra_sitapahar" || area.zone === "rangamati");
+ const isStorm = (weather === "thunderstorm" || weather === "heavy_rain" || weather === "kalboishakhi");
+
+ if (forestCicadaGain) {
+  const shimmer = 0.65 + 0.35 * Math.sin(performance.now() * 0.008);
+  const target = (inDeepForest && !isStorm) ? (0.0075 * shimmer * sfxVolume) : 0;
+  forestCicadaGain.gain.setTargetAtTime(target, audioContext.currentTime, 0.4);
+ }
+
+ if (area && area.zone === "chunati" && !isStorm && performance.now() - lastChunatiElephantTime > 26000) {
+  lastChunatiElephantTime = performance.now();
+  playDistantElephantTrumpet();
+ }
+}
+
+registerFrameTicker(updateZoneLivingSoundscape);
 
 boot();
 </script>
