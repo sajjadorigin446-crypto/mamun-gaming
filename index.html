@@ -1,4 +1,5 @@
 ```html
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -2437,8 +2438,9 @@ function getRoadArcLength(meters){
 function sampleWheelGroundY(wx,wz,refM,onFly,latOff){
  const m=Math.max(0,Number.isFinite(refM)?refM:-wz);
  const expY=(typeof onExpresswayViaduct!=="undefined"&&onExpresswayViaduct)?getExpresswayDeckY(m):0;
- const base=getBaseRoadY(m)+(onFly?getFlyoverDeckY(m):expY);
- if(onFly||expY>0.05)return base;
+ const loopY=(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp)?ULTRA_ENGINE.loopDeckY:0;
+ const base=getBaseRoadY(m)+(onFly?getFlyoverDeckY(m):Math.max(expY,loopY));
+ if(onFly||expY>0.05||loopY>0.05)return base;
  let delta=0;
  const area=getArea(m);
  const effOff=Number.isFinite(latOff)?latOff:roadOffset;
@@ -2505,7 +2507,7 @@ function getExpresswayDeckY(meters){
 }
 function getExpresswayLateralCenter(meters,rw){
  const baseLat=-(rw*0.5+11.5);
- const entryLat=-(rw*0.5+1.8);
+ const entryLat=-(rw*0.5-1.2);
  const rampLen=140;
  if(meters<3700+rampLen){
   return THREE.MathUtils.lerp(entryLat,baseLat,smoothRampT((meters-3700)/rampLen));
@@ -2612,6 +2614,17 @@ let toggleHandbrake=false;
 let visualSteerWheelDeg=0;
 let componentHealth={engine:100,tires:100,suspension:100,brakes:100};
 let animationLoopStarted=false;
+let animationFrameId=null;
+let engineShutdown=false;
+let rendererReady=false;
+let webglContextLost=false;
+let bootInProgress=false;
+let bootCompleted=false;
+let glbLoadSessionId=0;
+let userLoadedCustomGlb=false;
+let dipperTimer=null;
+let dipperSavedState=null;
+let autoSaveBadgeTimer=null;
 
 let running=false;
 let paused=false;
@@ -3090,51 +3103,68 @@ const camera=new THREE.PerspectiveCamera(
  70,innerWidth/innerHeight,.15,2200
 );
 
-const renderer=new THREE.WebGLRenderer({
- antialias:true,
- powerPreference:"high-performance",
- alpha:false,
- preserveDrawingBuffer:false
-});
+let renderer=null;
+let composer=null;
+let renderPass=null;
+let bloomPass=null;
+let outputPass=null;
+let pmremGenerator=null;
+let rendererInitError=null;
 
-renderer.outputColorSpace=THREE.SRGBColorSpace;
-renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=0.98;
-renderer.shadowMap.enabled=true;
-renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-renderer.setPixelRatio(Math.min(devicePixelRatio,2.0));
-renderer.setSize(innerWidth,innerHeight);
+try{
+ renderer=new THREE.WebGLRenderer({
+  antialias:true,
+  powerPreference:"high-performance",
+  alpha:false,
+  preserveDrawingBuffer:false
+ });
+ renderer.outputColorSpace=THREE.SRGBColorSpace;
+ renderer.toneMapping=THREE.ACESFilmicToneMapping;
+ renderer.toneMappingExposure=0.98;
+ renderer.shadowMap.enabled=true;
+ renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+ renderer.setPixelRatio(Math.min(devicePixelRatio||1,2.0));
+ renderer.setSize(innerWidth,innerHeight);
 
-const composer=new EffectComposer(renderer);
-const renderPass=new RenderPass(scene,camera);
-const bloomPass=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.0,0.18,0.985);
-const outputPass=new OutputPass();
-composer.addPass(renderPass);
-composer.addPass(bloomPass);
-composer.addPass(outputPass);
-composer.setPixelRatio(Math.min(devicePixelRatio,2.0));
-composer.setSize(innerWidth,innerHeight);
+ composer=new EffectComposer(renderer);
+ renderPass=new RenderPass(scene,camera);
+ bloomPass=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.0,0.18,0.985);
+ outputPass=new OutputPass();
+ composer.addPass(renderPass);
+ composer.addPass(bloomPass);
+ composer.addPass(outputPass);
+ composer.setPixelRatio(Math.min(devicePixelRatio||1,2.0));
+ composer.setSize(innerWidth,innerHeight);
+
+ pmremGenerator=new THREE.PMREMGenerator(renderer);
+ pmremGenerator.compileEquirectangularShader();
+ rendererReady=true;
+}catch(err){
+ rendererInitError=err;
+ rendererReady=false;
+ console.error("WebGL/Renderer initialization failed:",err);
+}
 function syncRendererResolution(dprCap=1.5){
+ if(!rendererReady||!renderer)return;
  const targetDpr=Math.max(0.65,Math.min(devicePixelRatio||1,dprCap));
  camera.aspect=innerWidth/innerHeight;
  camera.updateProjectionMatrix();
  renderer.setPixelRatio(targetDpr);
  renderer.setSize(innerWidth,innerHeight);
- if(graphicsQuality==="ultra"||graphicsQuality==="high"){
+ if(composer&&(graphicsQuality==="ultra"||graphicsQuality==="high")){
   composer.setPixelRatio(targetDpr);
   composer.setSize(innerWidth,innerHeight);
-  if(typeof bloomPass.setSize==="function"){
+  if(bloomPass&&typeof bloomPass.setSize==="function"){
    bloomPass.setSize(innerWidth,innerHeight);
-  }else if(bloomPass.resolution){
+  }else if(bloomPass&&bloomPass.resolution){
    bloomPass.resolution.set(innerWidth,innerHeight);
   }
  }
 }
 
-const pmremGenerator=new THREE.PMREMGenerator(renderer);
-pmremGenerator.compileEquirectangularShader();
 let envRenderTarget=null;
 function updateSceneEnvironmentIBL(topCol,midCol,botCol,intensity=0.85){
+ if(!rendererReady||!pmremGenerator||webglContextLost)return;
  const c=document.createElement("canvas");
  c.width=128;c.height=64;
  const ctx=c.getContext("2d");
@@ -3167,19 +3197,24 @@ function updateSceneEnvironmentIBL(topCol,midCol,botCol,intensity=0.85){
  scene.environmentIntensity=intensity;
 }
 
-$("game").appendChild(renderer.domElement);
-renderer.domElement.addEventListener("webglcontextlost",e=>{
- e.preventDefault();
- if(running&&!paused)pauseGame();
- silenceContinuousAudio();
- showToast("GRAPHICS CONTEXT PAUSED • RECOVERING...");
-});
-renderer.domElement.addEventListener("webglcontextrestored",()=>{
- applyGraphics();
- applyEnvironment(false);
- renderOnce();
- showToast("GRAPHICS RESTORED");
-});
+if(rendererReady&&renderer&&renderer.domElement){
+ $("game").appendChild(renderer.domElement);
+ renderer.domElement.addEventListener("webglcontextlost",e=>{
+  e.preventDefault();
+  webglContextLost=true;
+  if(running&&!paused)pauseGame();
+  silenceContinuousAudio();
+  showToast("GRAPHICS CONTEXT PAUSED • RECOVERING...");
+ });
+ renderer.domElement.addEventListener("webglcontextrestored",()=>{
+  webglContextLost=false;
+  lastIBLKey="";
+  applyGraphics();
+  applyEnvironment(false);
+  renderOnce();
+  showToast("GRAPHICS RESTORED");
+ });
+}
 
 const rearCamera=new THREE.PerspectiveCamera(65,2.8,0.2,240);
 const carCubeRT=new THREE.WebGLCubeRenderTarget(128,{generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
@@ -3188,7 +3223,7 @@ let cubeCamTick=0;
 let mirrorRenderTick=0;
 let glbReflectiveMats=[];
 function renderOnce(){
- if(renderer&&scene&&camera){
+ if(rendererReady&&!webglContextLost&&renderer&&scene&&camera){
   const cubeInterval=graphicsQuality==="ultra"?120:180;
   if((graphicsQuality==="ultra"||graphicsQuality==="high")&&running&&!paused&&cameraMode!==0){
    cubeCamTick=(cubeCamTick+1)%cubeInterval;
@@ -3208,7 +3243,7 @@ function renderOnce(){
   }
   renderer.setScissorTest(false);
   renderer.setViewport(0,0,innerWidth,innerHeight);
-  if(graphicsQuality==="ultra"||graphicsQuality==="high"){
+  if(composer&&(graphicsQuality==="ultra"||graphicsQuality==="high")){
    composer.render();
   }else{
    renderer.render(scene,camera);
@@ -3217,8 +3252,7 @@ function renderOnce(){
   const showMirror=running&&!paused&&!photoMode&&(cameraMode===0||gear==="R");
   const mFrame=$("rearviewMirrorFrame");
   if(mFrame)mFrame.style.display=showMirror?"block":"none";
-  mirrorRenderTick=(mirrorRenderTick+1)%2;
-  if(showMirror&&mFrame&&mirrorRenderTick===0){
+  if(showMirror&&mFrame){
    const r=mFrame.getBoundingClientRect();
    if(r.width>20&&r.height>10){
     const ang=player.rotation.y;
@@ -4219,9 +4253,12 @@ function prepareCustomGLBModel(model){
     protectedMats.add(m);
     customGlbProtectedMats.add(m);
    }
-   if(m.map&&!sharedTextures.has(m.map)){
-    sharedTextures.add(m.map);
-    customGlbProtectedTexs.add(m.map);
+   for(const texProp of ["map","normalMap","roughnessMap","metalnessMap","emissiveMap","aoMap"]){
+    const tex=m[texProp];
+    if(tex&&!sharedTextures.has(tex)){
+     sharedTextures.add(tex);
+     customGlbProtectedTexs.add(tex);
+    }
    }
   }
  });
@@ -4232,25 +4269,40 @@ function prepareCustomGLBModel(model){
   halfW:Math.max(0.65,(finalSize.x||2.1)*0.5),
   halfL:Math.max(1.0,(finalSize.z||4.75)*0.5)
  };
- playerVehicleDims={...customCarDims};
+ if(vehicles[selectedVehicle]?.type==="glb"&&!running){
+  playerVehicleDims={...customCarDims};
+ }
  glbLoadStatus="Custom .GLB active";
  if($("glbStatusNote"))$("glbStatusNote").textContent=glbLoadStatus;
- if(initialized&&vehicles[selectedVehicle]?.type==="glb"&&!running){
-  buildPlayerVehicle();
-  renderOnce();
+ if(initialized&&vehicles[selectedVehicle]?.type==="glb"){
+  if(!running){
+   buildPlayerVehicle();
+   renderOnce();
+  }else{
+   showToast("CUSTOM .GLB LOADED • READY ON NEXT VEHICLE SWITCH");
+  }
  }
 }
 
 function loadCustomGLB(){
+ const sessionId=glbLoadSessionId;
  return new Promise(resolve=>{
   gltfLoader.load(
    CONFIG.PLAYER_GLB_PATH,
    gltf=>{
+    if(userLoadedCustomGlb||sessionId!==glbLoadSessionId){
+     resolve(false);
+     return;
+    }
     prepareCustomGLBModel(gltf.scene);
     resolve(true);
    },
    undefined,
    err=>{
+    if(userLoadedCustomGlb||sessionId!==glbLoadSessionId){
+     resolve(false);
+     return;
+    }
     console.warn("player-car.glb not found or blocked (e.g. file:// CORS), using fallback or device picker:",err);
     glbLoadStatus="Default .GLB unavailable (using procedural car or pick .GLB below)";
     if($("glbStatusNote"))$("glbStatusNote").textContent=glbLoadStatus;
@@ -6537,6 +6589,13 @@ function buildContinuousRoadGeometry(startM,endM,chunkCenter,steps,roadMat,isMou
   const cIn=halfW+0.05;
   const cOut=halfW+curbW;
   let openLeftCurb=false,openRightCurb=false;
+  if(isIntersectionAt(m)){
+   openLeftCurb=true;
+   openRightCurb=true;
+  }
+  if((m>=3690&&m<=3855)||(m>=6945&&m<=7110)){
+   openLeftCurb=true;
+  }
   for(const br of BRANCH_ROUTES){
    const inMouth=(m>=br.entryM-16&&m<=br.entryM+115)||(m>=br.exitM-115&&m<=br.exitM+28);
    if(inMouth){
@@ -8605,8 +8664,14 @@ function updateTraffic(dt){
      const pushLong=Math.min(overlapZ+0.10,2.5);
      worldX+=sinA*pushSign*pushLong;
      worldZ+=cosA*pushSign*pushLong;
-     if(worldZ>12)worldZ=12;
-     distance=Math.max(0,-worldZ);
+     if(!activeBranch&&typeof projectToHighway==="function"){
+      const proj=projectToHighway(worldX,worldZ,distance);
+      distance=Math.max(0,proj.m);
+      roadOffset=proj.roadOffset;
+     }else{
+      if(worldZ>12)worldZ=12;
+      distance=Math.max(0,-worldZ);
+     }
      player.position.x=worldX;
      player.position.z=worldZ;
     }
@@ -10683,6 +10748,12 @@ function sanitizePhysicsState(){
  if(!Number.isFinite(smoothSurfaceGrip)||smoothSurfaceGrip<=0)smoothSurfaceGrip=1.0;
  if(!Number.isFinite(handbrakeSlip))handbrakeSlip=0;
  if(!Number.isFinite(smoothLongG))smoothLongG=0;
+ if(!Number.isFinite(roadOffset))roadOffset=-6.8;
+ if(!Number.isFinite(velocityX))velocityX=0;
+ if(!Number.isFinite(brakePressure))brakePressure=0;
+ if(!Number.isFinite(throttleInput))throttleInput=0;
+ if(!Number.isFinite(brakeInput))brakeInput=0;
+ if(!Number.isFinite(steering))steering=0;
  if(!["P","R","N","D"].includes(gear))gear="D";
  if(!Number.isFinite(distance)||distance<0)distance=0;
  if(!Number.isFinite(worldX)||!Number.isFinite(worldZ)||!Number.isFinite(carHeading)||!Number.isFinite(playerY)){
@@ -10793,6 +10864,10 @@ function updatePlayerStep(dt,isFinalStep){
    autoGear=clampInt(manualGear,1,6);
   }else{
    const absSpd=Math.abs(speed);
+   if(absSpd<3&&autoGear>1){
+    autoGear=1;
+    shiftCooldown=0;
+   }
    const throttleShiftBoost=throttleInput>0.7?8:0;
    if(shiftCooldown<=0){
     if(autoGear<6&&absSpd>(UPSHIFT_KMH[autoGear]+throttleShiftBoost)){
@@ -10838,7 +10913,7 @@ function updatePlayerStep(dt,isFinalStep){
   keyAccel=false;
   accelerator=false;
   throttleInput=0;
-  const coastDecel=(baseRollRes+aeroDrag)*dt;
+  const coastDecel=(baseRollRes+Math.abs(aeroDrag))*dt;
   if(Math.abs(speed)<=coastDecel)speed=0;
   else speed-=Math.sign(speed)*coastDecel;
   speed-=slopeGravity*0.75*dt;
@@ -10914,7 +10989,7 @@ function updatePlayerStep(dt,isFinalStep){
    }else{
     const revFactor=THREE.MathUtils.clamp(1-Math.abs(speed)/CONFIG.REVERSE_SPEED,0.12,1.0);
     const revAccel=(vehicle.accel*0.54*throttleInput*revFactor*damagePenalty)/massPow;
-    speed-=(revAccel+slopeGravity*0.75-aeroDrag)*dt;
+    speed-=(revAccel+slopeGravity*0.75+aeroDrag)*dt;
    }
   }
  }else{
@@ -10970,7 +11045,8 @@ function updatePlayerStep(dt,isFinalStep){
  const drivetrainGrip=(vehicle.drivetrain==="AWD")?1.06:(vehicle.drivetrain==="FWD"?0.98:1.0);
  // Progressive high-speed attenuation: nimble in city, rock-solid on highway
  const speedAtten=1/(1+Math.pow(absSpdNow/52,1.48));
- const maxWheelAngle=0.38*speedAtten*steerSensitivity*drivetrainGrip*(0.88+frontLoadBias*0.24)*(2.75/wheelbase);
+ const wbSteerScale=THREE.MathUtils.clamp(Math.pow(2.75/wheelbase,0.45),0.72,1.28);
+ const maxWheelAngle=0.38*speedAtten*steerSensitivity*drivetrainGrip*(0.88+frontLoadBias*0.24)*wbSteerScale;
  const dirSign=speed<-0.2?-1:1;
  const steerAngle=smoothSteer*maxWheelAngle;
 
@@ -11160,7 +11236,8 @@ function updatePlayerStep(dt,isFinalStep){
  }
 
  const expDeckY=onExpresswayViaduct?getExpresswayDeckY(distance):0;
- const targetGroundY=baseRoadY+(onFlyover?Math.max(0,deckY):expDeckY);
+ const loopDeckY=(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp)?ULTRA_ENGINE.loopDeckY:0;
+ const targetGroundY=baseRoadY+(onFlyover?Math.max(0,deckY):Math.max(expDeckY,loopDeckY));
  const groundDropRate=(targetGroundY-prevPlayerGroundY)/Math.max(0.001,dt);
  prevPlayerGroundY=targetGroundY;
  playerY=THREE.MathUtils.lerp(playerY,targetGroundY,1-Math.pow(0.0001,dt));
@@ -11349,7 +11426,7 @@ function updatePlayerStep(dt,isFinalStep){
  const isBike=(vehicles[selectedVehicle]?.type==="bike");
  const motionYawScale=Math.min(1,absSpdNow/28);
  const driftYawBonus=driveMode==="drift"?0.14:0.04;
- const targetRotation=carHeading+(carYawOffset*0.35-smoothSteer*driftYawBonus)*motionYawScale;
+ const targetRotation=carHeading+(carYawOffset*0.35-smoothSteer*driftYawBonus*dirSign)*motionYawScale;
  player.rotation.y=targetRotation;
 
  // 4-Wheel Independent Ground Contact Sampling (FL, FR, RL, RR)
@@ -12060,6 +12137,7 @@ function drawMap(){
    ========================================================= */
 
 function applyGraphics(){
+ if(!rendererReady||!renderer)return;
  const scales={
   low:.85,
   medium:1.15,
@@ -12092,10 +12170,12 @@ function applyGraphics(){
  sun.shadow.camera.top=bound;sun.shadow.camera.bottom=-bound;
  sun.shadow.camera.updateProjectionMatrix();
 
- const allowBloom=(graphicsQuality!=="low");
- const maxBloom=graphicsQuality==="ultra"?0.28:(graphicsQuality==="high"?0.20:0.12);
- bloomPass.strength=!allowBloom?0.0:(streetLightFactor*maxBloom);
- bloomPass.threshold=0.96;
+ if(bloomPass){
+  const allowBloom=(graphicsQuality!=="low");
+  const maxBloom=graphicsQuality==="ultra"?0.28:(graphicsQuality==="high"?0.20:0.12);
+  bloomPass.strength=!allowBloom?0.0:(streetLightFactor*maxBloom);
+  bloomPass.threshold=0.96;
+ }
  createRain();
 }
 
@@ -12271,6 +12351,7 @@ function startGame(){
 function pauseGame(){
  if(!running||paused)return;
  paused=true;
+ lastTime=0;
  resetControls();
  $("pauseOverlay").classList.remove("hidden");
  if(radioPlaying){
@@ -12285,6 +12366,7 @@ function pauseGame(){
 function resumeGame(){
  if(!running)return;
  paused=false;
+ lastTime=0;
  $("pauseOverlay").classList.add("hidden");
  $("resultOverlay").classList.add("hidden");
  engineOn();
@@ -12327,6 +12409,12 @@ function clearParticles(){
   releaseParticleMesh(particles[i].mesh);
  }
  particles.length=0;
+ if(typeof windLeafParticles!=="undefined"){
+  for(let i=windLeafParticles.length-1;i>=0;i--){
+   releaseParticleMesh(windLeafParticles[i].mesh);
+  }
+  windLeafParticles.length=0;
+ }
 }
 
 function returnHome(){
@@ -12372,6 +12460,15 @@ function restartGame(){
  engineTemp=82;
  brakeTemp=35;
  tireWear=0;
+ tirePunctured=false;
+ driverFatigue=0;
+ lastTime=0;
+ if(typeof vehicleTelemetry!=="undefined"){
+  vehicleTelemetry.oilTemp=86;
+  vehicleTelemetry.batteryVolts=12.8;
+  vehicleTelemetry.tirePressurePSI=[32.0,32.0,32.0,32.0];
+  vehicleTelemetry.brakePadLife=100;
+ }
  suspCompression=0;
  suspVelocity=0;
  activePassenger=null;
@@ -12866,7 +12963,13 @@ function saveSettings(){
  if($("steerControlSelect"))steerControlType=$("steerControlSelect").value;
  steerAssist=$("steerAssistSelect").value;
  if(steerAssist!=="tilt")gyroSteer=0;
- if($("transmissionSelect"))transmissionMode=$("transmissionSelect").value;
+ if($("transmissionSelect")){
+  transmissionMode=$("transmissionSelect").value;
+  if(transmissionMode==="auto"&&Math.abs(speed)<5){
+   autoGear=1;
+   shiftCooldown=0;
+  }
+ }
  if($("absSelect"))absEnabled=($("absSelect").value==="on");
  if($("tcsSelect"))tcsEnabled=($("tcsSelect").value==="on");
  if($("escSelect"))escEnabled=($("escSelect").value==="on");
@@ -12959,6 +13062,7 @@ function holdButton(element,start,end){
 
  element.addEventListener("pointerdown",e=>{
   if(!running||paused)return;
+  if(activePid!==null&&activePid!==e.pointerId)return;
   e.preventDefault();
   activePid=e.pointerId;
   try{element.setPointerCapture(e.pointerId);}catch(_){}
@@ -12970,6 +13074,8 @@ function holdButton(element,start,end){
  element.addEventListener("pointerup",stop);
  element.addEventListener("pointercancel",stop);
  element.addEventListener("lostpointercapture",stop);
+ window.addEventListener("pointerup",e=>{if(activePid===e.pointerId)stop(e);});
+ window.addEventListener("pointercancel",e=>{if(activePid===e.pointerId)stop(e);});
 }
 
 holdButton($("accelBtn"),()=>{touchAccel=true;syncCombinedPedals();},()=>{touchAccel=false;syncCombinedPedals();});
@@ -13050,6 +13156,7 @@ if($("steerRightBtn")){
 steeringElement.addEventListener("contextmenu",e=>e.preventDefault());
 steeringElement.addEventListener("pointerdown",e=>{
  if(!running||paused)return;
+ if(steeringPointer!==null&&steeringPointer!==e.pointerId)return;
  e.preventDefault();
  steeringPointer=e.pointerId;
  steeringElement.classList.add("steering-active");
@@ -13204,6 +13311,8 @@ if($("loadGlbFileBtn")&&$("glbFileInput")){
     ev.target.result,
     "",
     gltf=>{
+     userLoadedCustomGlb=true;
+     glbLoadSessionId++;
      prepareCustomGLBModel(gltf.scene);
      changeVehicle(0);
      renderVehicles();
@@ -13596,6 +13705,10 @@ function syncSunToPlayer(){
 }
 
 function initializeWorld(){
+ if(!rendererReady||!renderer){
+  throw rendererInitError||new Error("WebGL renderer is unavailable.");
+ }
+ if(initialized)return;
  playerY=getBaseRoadY(distance);
  if(!Number.isFinite(worldX))worldX=getRoadCenterX(-distance)+roadOffset;
  if(!Number.isFinite(carHeading))carHeading=getRoadTangentAngle(-distance);
@@ -13628,8 +13741,27 @@ function initializeWorld(){
  initialized=true;
 }
 
+function startAnimationLoop(){
+ if(engineShutdown||animationLoopStarted)return;
+ animationLoopStarted=true;
+ lastTime=0;
+ animationFrameId=requestAnimationFrame(animate);
+}
+function stopAnimationLoop(){
+ engineShutdown=true;
+ animationLoopStarted=false;
+ if(animationFrameId!==null){
+  cancelAnimationFrame(animationFrameId);
+  animationFrameId=null;
+ }
+}
 function animate(now){
- requestAnimationFrame(animate);
+ if(engineShutdown){
+  animationLoopStarted=false;
+  animationFrameId=null;
+  return;
+ }
+ animationFrameId=requestAnimationFrame(animate);
 
  if(!lastTime)lastTime=now;
  const dt=Math.min((now-lastTime)/1000,0.05);
@@ -13771,40 +13903,71 @@ function animate(now){
    BOOT SEQUENCE (AWAITING BENGALI FONTS & GLB ASSETS)
    ========================================================= */
 
-async function boot(){
- loadSave();
- applySteerControlUI();
- updateMenuSummary();
-
- $("loadingStatus").textContent="LOADING BENGALI TYPOGRAPHY & 3D ASSETS...";
- if(document.fonts&&document.fonts.ready){
-  await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,2000))]);
+function showBootRecoveryUI(err){
+ const loadingEl=$("loading");
+ const statusEl=$("loadingStatus");
+ if(!loadingEl)return;
+ loadingEl.style.display="flex";
+ const msg=(err&&err.message)?err.message:"Unable to initialize 3D WebGL engine.";
+ if(statusEl){
+  statusEl.style.color="#fca5a5";
+  statusEl.textContent="ENGINE RECOVERY REQUIRED: "+msg;
  }
- await Promise.race([
-  loadCustomGLB(),
-  new Promise(resolve=>setTimeout(()=>resolve(false),8000))
- ]);
+ let recBox=$("bootRecoveryBox");
+ if(!recBox){
+  recBox=document.createElement("div");
+  recBox.id="bootRecoveryBox";
+  recBox.style.cssText="margin-top:12px;display:flex;flex-direction:column;gap:8px;align-items:center;max-width:340px;";
+  recBox.innerHTML=`
+   <div style="font-size:11px;color:#cbd5e1;line-height:1.45;">Your saved progress is safe. Check WebGL/browser hardware acceleration and retry.</div>
+   <button class="menu-btn" id="bootRetryBtn" style="min-width:200px;">RETRY ENGINE START</button>
+  `;
+  loadingEl.appendChild(recBox);
+  $("bootRetryBtn").addEventListener("click",()=>{
+   recBox.remove();
+   boot();
+  });
+ }
+}
 
+async function boot(){
+ if(bootInProgress||bootCompleted)return;
+ bootInProgress=true;
  try{
+  loadSave();
+  applySteerControlUI();
+  updateMenuSummary();
+
+  $("loadingStatus").style.color="#999";
+  $("loadingStatus").textContent="LOADING BENGALI TYPOGRAPHY & 3D ASSETS...";
+  if(document.fonts&&document.fonts.ready){
+   await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,2000))]);
+  }
+  await Promise.race([
+   loadCustomGLB(),
+   new Promise(resolve=>setTimeout(()=>resolve(false),8000))
+  ]);
+
   $("loadingStatus").textContent="GENERATING CHATTOGRAM TO RANGAMATI WORLD...";
   initializeWorld();
   updateGearButtons();
   const isTouchDev=window.matchMedia&&window.matchMedia("(pointer:coarse)").matches;
   if($("mobileHint"))$("mobileHint").textContent=isTouchDev?"STEER WHEEL • GAS / BRAKE PEDALS • TAP MINIMAP":"STEER [A/D] • GAS/BRAKE [W/S] • [Q/E] SIGNAL • [H] HORN";
   renderOnce();
- }catch(err){
-  console.error("World initialization error:",err);
- }finally{
+
   if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"||location.hostname==="127.0.0.1")){
    navigator.serviceWorker.register("./sw.js").catch(()=>{});
   }
+  bootCompleted=true;
   setTimeout(()=>{
    $("loading").style.display="none";
-   if(!animationLoopStarted){
-    animationLoopStarted=true;
-    requestAnimationFrame(animate);
-   }
+   startAnimationLoop();
   },450);
+ }catch(err){
+  console.error("Critical boot/world initialization error:",err);
+  showBootRecoveryUI(err);
+ }finally{
+  bootInProgress=false;
  }
 }
 
@@ -14038,6 +14201,7 @@ function createKaptaiLandmark(parent,startM,endM,chunkCenter){
  // Wide shimmering Kaptai Lake basin on the valley side (left of road)
  const lake=new THREE.Mesh(new THREE.PlaneGeometry(340,CONFIG.CHUNK_LENGTH+24),M.lake);
  lake.rotation.x=-Math.PI/2;
+ lake.rotation.z=f.angle;
  lake.position.set(f.cx-f.rightX*185,lakeLevel,localZ-f.rightZ*185);
  parent.add(lake);
 
@@ -15028,12 +15192,13 @@ function updateRailwaySystem(dt){
   missionState.railwayWaited=true;
   missionState.railwayTarget=c.meters;
  }
+ const aboveRailOnFlyover=onFlyover||(typeof onExpresswayViaduct!=="undefined"&&onExpresswayViaduct);
  let trainHit=false;
- if(a.state==="passing"&&Math.abs(gap)<4.2){
+ if(!aboveRailOnFlyover&&a.state==="passing"&&Math.abs(gap)<4.2){
   trainHit=railwayTrainGroup.children.some(car=>Math.abs(roadOffset-(a.trainLocalX+car.position.z))<7.4);
   if(trainHit&&now-lastCollision>900)handleCollision(48,player.position.x,player.position.z);
  }
- if(barrierTarget&&gap>-3.5&&gap<11&&Math.abs(roadOffset)<getZoneRoadWidth(c.meters)/2){
+ if(!aboveRailOnFlyover&&barrierTarget&&gap>-3.5&&gap<11&&Math.abs(roadOffset)<getZoneRoadWidth(c.meters)/2){
   if(gap<=7.2&&Math.abs(speed)>18&&now-lastCollision>800){
    const impactSpd=Math.abs(speed);
    speed=-Math.min(14,impactSpd*0.25);
@@ -16577,10 +16742,19 @@ function playFerryShipHorn(){
 
 function triggerHeadlightDipper(){
  if(!running||paused)return;
- const prevHL=headlights,prevHB=highBeam;
+ if(!dipperSavedState){
+  dipperSavedState={hl:headlights,hb:highBeam};
+ }
+ if(dipperTimer)clearTimeout(dipperTimer);
  headlights=true;highBeam=true;syncHeadlightVisuals();playTickSound(true);
- setTimeout(()=>{
-  headlights=prevHL;highBeam=prevHB;syncHeadlightVisuals();
+ dipperTimer=setTimeout(()=>{
+  if(dipperSavedState){
+   headlights=dipperSavedState.hl;
+   highBeam=dipperSavedState.hb;
+   dipperSavedState=null;
+  }
+  dipperTimer=null;
+  syncHeadlightVisuals();
  },220);
  const travelDir=getPlayerTravelDir();
  for(const car of traffic){
@@ -19650,7 +19824,8 @@ function create2NoGateMultiFlyoverInterchange(parent, startM, endM, chunkCenter)
     z: (f.z - chunkCenter) + f.rightZ * lat
    };
 
-   if (prevPt && (m >= startM - 30 && m <= endM + 30)) {
+   const segMidM = THREE.MathUtils.lerp(lp.mStart, lp.mEnd, (i - 0.5) / segCount);
+   if (prevPt && segMidM >= startM && segMidM < endM) {
     createElevatedRampSegment(parent, prevPt, pt, lp.width, deckMat, M.flyoverConcrete);
     if (i % 3 === 1 && lp.yFn(t) > 2.2) {
      const colH = lp.yFn(t) - 0.4;
@@ -19894,7 +20069,8 @@ function createBahaddarhatFlyoverLoops(parent, startM, endM, chunkCenter) {
     y: f.y + br.yFn(t),
     z: (f.z - chunkCenter) + f.rightZ * lat
    };
-   if (prevPt && (m >= startM - 30 && m <= endM + 30)) {
+   const segMidM = THREE.MathUtils.lerp(br.mStart, br.mEnd, (i - 0.5) / steps);
+   if (prevPt && segMidM >= startM && segMidM < endM) {
     createElevatedRampSegment(parent, prevPt, pt, br.width, deckMat, M.flyoverConcrete);
     if (i % 3 === 1 && br.yFn(t) > 2.0) {
      const h = br.yFn(t) - 0.35;
@@ -19942,43 +20118,55 @@ function createElevatedExpresswayViaduct(parent, startM, endM, chunkCenter) {
 
  const deckMat = (weather === "rain" || weather === "heavy_rain" || weather === "thunderstorm") ? M.wetRoad : M.flyoverAsphalt;
  const step = 28;
+ const count = Math.max(1, Math.ceil((segEnd - segStart) / step));
  let prevPt = null;
 
- for (let m = Math.floor(segStart / step) * step; m <= segEnd + step; m += step) {
-  const cm = THREE.MathUtils.clamp(m, 3700, 7100);
+ for (let i = 0; i <= count; i++) {
+  const cm = THREE.MathUtils.clamp(THREE.MathUtils.lerp(segStart, segEnd, i / count), 3700, 7100);
   const f = getRoadFrame(cm);
   const rw = getZoneRoadWidth(cm);
   const lat = getExpresswayLateralCenter(cm, rw);
   const pt = {
    x: f.cx + f.rightX * lat,
-   y: f.y + getExpresswayDeckY(m),
+   y: f.y + getExpresswayDeckY(cm),
    z: (f.z - chunkCenter) + f.rightZ * lat
   };
   if (prevPt) {
    createElevatedRampSegment(parent, prevPt, pt, 8.8, deckMat, M.flyoverConcrete);
-   if (Math.round(m) % 56 === 0) {
-    addCylinder(parent, 0.78, 8.2, M.flyoverPillar, pt.x, f.y + 4.1, pt.z);
-    addBox(parent, 7.6, 0.55, 1.5, M.flyoverConcrete, pt.x, f.y + 8.1, pt.z);
-    const expPoleSide = (Math.round(m / 56) % 2 === 0) ? 1 : -1;
-    const expEdgeLat = expPoleSide * 4.05;
-    const epX = pt.x + f.rightX * expEdgeLat;
-    const epZ = pt.z + f.rightZ * expEdgeLat;
-    const expLamp = new THREE.Group();
-    addCylinder(expLamp, 0.10, 4.4, M.steel, 0, 2.2, 0, false);
-    addBox(expLamp, 1.6, 0.09, 0.10, M.steel, -expPoleSide * 0.75, 4.35, 0, false);
-    addBox(expLamp, 0.52, 0.12, 0.24, M.streetLampBulb, -expPoleSide * 1.35, 4.26, 0, false);
-    expLamp.position.set(epX, pt.y, epZ);
-    expLamp.rotation.y = f.angle;
-    parent.add(expLamp);
-    streetLightAnchors.push({
-     group: expLamp,
-     x: epX - f.rightX * (expPoleSide * 1.4),
-     y: pt.y + 4.0,
-     z: (f.z + f.rightZ * (lat + expEdgeLat - expPoleSide * 1.4))
-    });
-   }
   }
   prevPt = pt;
+ }
+
+ const firstPillar = Math.ceil(Math.max(segStart, 3752) / 56) * 56;
+ for (let pm = firstPillar; pm < Math.min(segEnd, 7060); pm += 56) {
+  const f = getRoadFrame(pm);
+  const rw = getZoneRoadWidth(pm);
+  const lat = getExpresswayLateralCenter(pm, rw);
+  const deckH = getExpresswayDeckY(pm);
+  if (deckH < 1.8) continue;
+  const px = f.cx + f.rightX * lat;
+  const py = f.y + deckH;
+  const pz = (f.z - chunkCenter) + f.rightZ * lat;
+  const colH = Math.max(1.2, deckH - 0.45);
+  addCylinder(parent, 0.78, colH, M.flyoverPillar, px, f.y + colH * 0.5, pz);
+  addBox(parent, 7.6, 0.55, 1.5, M.flyoverConcrete, px, f.y + colH - 0.05, pz);
+  const expPoleSide = (Math.round(pm / 56) % 2 === 0) ? 1 : -1;
+  const expEdgeLat = expPoleSide * 4.05;
+  const epX = px + f.rightX * expEdgeLat;
+  const epZ = pz + f.rightZ * expEdgeLat;
+  const expLamp = new THREE.Group();
+  addCylinder(expLamp, 0.10, 4.4, M.steel, 0, 2.2, 0, false);
+  addBox(expLamp, 1.6, 0.09, 0.10, M.steel, -expPoleSide * 0.75, 4.35, 0, false);
+  addBox(expLamp, 0.52, 0.12, 0.24, M.streetLampBulb, -expPoleSide * 1.35, 4.26, 0, false);
+  expLamp.position.set(epX, py, epZ);
+  expLamp.rotation.y = f.angle;
+  parent.add(expLamp);
+  streetLightAnchors.push({
+   group: expLamp,
+   x: epX - f.rightX * (expPoleSide * 1.4),
+   y: py + 4.0,
+   z: (f.z + f.rightZ * (lat + expEdgeLat - expPoleSide * 1.4))
+  });
  }
 
  if (4450 >= startM && 4450 < endM) {
@@ -20535,19 +20723,24 @@ const ULTRA_ENGINE = {
 };
 
 function registerChunkBuilder(fn) {
- if (typeof fn === "function") ULTRA_ENGINE.chunkBuilders.push(fn);
+ if (typeof fn === "function" && !ULTRA_ENGINE.chunkBuilders.includes(fn)) ULTRA_ENGINE.chunkBuilders.push(fn);
 }
 
 function registerFrameTicker(fn) {
- if (typeof fn === "function") ULTRA_ENGINE.frameTickers.push(fn);
+ if (typeof fn === "function" && !ULTRA_ENGINE.frameTickers.includes(fn)) ULTRA_ENGINE.frameTickers.push(fn);
+}
+
+function unregisterFrameTicker(fn) {
+ const idx = ULTRA_ENGINE.frameTickers.indexOf(fn);
+ if (idx >= 0) ULTRA_ENGINE.frameTickers.splice(idx, 1);
 }
 
 function registerHudTicker(fn) {
- if (typeof fn === "function") ULTRA_ENGINE.hudTickers.push(fn);
+ if (typeof fn === "function" && !ULTRA_ENGINE.hudTickers.includes(fn)) ULTRA_ENGINE.hudTickers.push(fn);
 }
 
 function registerVehicleHook(fn) {
- if (typeof fn === "function") ULTRA_ENGINE.vehicleHooks.push(fn);
+ if (typeof fn === "function" && !ULTRA_ENGINE.vehicleHooks.includes(fn)) ULTRA_ENGINE.vehicleHooks.push(fn);
 }
 
 /* Hook once into the existing lifecycle without adding more _orig chains */
@@ -20873,6 +21066,117 @@ function updateDrivableFlyoverLoops(dt) {
 }
 
 registerFrameTicker(updateDrivableFlyoverLoops);
+
+/* =========================================================================
+   PHASE 03 DEV-ONLY WORLD & ROAD GEOMETRY DEBUG OVERLAY (F9 TO TOGGLE)
+   ========================================================================= */
+const WORLD_DEBUG = {
+ enabled: false,
+ group: null,
+ hud: null,
+ lastM: -9999
+};
+
+function rebuildWorldDebugGeometry() {
+ if (!WORLD_DEBUG.enabled || typeof scene === "undefined") return;
+ if (WORLD_DEBUG.group) {
+  if (WORLD_DEBUG.group.parent) WORLD_DEBUG.group.parent.remove(WORLD_DEBUG.group);
+  WORLD_DEBUG.group.traverse(o => {
+   if (o.geometry) o.geometry.dispose();
+   if (o.material) o.material.dispose();
+  });
+  WORLD_DEBUG.group = null;
+ }
+ const grp = new THREE.Group();
+ const spanStart = Math.max(0, Math.floor((distance - 90) / 6) * 6);
+ const spanEnd = spanStart + 240;
+ const centerPts = [], leftPts = [], rightPts = [], flyPts = [];
+ for (let m = spanStart; m <= spanEnd; m += 6) {
+  const f = getRoadFrame(m);
+  const hw = getZoneRoadWidth(m) * 0.5;
+  centerPts.push(new THREE.Vector3(f.cx, f.y + 0.35, f.z));
+  leftPts.push(new THREE.Vector3(f.cx - f.rightX * hw, f.y + 0.35, f.z - f.rightZ * hw));
+  rightPts.push(new THREE.Vector3(f.cx + f.rightX * hw, f.y + 0.35, f.z + f.rightZ * hw));
+  const fy = getFlyoverDeckY(m);
+  if (fy > 0.05) flyPts.push(new THREE.Vector3(f.cx, f.y + fy + 0.35, f.z));
+ }
+ const addLine = (pts, color) => {
+  if (pts.length < 2) return;
+  const g = new THREE.BufferGeometry().setFromPoints(pts);
+  const mat = new THREE.LineBasicMaterial({ color });
+  grp.add(new THREE.Line(g, mat));
+ };
+ addLine(centerPts, 0x00ff88);
+ addLine(leftPts, 0xffaa00);
+ addLine(rightPts, 0xffaa00);
+ addLine(flyPts, 0x38bdf8);
+
+ // Chunk boundary markers
+ const cStart = Math.floor(spanStart / CONFIG.CHUNK_LENGTH) * CONFIG.CHUNK_LENGTH;
+ for (let cm = cStart; cm <= spanEnd; cm += CONFIG.CHUNK_LENGTH) {
+  if (cm < spanStart) continue;
+  const cf = getRoadFrame(cm);
+  const chw = getZoneRoadWidth(cm) * 0.65;
+  addLine([
+   new THREE.Vector3(cf.cx - cf.rightX * chw, cf.y + 0.2, cf.z - cf.rightZ * chw),
+   new THREE.Vector3(cf.cx + cf.rightX * chw, cf.y + 0.2, cf.z + cf.rightZ * chw)
+  ], 0xff3366);
+ }
+ scene.add(grp);
+ WORLD_DEBUG.group = grp;
+ WORLD_DEBUG.lastM = distance;
+}
+
+function updateWorldDebugOverlay() {
+ if (!WORLD_DEBUG.enabled) return;
+ if (!WORLD_DEBUG.hud) {
+  const el = document.createElement("div");
+  el.id = "worldDebugHud";
+  el.style.cssText = "position:fixed;top:8px;left:8px;z-index:99999;background:rgba(10,14,22,0.86);color:#a7f3d0;font:11px/1.4 monospace;padding:6px 10px;border:1px solid #34d399;border-radius:6px;pointer-events:none;white-space:pre;";
+  document.body.appendChild(el);
+  WORLD_DEBUG.hud = el;
+ }
+ if (Math.abs(distance - WORLD_DEBUG.lastM) > 36 || !WORLD_DEBUG.group) {
+  rebuildWorldDebugGeometry();
+ }
+ const chunkIdx = Math.floor(distance / CONFIG.CHUNK_LENGTH);
+ WORLD_DEBUG.hud.textContent =
+  `WORLD DEBUG [F9]\n` +
+  `Dist: ${distance.toFixed(1)}m | Lat: ${roadOffset.toFixed(2)}m | Chunk: #${chunkIdx} (${chunks.size} loaded)\n` +
+  `RoadW: ${getZoneRoadWidth(distance)}m | BaseY: ${getBaseRoadY(distance).toFixed(2)}m | FlyY: ${getFlyoverDeckY(distance).toFixed(2)}m | ExpY: ${getExpresswayDeckY(distance).toFixed(2)}m\n` +
+  `PlayerY: ${playerY.toFixed(2)}m | onFly: ${onFlyover} | onExp: ${onExpresswayViaduct} | Branch: ${activeBranch ? activeBranch.id : "main"}`;
+}
+
+window.toggleWorldDebug = function() {
+ WORLD_DEBUG.enabled = !WORLD_DEBUG.enabled;
+ if (!WORLD_DEBUG.enabled) {
+  if (WORLD_DEBUG.group) {
+   if (WORLD_DEBUG.group.parent) WORLD_DEBUG.group.parent.remove(WORLD_DEBUG.group);
+   WORLD_DEBUG.group.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) o.material.dispose();
+   });
+   WORLD_DEBUG.group = null;
+  }
+  if (WORLD_DEBUG.hud) {
+   WORLD_DEBUG.hud.remove();
+   WORLD_DEBUG.hud = null;
+  }
+ } else {
+  rebuildWorldDebugGeometry();
+  updateWorldDebugOverlay();
+ }
+ return WORLD_DEBUG.enabled;
+};
+
+registerFrameTicker(updateWorldDebugOverlay);
+window.addEventListener("keydown", (e) => {
+ if (e.key === "F9") {
+  e.preventDefault();
+  window.toggleWorldDebug();
+ }
+});
+
 
 /* =========================================================================
    MODULE 3: BRANCH ROAD & ELEVATED EXPRESSWAY AI TRAFFIC
@@ -23661,7 +23965,10 @@ const BRTA_ROAD_SIGNS = [
 // Wet-Asphalt Specular Reflection Strips & Nighttime Brake-Light Ground Glow
 let brakeGroundGlowMesh = null;
 function ensureBrakeGroundGlow() {
- if (brakeGroundGlowMesh) return;
+ if (brakeGroundGlowMesh) {
+  if (brakeGroundGlowMesh.parent !== player) player.add(brakeGroundGlowMesh);
+  return;
+ }
  const mat = new THREE.MeshBasicMaterial({
   color: 0xff2218,
   transparent: true,
@@ -25520,7 +25827,9 @@ let lastStationChimeM = -1;
   const b = $("autoSaveBadge");
   if (b && running && !paused) {
    b.style.opacity = "1";
-   setTimeout(() => {
+   if (autoSaveBadgeTimer) clearTimeout(autoSaveBadgeTimer);
+   autoSaveBadgeTimer = setTimeout(() => {
+    autoSaveBadgeTimer = null;
     if (b) b.style.opacity = "0";
    }, 1100);
   }
@@ -26000,7 +26309,7 @@ openLogbookOverlay = function() {
  if (logBox && tollAndFineReceipts.length > 0) {
   const hdr = document.createElement("div");
   hdr.style.cssText = "color:var(--gold2);font-weight:900;margin-top:6px;border-top:1px solid rgba(212,175,55,0.25);padding-top:4px;";
-  hdr.textContent = "TOLL &amp; E-CHALLAN RECEIPTS";
+  hdr.textContent = "TOLL & E-CHALLAN RECEIPTS";
   logBox.appendChild(hdr);
   for (let i = 0; i < tollAndFineReceipts.length; i++) {
    const r = tollAndFineReceipts[i];
@@ -26063,10 +26372,12 @@ registerChunkBuilder(createBusBayRouteSignboards);
 
 // Track Toll & Fine Receipts automatically from Highway Events
 const _ultraBaseUpdateStats = updateStats;
-let _lastTollTotalTrack = 0;
-let _lastFineCountTrack = 0;
+let _lastTollTotalTrack = null;
+let _lastFineCountTrack = null;
 updateStats = function() {
  _ultraBaseUpdateStats();
+ if (_lastTollTotalTrack === null) _lastTollTotalTrack = totalTollsPaid;
+ if (_lastFineCountTrack === null) _lastFineCountTrack = totalFines;
  if (totalTollsPaid > _lastTollTotalTrack) {
   const diff = totalTollsPaid - _lastTollTotalTrack;
   _lastTollTotalTrack = totalTollsPaid;
@@ -26156,3 +26467,4 @@ boot();
 </script>
 </body>
  </html>
+```
