@@ -2383,8 +2383,8 @@ const trafficTypes=[
 ];
 
 const trafficColors=[
- 0xe4e1d8,0x777b80,0x9a2820,0x252525,
- 0x28794b,0xd4ad32,0x475e50,0x364d63,0x8a6d3b
+ 0xf1f5f9,0xcbd5e1,0x475569,0x18181b,
+ 0x7f1d1d,0x1e3a8a,0xd6c39b,0x0f766e,0x334155
 ];
 
 /* =========================================================
@@ -4672,10 +4672,19 @@ const protectedMats=new Set(Object.values(M));
 
 // Cached shared materials for traffic vehicles, pedestrians, and billboards
 const trafficPaintCache=new Map();
-function getTrafficPaintMat(hex){
- if(trafficPaintCache.has(hex))return trafficPaintCache.get(hex);
- const mat=new THREE.MeshStandardMaterial({color:hex,roughness:0.34,metalness:0.26,envMapIntensity:1.15});
- trafficPaintCache.set(hex,mat);
+function getTrafficPaintMat(hex,finish="gloss"){
+ const key=hex+"_"+finish;
+ if(trafficPaintCache.has(key))return trafficPaintCache.get(key);
+ const isComm=(finish==="commercial");
+ const mat=new THREE.MeshPhysicalMaterial({
+  color:hex,
+  roughness:isComm?0.32:0.18,
+  metalness:isComm?0.24:0.38,
+  clearcoat:isComm?0.52:0.95,
+  clearcoatRoughness:isComm?0.18:0.06,
+  envMapIntensity:isComm?1.25:1.55
+ });
+ trafficPaintCache.set(key,mat);
  protectedMats.add(mat);
  return mat;
 }
@@ -10164,150 +10173,927 @@ function updatePedestrians(dt){
    ADVANCED BANGLADESH TRAFFIC AI (INCLUDING LEGUNA & AMBULANCE)
    ========================================================= */
 
-function createTrafficVehicle(type,laneOffset,z,direction=1,useFlyover=false){
- const group=new THREE.Group();
+const SCULPTED_TRAFFIC_CACHE = {
+ ready: false,
+ geos: {},
+ mats: {}
+};
 
- let w=1.9,h=.85,l=3.9;
+// True 3D Lofted Cross-Section Geometry Builder (smooth curves, tumblehome, rounded shoulders)
+function createLoftedBodyGeo(stations) {
+ const ringCount = 16;
+ const positions = [];
+ const indices = [];
+
+ function buildRing(st) {
+  const { z, yBot, yTop, halfWBot, halfWTop, rTop = 0.25, rBot = 0.14 } = st;
+  const h = Math.max(0.01, yTop - yBot);
+  const wB = halfWBot;
+  const wT = halfWTop;
+  const wM = (wB + wT) * 0.5;
+  const yM = yBot + h * 0.48;
+  const pts = [
+   [0, yBot],
+   [wB * (1 - rBot * 0.55), yBot + h * 0.02],
+   [wB * (1 - rBot * 0.12), yBot + h * rBot * 0.45],
+   [wB, yBot + h * Math.max(0.18, rBot)],
+   [wM * 1.01, yM],
+   [wT, yTop - h * Math.max(0.18, rTop)],
+   [wT * (1 - rTop * 0.18), yTop - h * rTop * 0.35],
+   [wT * (1 - rTop * 0.60), yTop - h * 0.015],
+   [0, yTop],
+   [-wT * (1 - rTop * 0.60), yTop - h * 0.015],
+   [-wT * (1 - rTop * 0.18), yTop - h * rTop * 0.35],
+   [-wT, yTop - h * Math.max(0.18, rTop)],
+   [-wM * 1.01, yM],
+   [-wB, yBot + h * Math.max(0.18, rBot)],
+   [-wB * (1 - rBot * 0.12), yBot + h * rBot * 0.45],
+   [-wB * (1 - rBot * 0.55), yBot + h * 0.02]
+  ];
+  for (let k = 0; k < ringCount; k++) {
+   positions.push(pts[k][0], pts[k][1], z);
+  }
+ }
+
+ for (let i = 0; i < stations.length; i++) buildRing(stations[i]);
+
+ for (let i = 0; i < stations.length - 1; i++) {
+  const rowA = i * ringCount;
+  const rowB = (i + 1) * ringCount;
+  for (let k = 0; k < ringCount; k++) {
+   const kNext = (k + 1) % ringCount;
+   const a = rowA + k, b = rowA + kNext, c = rowB + kNext, d = rowB + k;
+   indices.push(a, b, c, a, c, d);
+  }
+ }
+
+ const fSt = stations[0];
+ const frontCenterIdx = positions.length / 3;
+ positions.push(0, (fSt.yBot + fSt.yTop) * 0.5, fSt.z - 0.015);
+ for (let k = 0; k < ringCount; k++) {
+  indices.push(frontCenterIdx, (k + 1) % ringCount, k);
+ }
+
+ const rSt = stations[stations.length - 1];
+ const rearStart = (stations.length - 1) * ringCount;
+ const rearCenterIdx = positions.length / 3;
+ positions.push(0, (rSt.yBot + rSt.yTop) * 0.5, rSt.z + 0.015);
+ for (let k = 0; k < ringCount; k++) {
+  indices.push(rearCenterIdx, rearStart + k, rearStart + ((k + 1) % ringCount));
+ }
+
+ const geo = new THREE.BufferGeometry();
+ geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+ geo.setIndex(indices);
+ geo.computeVertexNormals();
+ protectedGeos.add(geo);
+ return geo;
+}
+
+function ensureSculptedTrafficAssets() {
+ if (SCULPTED_TRAFFIC_CACHE.ready) return;
+ SCULPTED_TRAFFIC_CACHE.ready = true;
+ const G = SCULPTED_TRAFFIC_CACHE.geos;
+ const T = SCULPTED_TRAFFIC_CACHE.mats;
+
+ // 1. Sedan / Car Lower Body
+ G.carBody = createLoftedBodyGeo([
+  { z: -0.50, yBot: 0.22, yTop: 0.52, halfWBot: 0.36, halfWTop: 0.34, rTop: 0.38, rBot: 0.35 },
+  { z: -0.45, yBot: 0.10, yTop: 0.66, halfWBot: 0.46, halfWTop: 0.44, rTop: 0.32, rBot: 0.22 },
+  { z: -0.32, yBot: 0.16, yTop: 0.80, halfWBot: 0.51, halfWTop: 0.48, rTop: 0.26, rBot: 0.18 },
+  { z: -0.18, yBot: 0.08, yTop: 0.90, halfWBot: 0.49, halfWTop: 0.48, rTop: 0.20, rBot: 0.14 },
+  { z:  0.04, yBot: 0.08, yTop: 0.92, halfWBot: 0.49, halfWTop: 0.48, rTop: 0.20, rBot: 0.14 },
+  { z:  0.30, yBot: 0.16, yTop: 0.95, halfWBot: 0.51, halfWTop: 0.48, rTop: 0.24, rBot: 0.18 },
+  { z:  0.44, yBot: 0.12, yTop: 0.90, halfWBot: 0.47, halfWTop: 0.44, rTop: 0.28, rBot: 0.22 },
+  { z:  0.50, yBot: 0.20, yTop: 0.78, halfWBot: 0.40, halfWTop: 0.37, rTop: 0.34, rBot: 0.32 }
+ ]);
+
+ // 2. Sedan Glasshouse Cabin (tumblehome + sloped A/C pillars)
+ G.carCabin = createLoftedBodyGeo([
+  { z: -0.50, yBot: 0.00, yTop: 0.10, halfWBot: 0.48, halfWTop: 0.44, rTop: 0.30, rBot: 0.10 },
+  { z: -0.22, yBot: 0.00, yTop: 0.92, halfWBot: 0.47, halfWTop: 0.38, rTop: 0.32, rBot: 0.10 },
+  { z:  0.10, yBot: 0.00, yTop: 0.98, halfWBot: 0.47, halfWTop: 0.38, rTop: 0.32, rBot: 0.10 },
+  { z:  0.34, yBot: 0.00, yTop: 0.72, halfWBot: 0.47, halfWTop: 0.39, rTop: 0.30, rBot: 0.10 },
+  { z:  0.50, yBot: 0.00, yTop: 0.16, halfWBot: 0.46, halfWTop: 0.42, rTop: 0.26, rBot: 0.10 }
+ ]);
+
+ // 3. Sedan Curved Roof Cap
+ G.carRoof = createLoftedBodyGeo([
+  { z: -0.50, yBot: 0.0, yTop: 0.6, halfWBot: 0.46, halfWTop: 0.42, rTop: 0.45, rBot: 0.15 },
+  { z:  0.00, yBot: 0.0, yTop: 1.0, halfWBot: 0.49, halfWTop: 0.45, rTop: 0.45, rBot: 0.15 },
+  { z:  0.50, yBot: 0.0, yTop: 0.6, halfWBot: 0.46, halfWTop: 0.42, rTop: 0.45, rBot: 0.15 }
+ ]);
+
+ // 4. Microbus / HiAce Curved Semi-Bonnet Body
+ G.microbusBody = createLoftedBodyGeo([
+  { z: -0.50, yBot: 0.16, yTop: 0.46, halfWBot: 0.42, halfWTop: 0.40, rTop: 0.35, rBot: 0.28 },
+  { z: -0.42, yBot: 0.08, yTop: 0.62, halfWBot: 0.49, halfWTop: 0.47, rTop: 0.28, rBot: 0.18 },
+  { z: -0.28, yBot: 0.06, yTop: 0.94, halfWBot: 0.50, halfWTop: 0.44, rTop: 0.26, rBot: 0.14 },
+  { z:  0.15, yBot: 0.06, yTop: 0.99, halfWBot: 0.50, halfWTop: 0.44, rTop: 0.26, rBot: 0.14 },
+  { z:  0.44, yBot: 0.08, yTop: 0.96, halfWBot: 0.49, halfWTop: 0.43, rTop: 0.28, rBot: 0.18 },
+  { z:  0.50, yBot: 0.14, yTop: 0.86, halfWBot: 0.45, halfWTop: 0.40, rTop: 0.32, rBot: 0.24 }
+ ]);
+
+ // 5. Aerodynamic Highway Coach / CityBus Body
+ G.busBody = createLoftedBodyGeo([
+  { z: -0.50, yBot: 0.14, yTop: 0.84, halfWBot: 0.42, halfWTop: 0.39, rTop: 0.34, rBot: 0.26 },
+  { z: -0.45, yBot: 0.06, yTop: 0.96, halfWBot: 0.49, halfWTop: 0.46, rTop: 0.26, rBot: 0.16 },
+  { z:  0.00, yBot: 0.05, yTop: 1.00, halfWBot: 0.50, halfWTop: 0.47, rTop: 0.24, rBot: 0.12 },
+  { z:  0.45, yBot: 0.06, yTop: 0.98, halfWBot: 0.49, halfWTop: 0.46, rTop: 0.26, rBot: 0.16 },
+  { z:  0.50, yBot: 0.12, yTop: 0.92, halfWBot: 0.45, halfWTop: 0.42, rTop: 0.30, rBot: 0.22 }
+ ]);
+
+ // 6. CNG Curved Teardrop Front Nose Cowl
+ G.cngNose = createLoftedBodyGeo([
+  { z: -0.50, yBot: 0.26, yTop: 0.62, halfWBot: 0.22, halfWTop: 0.20, rTop: 0.48, rBot: 0.45 },
+  { z: -0.30, yBot: 0.12, yTop: 0.82, halfWBot: 0.40, halfWTop: 0.36, rTop: 0.42, rBot: 0.32 },
+  { z:  0.15, yBot: 0.08, yTop: 0.94, halfWBot: 0.48, halfWTop: 0.44, rTop: 0.36, rBot: 0.22 },
+  { z:  0.50, yBot: 0.08, yTop: 0.92, halfWBot: 0.49, halfWTop: 0.46, rTop: 0.32, rBot: 0.20 }
+ ]);
+
+ // 7. Curved Rear Passenger Tub (for CNG, TomTom, Leguna, Pickup bed, Rickshaw carriage)
+ G.curvedTub = createLoftedBodyGeo([
+  { z: -0.50, yBot: 0.08, yTop: 0.94, halfWBot: 0.46, halfWTop: 0.48, rTop: 0.26, rBot: 0.22 },
+  { z:  0.00, yBot: 0.06, yTop: 0.98, halfWBot: 0.48, halfWTop: 0.50, rTop: 0.24, rBot: 0.20 },
+  { z:  0.40, yBot: 0.08, yTop: 0.96, halfWBot: 0.47, halfWTop: 0.49, rTop: 0.26, rBot: 0.22 },
+  { z:  0.50, yBot: 0.14, yTop: 0.90, halfWBot: 0.42, halfWTop: 0.44, rTop: 0.32, rBot: 0.28 }
+ ]);
+
+ // 8. Arched Canopy Hood (CNG, Rickshaw, Leguna, TomTom)
+ G.curvedCanopy = createLoftedBodyGeo([
+  { z: -0.50, yBot: 0.05, yTop: 0.72, halfWBot: 0.46, halfWTop: 0.38, rTop: 0.45, rBot: 0.15 },
+  { z: -0.10, yBot: 0.04, yTop: 0.98, halfWBot: 0.49, halfWTop: 0.40, rTop: 0.46, rBot: 0.15 },
+  { z:  0.34, yBot: 0.04, yTop: 0.96, halfWBot: 0.49, halfWTop: 0.40, rTop: 0.46, rBot: 0.15 },
+  { z:  0.50, yBot: 0.06, yTop: 0.68, halfWBot: 0.46, halfWTop: 0.36, rTop: 0.44, rBot: 0.18 }
+ ]);
+
+ // 9. Truck / Container Curved Forward-Control Cab
+ G.truckCab = createLoftedBodyGeo([
+  { z: -0.50, yBot: 0.14, yTop: 0.56, halfWBot: 0.42, halfWTop: 0.39, rTop: 0.32, rBot: 0.24 },
+  { z: -0.40, yBot: 0.06, yTop: 0.94, halfWBot: 0.49, halfWTop: 0.45, rTop: 0.26, rBot: 0.16 },
+  { z:  0.25, yBot: 0.05, yTop: 0.98, halfWBot: 0.50, halfWTop: 0.46, rTop: 0.24, rBot: 0.14 },
+  { z:  0.50, yBot: 0.06, yTop: 0.96, halfWBot: 0.49, halfWTop: 0.45, rTop: 0.24, rBot: 0.14 }
+ ]);
+
+ // 10. Truck Arched Tarp Cargo Body & Chamfered Container Body
+ G.truckCargo = createLoftedBodyGeo([
+  { z: -0.50, yBot: 0.04, yTop: 0.88, halfWBot: 0.48, halfWTop: 0.44, rTop: 0.34, rBot: 0.12 },
+  { z:  0.00, yBot: 0.04, yTop: 0.99, halfWBot: 0.49, halfWTop: 0.45, rTop: 0.36, rBot: 0.12 },
+  { z:  0.50, yBot: 0.04, yTop: 0.88, halfWBot: 0.48, halfWTop: 0.44, rTop: 0.34, rBot: 0.12 }
+ ]);
+ G.containerBody = createLoftedBodyGeo([
+  { z: -0.50, yBot: 0.02, yTop: 0.96, halfWBot: 0.48, halfWTop: 0.48, rTop: 0.14, rBot: 0.12 },
+  { z:  0.00, yBot: 0.02, yTop: 0.98, halfWBot: 0.49, halfWTop: 0.49, rTop: 0.14, rBot: 0.12 },
+  { z:  0.50, yBot: 0.02, yTop: 0.96, halfWBot: 0.48, halfWTop: 0.48, rTop: 0.14, rBot: 0.12 }
+ ]);
+
+ // 11. Bike Sculpted Fuel Tank & Seat
+ G.bikeTank = createLoftedBodyGeo([
+  { z: -0.50, yBot: 0.22, yTop: 0.72, halfWBot: 0.32, halfWTop: 0.28, rTop: 0.45, rBot: 0.40 },
+  { z: -0.10, yBot: 0.10, yTop: 0.98, halfWBot: 0.48, halfWTop: 0.42, rTop: 0.46, rBot: 0.35 },
+  { z:  0.50, yBot: 0.16, yTop: 0.68, halfWBot: 0.36, halfWTop: 0.30, rTop: 0.42, rBot: 0.35 }
+ ]);
+
+ // 12. Bus Roof AC Pod
+ const acPodShape = new THREE.Shape();
+ acPodShape.moveTo(-0.75, 0.0);
+ acPodShape.lineTo(0.75, 0.0);
+ acPodShape.lineTo(0.62, 0.28);
+ acPodShape.lineTo(-0.62, 0.28);
+ acPodShape.closePath();
+ G.busAcPod = new THREE.ExtrudeGeometry(acPodShape, {
+  depth: 2.8, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.05, bevelSegments: 2
+ });
+ G.busAcPod.center();
+ protectedGeos.add(G.busAcPod);
+
+ // 13. Shared Wheel & Trim Geometries
+ G.tireUnit = new THREE.CylinderGeometry(1, 1, 1, 20);
+ G.tireUnit.rotateZ(Math.PI / 2);
+ G.sidewallUnit = new THREE.CylinderGeometry(0.74, 0.74, 1.02, 18);
+ G.sidewallUnit.rotateZ(Math.PI / 2);
+ G.rimFaceUnit = new THREE.CylinderGeometry(0.58, 0.58, 1.05, 16);
+ G.rimFaceUnit.rotateZ(Math.PI / 2);
+ G.thinTireUnit = new THREE.TorusGeometry(0.86, 0.13, 8, 20);
+ G.thinTireUnit.rotateY(Math.PI / 2);
+ G.spokeBar = new THREE.BoxGeometry(0.03, 1.62, 0.03);
+ G.mirror = new THREE.BoxGeometry(0.14, 0.16, 0.10);
+ G.exhaust = new THREE.CylinderGeometry(0.048, 0.055, 0.28, 10);
+ G.exhaust.rotateX(Math.PI / 2);
+ G.platePlane = new THREE.PlaneGeometry(0.52, 0.14);
+ G.sidePanelPlane = new THREE.PlaneGeometry(1, 1);
+ protectedGeos.add(
+  G.tireUnit, G.sidewallUnit, G.rimFaceUnit, G.thinTireUnit,
+  G.spokeBar, G.mirror, G.exhaust, G.platePlane, G.sidePanelPlane
+ );
+
+ // --- Shared PBR Materials (Real Translucent Glass + Interior + Chrome + Trim) ---
+ T.realGlass = new THREE.MeshPhysicalMaterial({
+  color: 0x102230,
+  roughness: 0.04,
+  metalness: 0.14,
+  transparent: true,
+  opacity: 0.56,
+  clearcoat: 1.0,
+  clearcoatRoughness: 0.04,
+  reflectivity: 0.95,
+  envMapIntensity: 1.90,
+  depthWrite: false
+ });
+ T.interiorMat = new THREE.MeshStandardMaterial({ color: 0x111419, roughness: 0.90, metalness: 0.05 });
+ T.darkTrim = new THREE.MeshStandardMaterial({ color: 0x16181d, roughness: 0.58, metalness: 0.25 });
+ T.bumperMat = new THREE.MeshStandardMaterial({ color: 0x1c2026, roughness: 0.50, metalness: 0.22 });
+ T.chrome = new THREE.MeshPhysicalMaterial({ color: 0xeaf0f7, roughness: 0.10, metalness: 0.94, clearcoat: 0.7, envMapIntensity: 1.65 });
+ T.roofAcMat = new THREE.MeshStandardMaterial({ color: 0xe8edf2, roughness: 0.32, metalness: 0.24 });
+ T.grilleDark = new THREE.MeshStandardMaterial({ color: 0x0d0f13, roughness: 0.72, metalness: 0.35 });
+ T.cngCanopyMat = new THREE.MeshStandardMaterial({ color: 0x1a1e23, roughness: 0.78, metalness: 0.06 });
+ T.tarpCanvas = new THREE.MeshStandardMaterial({ color: 0x1b4d3e, roughness: 0.88, metalness: 0.02 });
+ protectedMats.add(
+  T.realGlass, T.interiorMat, T.darkTrim, T.bumperMat, T.chrome,
+  T.roofAcMat, T.grilleDark, T.cngCanopyMat, T.tarpCanvas
+ );
+
+ // --- Procedural Alloy & Steel Rim Textures ---
+ const alloyTex = getCachedCanvasTexture("traffic-alloy-rim-v2", 128, 128, (ctx) => {
+  ctx.fillStyle = "#181c22"; ctx.fillRect(0, 0, 128, 128);
+  const g = ctx.createRadialGradient(64, 64, 8, 64, 64, 60);
+  g.addColorStop(0, "#e2e8f0"); g.addColorStop(0.75, "#94a3b8"); g.addColorStop(1, "#334155");
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(64, 64, 58, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 6;
+  for (let i = 0; i < 5; i++) {
+   const a = (i / 5) * Math.PI * 2;
+   ctx.beginPath();
+   ctx.moveTo(64 + Math.cos(a) * 16, 64 + Math.sin(a) * 16);
+   ctx.lineTo(64 + Math.cos(a) * 52, 64 + Math.sin(a) * 52);
+   ctx.stroke();
+  }
+  ctx.fillStyle = "#1e293b";
+  ctx.beginPath(); ctx.arc(64, 64, 12, 0, Math.PI * 2); ctx.fill();
+ });
+ sharedTextures.add(alloyTex);
+ T.alloyRim = new THREE.MeshStandardMaterial({ map: alloyTex, roughness: 0.22, metalness: 0.88, envMapIntensity: 1.45 });
+ protectedMats.add(T.alloyRim);
+
+ const steelRimTex = getCachedCanvasTexture("traffic-steel-rim-v2", 128, 128, (ctx) => {
+  ctx.fillStyle = "#475569"; ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(64, 64, 48, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = "#0f172a";
+  for (let i = 0; i < 6; i++) {
+   const a = (i / 6) * Math.PI * 2;
+   ctx.beginPath(); ctx.arc(64 + Math.cos(a) * 34, 64 + Math.sin(a) * 34, 6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = "#94a3b8";
+  ctx.beginPath(); ctx.arc(64, 64, 14, 0, Math.PI * 2); ctx.fill();
+ });
+ sharedTextures.add(steelRimTex);
+ T.steelRim = new THREE.MeshStandardMaterial({ map: steelRimTex, roughness: 0.40, metalness: 0.68 });
+ protectedMats.add(T.steelRim);
+
+ // --- Authentic Bangladeshi Truck Art Texture ---
+ const truckArtTex = getCachedCanvasTexture("ctg-truck-art-v2", 512, 256, (ctx) => {
+  ctx.fillStyle = "#0b5d3b"; ctx.fillRect(0, 0, 512, 256);
+  ctx.fillStyle = "#b91c1c"; ctx.fillRect(10, 10, 492, 236);
+  ctx.strokeStyle = "#facc15"; ctx.lineWidth = 8; ctx.strokeRect(14, 14, 484, 228);
+  ctx.fillStyle = "#facc15";
+  for (let x = 22; x < 480; x += 28) {
+   ctx.beginPath(); ctx.moveTo(x, 22); ctx.lineTo(x + 14, 42); ctx.lineTo(x + 28, 22); ctx.fill();
+   ctx.beginPath(); ctx.moveTo(x, 234); ctx.lineTo(x + 14, 214); ctx.lineTo(x + 28, 234); ctx.fill();
+  }
+  for (const cx of [86, 426]) {
+   ctx.fillStyle = "#ec4899";
+   for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    ctx.beginPath(); ctx.arc(cx + Math.cos(a) * 24, 128 + Math.sin(a) * 24, 12, 0, Math.PI * 2); ctx.fill();
+   }
+   ctx.fillStyle = "#fde047";
+   ctx.beginPath(); ctx.arc(cx, 128, 16, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = "#064e3b"; ctx.fillRect(136, 66, 240, 124);
+  ctx.strokeStyle = "#fde047"; ctx.lineWidth = 4; ctx.strokeRect(138, 68, 236, 120);
+  ctx.fillStyle = "#fef08a";
+  ctx.font = "bold 32px 'Noto Sans Bengali',sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("মায়ের দোয়া পরিবহন", 256, 108);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 20px 'Noto Sans Bengali',sans-serif";
+  ctx.fillText("আল্লাহ সর্বশক্তিমান • চট্টগ্রাম", 256, 152);
+ });
+ sharedTextures.add(truckArtTex);
+ T.truckArt = new THREE.MeshStandardMaterial({ map: truckArtTex, roughness: 0.40, metalness: 0.14 });
+ protectedMats.add(T.truckArt);
+
+ // --- Chattogram Rickshaw Hood Art Texture ---
+ const rickArtTex = getCachedCanvasTexture("ctg-rickshaw-hood-v2", 256, 256, (ctx) => {
+  ctx.fillStyle = "#dc2626"; ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = "#1d4ed8"; ctx.fillRect(14, 14, 228, 228);
+  ctx.strokeStyle = "#facc15"; ctx.lineWidth = 6; ctx.strokeRect(18, 18, 220, 220);
+  ctx.fillStyle = "#16a34a";
+  ctx.beginPath(); ctx.arc(128, 130, 62, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#f43f5e";
+  for (let k = 0; k < 10; k++) {
+   const a = (k / 10) * Math.PI * 2;
+   ctx.beginPath(); ctx.arc(128 + Math.cos(a) * 44, 130 + Math.sin(a) * 44, 14, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = "#fde047";
+  ctx.beginPath(); ctx.arc(128, 130, 22, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 20px 'Noto Sans Bengali',sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("চট্টগ্রাম", 128, 226);
+ });
+ sharedTextures.add(rickArtTex);
+ T.rickshawArt = new THREE.MeshStandardMaterial({ map: rickArtTex, roughness: 0.52, metalness: 0.08 });
+ protectedMats.add(T.rickshawArt);
+
+ // --- Corrugated Chattogram Port Container Texture ---
+ const contTex = getCachedCanvasTexture("ctg-container-corrugated-v2", 512, 256, (ctx) => {
+  ctx.fillStyle = "#8f2424"; ctx.fillRect(0, 0, 512, 256);
+  for (let x = 0; x < 512; x += 16) {
+   ctx.fillStyle = "rgba(0,0,0,0.28)"; ctx.fillRect(x, 0, 6, 256);
+   ctx.fillStyle = "rgba(255,255,255,0.10)"; ctx.fillRect(x + 6, 0, 3, 256);
+  }
+  ctx.fillStyle = "rgba(255,255,255,0.92)";
+  ctx.font = "bold 28px sans-serif";
+  ctx.fillText("CHITTAGONG PORT • 40FT", 34, 92);
+  ctx.font = "bold 18px sans-serif";
+  ctx.fillStyle = "#fde047";
+  ctx.fillText("BANGLADESH CONTAINER LOGISTICS", 34, 128);
+ });
+ sharedTextures.add(contTex);
+ T.containerSide = new THREE.MeshStandardMaterial({ map: contTex, roughness: 0.54, metalness: 0.44 });
+ protectedMats.add(T.containerSide);
+
+ // --- Authentic Chattogram Bus & Coach Liveries ---
+ function makeBusSideLivery(key, topCol, botCol, stripeCol, accentCol, brandBn, subBn) {
+  const tex = getCachedCanvasTexture(key, 512, 256, (ctx) => {
+   ctx.clearRect(0, 0, 512, 256);
+   ctx.fillStyle = topCol; ctx.fillRect(0, 0, 512, 34);
+   ctx.fillStyle = botCol; ctx.fillRect(0, 126, 512, 130);
+   ctx.fillStyle = topCol; ctx.fillRect(0, 34, 24, 92); ctx.fillRect(488, 34, 24, 92);
+   ctx.fillStyle = "#0f172a";
+   for (let x = 24; x < 488; x += 64) {
+    ctx.fillRect(x, 34, 7, 92);
+   }
+   ctx.fillStyle = "rgba(12, 28, 44, 0.72)";
+   ctx.fillRect(24, 36, 464, 88);
+   ctx.fillStyle = stripeCol; ctx.fillRect(0, 138, 512, 24);
+   ctx.fillStyle = accentCol; ctx.fillRect(0, 164, 512, 7);
+   ctx.strokeStyle = "rgba(15,23,42,0.45)"; ctx.lineWidth = 2;
+   for (let x = 90; x < 430; x += 78) ctx.strokeRect(x, 184, 72, 56);
+   ctx.fillStyle = "#ffffff";
+   ctx.font = "bold 26px 'Noto Sans Bengali',sans-serif";
+   ctx.textAlign = "center";
+   ctx.fillText(brandBn, 256, 206);
+   ctx.fillStyle = accentCol;
+   ctx.font = "bold 15px 'Noto Sans Bengali',sans-serif";
+   ctx.fillText(subBn, 256, 232);
+  });
+  sharedTextures.add(tex);
+  const mat = new THREE.MeshPhysicalMaterial({
+   map: tex, transparent: true, alphaTest: 0.05,
+   roughness: 0.24, metalness: 0.28, clearcoat: 0.78, clearcoatRoughness: 0.10
+  });
+  protectedMats.add(mat);
+  return mat;
+ }
+
+ T.cityBusLiveries = [
+  makeBusSideLivery("ctg-citybus-green-v2", "#0f5e34", "#14532d", "#dc2626", "#facc15", "চট্টগ্রাম মেট্রো সার্ভিস", "৮ নং • নিউ মার্কেট - জিইসি - অক্সিজেন"),
+  makeBusSideLivery("ctg-citybus-red-v2", "#991b1b", "#b91c1c", "#fef3c7", "#facc15", "চট্টগ্রাম সিটি স্পেশাল", "১০ নং • পতেঙ্গা - টাইগারপাস - বহদ্দারহাট")
+ ];
+ T.coachLiveries = [
+  makeBusSideLivery("ctg-coach-hanif-v2", "#f8fafc", "#e2e8f0", "#b91c1c", "#d4af37", "হানিফ এন্টারপ্রাইজ", "এসি কোচ • ঢাকা - চট্টগ্রাম - কক্সবাজার"),
+  makeBusSideLivery("ctg-coach-salam-v2", "#1e3a8a", "#172554", "#e2e8f0", "#facc15", "এস. আলম সার্ভিস", "সুপার ডিলাক্স • চট্টগ্রাম - কক্সবাজার"),
+  makeBusSideLivery("ctg-coach-saudia-v2", "#78350f", "#fef3c7", "#7f1d1d", "#d4af37", "সৌদিয়া পরিবহন", "এসি বিজনেস ক্লাস • চট্টগ্রাম")
+ ];
+
+ // --- Leguna Side Route Banner ---
+ const legunaTex = getCachedCanvasTexture("ctg-leguna-side-v2", 256, 64, (ctx) => {
+  ctx.fillStyle = "#0f766e"; ctx.fillRect(0, 0, 256, 64);
+  ctx.fillStyle = "#facc15"; ctx.fillRect(0, 0, 256, 12); ctx.fillRect(0, 52, 256, 12);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 20px 'Noto Sans Bengali',sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("জিইসি - চকবাজার - বহদ্দারহাট", 128, 33);
+ });
+ sharedTextures.add(legunaTex);
+ T.legunaSide = new THREE.MeshStandardMaterial({ map: legunaTex, roughness: 0.40, metalness: 0.15 });
+ protectedMats.add(T.legunaSide);
+
+ // --- CNG Front Brand Sticker ---
+ const cngBannerTex = getCachedCanvasTexture("ctg-cng-banner-v2", 256, 64, (ctx) => {
+  ctx.fillStyle = "#0f7a3e"; ctx.fillRect(0, 0, 256, 64);
+  ctx.strokeStyle = "#facc15"; ctx.lineWidth = 4; ctx.strokeRect(3, 3, 250, 58);
+  ctx.fillStyle = "#fef08a";
+  ctx.font = "bold 24px 'Noto Sans Bengali',sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("চট্টগ্রাম সিএনজি", 128, 33);
+ });
+ sharedTextures.add(cngBannerTex);
+ T.cngBanner = new THREE.MeshStandardMaterial({ map: cngBannerTex, roughness: 0.42 });
+ protectedMats.add(T.cngBanner);
+
+ // --- Ambulance Side Texture ---
+ const ambSideTex = getCachedCanvasTexture("ctg-ambulance-side-v2", 512, 256, (ctx) => {
+  ctx.fillStyle = "#f8fafc"; ctx.fillRect(0, 0, 512, 256);
+  ctx.fillStyle = "#dc2626"; ctx.fillRect(0, 134, 512, 34);
+  ctx.fillStyle = "#1d4ed8"; ctx.fillRect(0, 170, 512, 10);
+  ctx.fillStyle = "#dc2626";
+  ctx.fillRect(236, 40, 40, 74);
+  ctx.fillRect(219, 57, 74, 40);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 22px sans-serif";
+  ctx.fillText("EMERGENCY AMBULANCE", 132, 158);
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "bold 20px 'Noto Sans Bengali',sans-serif";
+  ctx.fillText("চট্টগ্রাম মেডিকেল জরুরী সেবা", 142, 214);
+ });
+ sharedTextures.add(ambSideTex);
+ T.ambSide = new THREE.MeshPhysicalMaterial({ map: ambSideTex, roughness: 0.20, metalness: 0.25, clearcoat: 0.88 });
+ protectedMats.add(T.ambSide);
+}
+
+function createTrafficWheel(radius, width, style = "alloy") {
+ ensureSculptedTrafficAssets();
+ const G = SCULPTED_TRAFFIC_CACHE.geos;
+ const T = SCULPTED_TRAFFIC_CACHE.mats;
+ const wg = new THREE.Group();
+ if (style === "spoked") {
+  const tire = new THREE.Mesh(G.thinTireUnit, rubber);
+  tire.scale.set(1, radius, radius);
+  wg.add(tire);
+  for (let k = 0; k < 3; k++) {
+   const sp = new THREE.Mesh(G.spokeBar, T.chrome);
+   sp.rotation.x = (k / 3) * Math.PI;
+   sp.scale.set(1, radius, 1);
+   wg.add(sp);
+  }
+  const hub = new THREE.Mesh(G.rimFaceUnit, T.chrome);
+  hub.scale.set(width * 1.4, radius * 0.22, radius * 0.22);
+  wg.add(hub);
+  return wg;
+ }
+ const tire = new THREE.Mesh(G.tireUnit, rubber);
+ tire.scale.set(width, radius, radius);
+ tire.castShadow = true;
+ wg.add(tire);
+ const sidewall = new THREE.Mesh(G.sidewallUnit, T.darkTrim);
+ sidewall.scale.set(width, radius, radius);
+ wg.add(sidewall);
+ const rimMat = (style === "steel") ? T.steelRim : T.alloyRim;
+ const rim = new THREE.Mesh(G.rimFaceUnit, rimMat);
+ rim.scale.set(width, radius, radius);
+ wg.add(rim);
+ return wg;
+}
+
+const CTG_PLATE_SUFFIXES = ["১১-৪৭২৯", "১৩-৮৫১২", "১৫-২৩৯৪", "১৭-৬১০৮", "১৯-৩৪৭৬", "১২-৯৮৪১"];
+function attachTrafficBDPlate(parent, vType, w, l, yFront = 0.34, yRear = 0.46, zFrontOff = 0.095, zRearOff = 0.095) {
+ ensureSculptedTrafficAssets();
+ const isComm = ["CNG", "BUS", "CITYBUS", "LEGUNA", "TRUCK", "CONTAINER", "PICKUP", "TOMTOM", "CHANDER_GARI"].includes(vType);
+ const isGov = (vType === "AMBULANCE");
+ const bg = isGov ? "#0f2957" : (isComm ? "#14532d" : "#f8fafc");
+ const fg = (isGov || isComm) ? "#ffffff" : "#111827";
+ const prefix = vType === "CNG" ? "চট্ট মেট্রো-থ" : (isComm ? "চট্ট মেট্রো-ব" : (vType === "BIKE" ? "চট্ট মেট্রো-ল" : "চট্ট মেট্রো-গ"));
+ const suf = CTG_PLATE_SUFFIXES[Math.floor(Math.random() * CTG_PLATE_SUFFIXES.length)];
+ const plateNum = `${prefix} ${suf}`;
+ const tex = getCachedCanvasTexture("bd-traf-plate2:" + plateNum + bg, 256, 64, (ctx) => {
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, 256, 64);
+  ctx.strokeStyle = fg; ctx.lineWidth = 4; ctx.strokeRect(3, 3, 250, 58);
+  ctx.fillStyle = fg; ctx.font = "bold 23px 'Noto Sans Bengali',sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(plateNum, 128, 33);
+ });
+ sharedTextures.add(tex);
+ const mat = getCachedCanvasMaterial("bd-traf-plate2:" + plateNum + bg, tex);
+ protectedMats.add(mat);
+ const pGeo = SCULPTED_TRAFFIC_CACHE.geos.platePlane;
+ if (vType !== "BIKE") {
+  const frontP = new THREE.Mesh(pGeo, mat);
+  frontP.rotation.y = Math.PI;
+  frontP.position.set(0, yFront, -l * 0.5 - zFrontOff);
+  parent.add(frontP);
+ }
+ const rearP = new THREE.Mesh(pGeo, mat);
+ rearP.position.set(0, yRear, l * 0.5 + zRearOff);
+ parent.add(rearP);
+}
+
+function createTrafficVehicle(type,laneOffset,z,direction=1,useFlyover=false){
+ ensureSculptedTrafficAssets();
+ const G=SCULPTED_TRAFFIC_CACHE.geos;
+ const T=SCULPTED_TRAFFIC_CACHE.mats;
+ const group=new THREE.Group();
+ group.userData.ultraSculpted=true;
+
+ const detailGroup=new THREE.Group();
+ group.add(detailGroup);
+
+ // True-to-life proportions matching the 4.75m player sedan
+ let w=1.96,h=1.44,l=4.55;
  let color=trafficColors[Math.floor(Math.random()*trafficColors.length)];
+ let finish="gloss";
 
  if(type==="CNG"){
-  w=1.45;h=1.55;l=2.65;color=0x1f7a48;
- }else if(type==="BUS"||type==="CITYBUS"){
-  w=2.55;h=3.2;l=8.4;color=type==="CITYBUS"?0x17603a:0xd4ad32;
+  w=1.44;h=1.66;l=2.65;color=0x0f7a3e;finish="commercial";
+ }else if(type==="CITYBUS"){
+  w=2.48;h=3.05;l=8.40;color=0x14532d;finish="commercial";
+ }else if(type==="BUS"){
+  w=2.52;h=3.35;l=9.60;color=0xf1f5f9;finish="gloss";
  }else if(type==="LEGUNA"){
-  w=1.75;h=1.78;l=4.25;color=0x0f766e;
+  w=1.76;h=1.88;l=4.30;color=0x0f766e;finish="commercial";
  }else if(type==="TOMTOM"){
-  w=1.48;h=1.72;l=2.75;color=0x17603a;
+  w=1.36;h=1.70;l=2.70;
+  const tomColors=[0xb91c1c,0x1d4ed8,0x0f7a3e];
+  color=tomColors[Math.floor(Math.random()*tomColors.length)];
+  finish="commercial";
  }else if(type==="CONTAINER"){
-  w=2.65;h=2.85;l=11.8;color=0x5d6963;
+  w=2.54;h=3.25;l=11.80;color=0x1e3a8a;finish="commercial";
  }else if(type==="BIKE"){
-  w=.78;h=.92;l=2.05;color=0x1c1c1c;
+  w=0.78;h=1.12;l=2.08;
+  const bikeCols=[0x18181b,0xb91c1c,0x1d4ed8];
+  color=bikeCols[Math.floor(Math.random()*bikeCols.length)];
+  finish="gloss";
  }else if(type==="RICKSHAW"){
-  w=1.42;h=1.65;l=2.55;color=0x17693d;
+  w=1.18;h=1.62;l=2.35;color=0xb91c1c;finish="commercial";
  }else if(type==="TRUCK"){
-  w=2.55;h=2.75;l=7.2;color=0x5d6963;
+  w=2.46;h=2.95;l=7.40;
+  const truckCols=[0x1d4ed8,0x15803d,0xb91c1c];
+  color=truckCols[Math.floor(Math.random()*truckCols.length)];
+  finish="commercial";
  }else if(type==="PICKUP"){
-  w=2.0;h=1.1;l=4.4;color=0x2d4b6e;
+  w=1.98;h=1.68;l=4.85;color=0xf1f5f9;finish="gloss";
  }else if(type==="CHANDER_GARI"){
-  w=2.04;h=1.45;l=4.55;color=0x1e4d2b;
+  w=1.98;h=1.90;l=4.55;color=0x1e4d2b;finish="commercial";
  }else if(type==="MICROBUS"||type==="AMBULANCE"){
-  w=2.05;h=1.85;l=4.75;color=type==="AMBULANCE"?0xf5f5f5:0xd8d8d8;
+  w=1.98;h=1.92;l=4.78;
+  const microCols=[0xf1f5f9,0xcbd5e1,0x1e293b];
+  color=type==="AMBULANCE"?0xf8fafc:microCols[Math.floor(Math.random()*microCols.length)];
+  finish="gloss";
  }
 
- const paint=getTrafficPaintMat(color);
- addBox(group,w,h,l,paint,0,h/2,0);
+ const paint=getTrafficPaintMat(color,finish);
+ const radius=(type==="BUS"||type==="CITYBUS"||type==="TRUCK"||type==="CONTAINER")?0.52:(type==="RICKSHAW"||type==="BIKE"?0.33:0.35);
 
- if(type==="CHANDER_GARI"){
-  addBox(group,w*.90,.14,l*.62,M.tarpGreen,0,h+.52,0.5);
-  addBox(group,w*.86,.48,.08,M.glass,0,h+.24,-0.8);
- }else if(type==="AMBULANCE"){
-  addBox(group,w*1.01,.28,l*0.98,M.red,0,h*.55,0);
-  const b1=addBox(group,.4,.18,.25,M.policeBeaconRed,-.4,h+.18,-.8);
-  const b2=addBox(group,.4,.18,.25,M.policeBeaconBlue,.4,h+.18,-.8);
-  policeCarLights.push({blue:b2,red:b1});
- }else if(type==="CAR"){
-  addBox(group,w*.82,.75,l*.55,M.glass,0,h+.3,0);
- }else if(type==="MICROBUS"){
-  addBox(group,w*.88,.65,l*.78,M.glass,0,h+.12,0);
- }else if(type==="LEGUNA"){
-  // Chattogram Leguna / Tempo: cab + yellow stripe + canopy + roof rack
-  addBox(group,w*.88,.55,1.2,M.glass,0,h*0.72,-l*0.32);
-  addBox(group,w*1.02,.16,l*.98,M.yellow,0,h*0.48,0);
-  addBox(group,w*.92,.58,l*.58,M.tarpBlue,0,h+0.15,0.45);
-  addBox(group,w*.82,.08,l*.52,M.steel,0,h+0.48,0.45);
-  addBox(group,.12,.5,.12,M.steel,-w*0.44,h*0.8,l*0.45);
-  addBox(group,.12,.5,.12,M.steel,w*0.44,h*0.8,l*0.45);
- }else if(type==="CNG"){
-  // Authentic Chattogram Green CNG Auto-rickshaw with yellow hood & side wire-mesh bars
-  addBox(group,w*.88,.76,l*.68,M.yellow,0,h+.24,0.12);
-  addBox(group,w*.84,.48,.08,M.glass,0,.95,-l/2-.02);
-  for(const side of [-1,1]){
-   for(let b=-1;b<=1;b++){
-    addBox(group,.03,.64,.03,M.black,side*(w*.44),h+.18,b*0.36);
+ if(type==="CAR"){
+  const body=new THREE.Mesh(G.carBody,paint);
+  body.scale.set(w,0.72,l);
+  body.position.set(0,0.22,0);
+  body.castShadow=true;body.receiveShadow=true;
+  group.add(body);
+
+  addBox(group,w*0.66,0.38,l*0.36,T.interiorMat,0,1.02,0.08,false);
+  const cabin=new THREE.Mesh(G.carCabin,T.realGlass);
+  cabin.scale.set(w*0.86,0.60,l*0.54);
+  cabin.position.set(0,0.84,0.10);
+  group.add(cabin);
+
+  const roof=new THREE.Mesh(G.carRoof,paint);
+  roof.scale.set(w*0.72,0.07,l*0.30);
+  roof.position.set(0,1.40,0.12);
+  group.add(roof);
+
+  for(const s of[-1,1]){
+   addBox(group,0.04,0.48,0.08,T.darkTrim,s*w*0.37,1.14,0.08,false);
+   const aPil=addBox(group,0.04,0.56,0.05,paint,s*w*0.36,1.12,-0.44,false);
+   aPil.rotation.x=-0.52;
+   const cPil=addBox(group,0.04,0.54,0.07,paint,s*w*0.36,1.12,0.68,false);
+   cPil.rotation.x=0.55;
+   const mir=new THREE.Mesh(G.mirror,paint);
+   mir.position.set(s*w*0.49,0.94,-l*0.14);
+   detailGroup.add(mir);
+   const ex=new THREE.Mesh(G.exhaust,T.chrome);
+   ex.position.set(s*w*0.28,0.24,l*0.49);
+   detailGroup.add(ex);
+   addBox(detailGroup,0.03,0.05,l*0.56,T.darkTrim,s*w*0.495,0.60,0,false);
+  }
+  addBox(detailGroup,w*0.86,0.16,0.14,T.bumperMat,0,0.32,-l*0.47,false);
+  addBox(detailGroup,w*0.86,0.16,0.14,T.bumperMat,0,0.32,l*0.47,false);
+  addBox(detailGroup,w*0.44,0.15,0.05,T.grilleDark,0,0.48,-l*0.495,false);
+  addBox(detailGroup,w*0.46,0.03,0.06,T.chrome,0,0.53,-l*0.50,false);
+  attachTrafficBDPlate(detailGroup,type,w,l,0.30,0.46,0.07,0.07);
+
+ }else if(type==="MICROBUS"||type==="AMBULANCE"){
+  const body=new THREE.Mesh(G.microbusBody,paint);
+  body.scale.set(w,h*0.88,l);
+  body.position.set(0,0.24,0);
+  body.castShadow=true;body.receiveShadow=true;
+  group.add(body);
+
+  addBox(group,w*0.76,0.50,l*0.64,T.interiorMat,0,1.30,0.14,false);
+  addBox(group,w*0.84,0.54,0.06,T.realGlass,0,1.40,-l*0.445,false);
+  for(const s of[-1,1]){
+   for(let wi=0;wi<3;wi++){
+    addBox(group,0.04,0.48,l*0.18,T.realGlass,s*w*0.485,1.38,-0.55+wi*1.05,false);
    }
-   addBox(group,.03,.03,l*.58,M.black,side*(w*.44),h+.18,0.1);
+   addBox(group,0.045,0.52,0.09,T.darkTrim,s*w*0.488,1.38,-0.02,false);
+   addBox(group,0.045,0.52,0.09,T.darkTrim,s*w*0.488,1.38,1.02,false);
+   const mir=new THREE.Mesh(G.mirror,T.darkTrim);
+   mir.position.set(s*w*0.52,1.24,-l*0.34);
+   detailGroup.add(mir);
   }
- }else if(type==="RICKSHAW"){
-  // Colorful Chattogram Rickshaw Canopy
-  const canopyPalette=[0xd92626,0x1d4ed8,0xd97706,0x15803d,0x9333ea];
-  const canopyMat=getTrafficPaintMat(canopyPalette[Math.floor(Math.random()*canopyPalette.length)]);
-  addBox(group,w*.86,.78,l*.62,canopyMat,0,h+.25,0.15);
-  addBox(group,w*.90,.09,l*.66,M.gold,0,h+.64,0.15);
- }else if(type==="TOMTOM"){
-  addBox(group,w*.84,.78,l*.66,M.black,0,h+.25,0);
-  addBox(group,w*.82,.46,.08,M.glass,0,.9,-l/2-.02);
-  addBox(group,w*.78,.08,l*.68,M.trainRed,0,h+.67,0);
-  addBox(group,w*.8,.08,.1,M.trainGold,0,h+.25,l*.34);
+  addBox(detailGroup,w*0.90,0.18,0.14,T.bumperMat,0,0.32,-l*0.48,false);
+  addBox(detailGroup,w*0.90,0.18,0.14,T.bumperMat,0,0.32,l*0.48,false);
+  addBox(detailGroup,w*0.48,0.16,0.05,T.chrome,0,0.68,-l*0.495,false);
+  if(type==="AMBULANCE"){
+   for(const s of[-1,1]){
+    const p=new THREE.Mesh(G.sidePanelPlane,T.ambSide);
+    p.scale.set(l*0.68,0.88,1);
+    p.rotation.y=s>0?Math.PI/2:-Math.PI/2;
+    p.position.set(s*(w*0.502),0.88,0.22);
+    group.add(p);
+   }
+   const b1=addBox(group,0.38,0.16,0.24,M.policeBeaconRed,-0.36,h+0.12,-0.95,false);
+   const b2=addBox(group,0.38,0.16,0.24,M.policeBeaconBlue,0.36,h+0.12,-0.95,false);
+   policeCarLights.push({blue:b2,red:b1});
+  }
+  attachTrafficBDPlate(detailGroup,type,w,l,0.32,0.48,0.075,0.075);
+
+ }else if(type==="CNG"){
+  const nose=new THREE.Mesh(G.cngNose,paint);
+  nose.scale.set(w*0.80,0.94,l*0.38);
+  nose.position.set(0,0.20,-l*0.31);
+  nose.castShadow=true;
+  group.add(nose);
+
+  const tub=new THREE.Mesh(G.curvedTub,paint);
+  tub.scale.set(w*0.96,0.68,l*0.62);
+  tub.position.set(0,0.22,l*0.18);
+  tub.castShadow=true;
+  group.add(tub);
+
+  const canopy=new THREE.Mesh(G.curvedCanopy,T.cngCanopyMat);
+  canopy.scale.set(w*0.94,0.88,l*0.72);
+  canopy.position.set(0,0.88,l*0.12);
+  canopy.castShadow=true;
+  group.add(canopy);
+  addBox(group,w*0.92,0.07,l*0.62,M.yellow,0,0.92,l*0.14,false);
+
+  addBox(group,w*0.74,0.44,0.05,T.realGlass,0,1.08,-l*0.35,false);
+  const cngBan=new THREE.Mesh(G.sidePanelPlane,T.cngBanner);
+  cngBan.scale.set(0.68,0.16,1);
+  cngBan.rotation.y=Math.PI;
+  cngBan.position.set(0,1.34,-l*0.355);
+  group.add(cngBan);
+  addBox(detailGroup,0.32,0.14,0.48,paint,0,0.52,-l*0.38,false);
+  addBox(detailGroup,0.22,0.22,0.08,T.chrome,0,0.72,-l*0.49,false);
+  for(const s of[-1,1]){
+   for(let b=-1;b<=1;b++){
+    addBox(detailGroup,0.03,0.60,0.03,T.darkTrim,s*(w*0.45),1.18,0.14+b*0.34,false);
+   }
+   addBox(detailGroup,0.03,0.03,l*0.54,T.darkTrim,s*(w*0.45),1.18,0.14,false);
+   const mir=new THREE.Mesh(G.mirror,T.darkTrim);
+   mir.position.set(s*w*0.47,1.22,-l*0.34);
+   detailGroup.add(mir);
+  }
+  addBox(detailGroup,w*0.86,0.10,0.09,T.chrome,0,0.34,l*0.49,false);
+  attachTrafficBDPlate(detailGroup,type,w,l,0.36,0.44,0.06,0.06);
+
  }else if(type==="BUS"||type==="CITYBUS"){
-  addBox(group,w*.86,1.0,l*.82,M.glass,0,h+.06,0);
-  for(let i=0;i<6;i++){
-   addBox(group,.05,.85,.08,M.black,-w*.4+i*w*.16,h+.1,-l*.45);
+  const body=new THREE.Mesh(G.busBody,paint);
+  body.scale.set(w,h*0.92,l);
+  body.position.set(0,0.34,0);
+  body.castShadow=true;body.receiveShadow=true;
+  group.add(body);
+
+  addBox(group,w*0.82,1.10,l*0.84,T.interiorMat,0,2.16,0,false);
+  addBox(group,w*0.88,1.06,0.07,T.realGlass,0,2.24,-l*0.485,false);
+
+  const liveryPool=(type==="CITYBUS")?T.cityBusLiveries:T.coachLiveries;
+  const sideMat=liveryPool[Math.floor(Math.random()*liveryPool.length)];
+  for(const s of[-1,1]){
+   const sp=new THREE.Mesh(G.sidePanelPlane,sideMat);
+   sp.scale.set(l*0.90,h*0.74,1);
+   sp.rotation.y=s>0?Math.PI/2:-Math.PI/2;
+   sp.position.set(s*(w*0.502),1.82,0.02);
+   group.add(sp);
   }
-  if(type==="CITYBUS"||type==="BUS"){
-   const ctgRoutes=[
-    "৮ নং বাস • নিউ মার্কেট - জিইসি - অক্সিজেন",
-    "১০ নং বাস • পতেঙ্গা - টাইগারপাস - কালুরঘাট",
-    "মেট্রো প্রভাতি • কোতোয়ালী - বহদ্দারহাট",
-    "সোনার বাংলা / হানিফ এসি কোচ • চট্টগ্রাম"
-   ];
-   const chosenRoute=ctgRoutes[Math.floor(Math.random()*ctgRoutes.length)];
-   const routeTex=getCachedCanvasTexture("ctg-bus-route:"+chosenRoute,768,128,(ctx)=>{
-    ctx.fillStyle=type==="BUS"?"#382108":"#0b4b2b";ctx.fillRect(0,0,768,128);
-    ctx.strokeStyle="#d4af37";ctx.lineWidth=8;ctx.strokeRect(5,5,758,118);
-    ctx.fillStyle="#fff4d0";ctx.font="bold 38px 'Noto Sans Bengali',sans-serif";
-    ctx.textAlign="center";ctx.textBaseline="middle";
-    ctx.fillText(chosenRoute,384,66);
-   });
-   const routeMat=getCachedCanvasMaterial("ctg-bus-route:"+chosenRoute,routeTex);
-   // Front board (-Z)
-   addBox(group,w*.78,.3,.08,M.trainGreen,0,h+.55,-l*.5-.04);
-   addBox(group,w*.72,.04,.02,M.trainGold,0,h+.55,-l*.5-.09);
-   const frontBoard=new THREE.Mesh(cityBusBoardGeo,routeMat);
-   frontBoard.rotation.y=Math.PI;
-   frontBoard.position.set(0,h+.55,-l/2-.075);
-   group.add(frontBoard);
-   // Rear board (+Z) facing outward for player behind bus
-   addBox(group,w*.78,.3,.08,M.trainGreen,0,h+.55,l*.5+.04);
-   addBox(group,w*.72,.04,.02,M.trainGold,0,h+.55,l*.5+.09);
-   const rearBoard=new THREE.Mesh(cityBusBoardGeo,routeMat);
-   rearBoard.position.set(0,h+.55,l/2+.075);
-   group.add(rearBoard);
+
+  addBox(detailGroup,w*0.94,0.26,0.14,T.bumperMat,0,0.42,-l*0.49,false);
+  addBox(detailGroup,w*0.94,0.26,0.14,T.bumperMat,0,0.42,l*0.49,false);
+  addBox(detailGroup,w*0.70,0.40,0.05,T.grilleDark,0,0.92,l*0.495,false);
+
+  if(type==="BUS"){
+   const ac=new THREE.Mesh(G.busAcPod,T.roofAcMat);
+   ac.position.set(0,h+0.12,-0.35);
+   ac.castShadow=true;
+   group.add(ac);
   }
- }else if(type==="TRUCK"||type==="PICKUP"||type==="CONTAINER"){
+  for(const s of[-1,1]){
+   addBox(detailGroup,0.26,0.05,0.05,T.chrome,s*w*0.53,2.35,-l*0.48,false);
+   const mir=new THREE.Mesh(G.mirror,T.darkTrim);
+   mir.scale.set(1.2,1.8,1.1);
+   mir.position.set(s*w*0.58,2.22,-l*0.48);
+   detailGroup.add(mir);
+   addBox(detailGroup,0.42,0.34,0.06,M.black,s*w*0.36,0.26,l*0.49,false);
+  }
+
+  const ctgRoutes=[
+   "৮ নং বাস • নিউ মার্কেট - জিইসি - অক্সিজেন",
+   "১০ নং বাস • পতেঙ্গা - টাইগারপাস - কালুরঘাট",
+   "হানিফ এসি কোচ • চট্টগ্রাম - ঢাকা",
+   "এস. আলম • চট্টগ্রাম - কক্সবাজার"
+  ];
+  const chosenRoute=ctgRoutes[Math.floor(Math.random()*ctgRoutes.length)];
+  const routeTex=getCachedCanvasTexture("ctg-bus-route:"+chosenRoute,768,128,(ctx)=>{
+   ctx.fillStyle=type==="BUS"?"#382108":"#0b4b2b";ctx.fillRect(0,0,768,128);
+   ctx.strokeStyle="#d4af37";ctx.lineWidth=8;ctx.strokeRect(5,5,758,118);
+   ctx.fillStyle="#fff4d0";ctx.font="bold 38px 'Noto Sans Bengali',sans-serif";
+   ctx.textAlign="center";ctx.textBaseline="middle";
+   ctx.fillText(chosenRoute,384,66);
+  });
+  sharedTextures.add(routeTex);
+  const routeMat=getCachedCanvasMaterial("ctg-bus-route:"+chosenRoute,routeTex);
+  protectedMats.add(routeMat);
+  const frontBoard=new THREE.Mesh(cityBusBoardGeo,routeMat);
+  frontBoard.rotation.y=Math.PI;
+  frontBoard.position.set(0,h-0.25,-l*0.5-0.03);
+  group.add(frontBoard);
+  const rearBoard=new THREE.Mesh(cityBusBoardGeo,routeMat);
+  rearBoard.position.set(0,h-0.25,l*0.5+0.03);
+  group.add(rearBoard);
+  attachTrafficBDPlate(detailGroup,type,w,l,0.44,0.52,0.075,0.075);
+
+ }else if(type==="LEGUNA"){
+  const cab=new THREE.Mesh(G.truckCab,paint);
+  cab.scale.set(w*0.92,1.25,1.45);
+  cab.position.set(0,0.32,-l*0.32);
+  cab.castShadow=true;
+  group.add(cab);
+  addBox(group,w*0.80,0.50,0.06,T.realGlass,0,1.26,-l*0.47,false);
+  const rearTub=new THREE.Mesh(G.curvedTub,paint);
+  rearTub.scale.set(w*0.94,0.72,l*0.64);
+  rearTub.position.set(0,0.30,l*0.16);
+  rearTub.castShadow=true;
+  group.add(rearTub);
+  const canopy=new THREE.Mesh(G.curvedCanopy,M.tarpBlue);
+  canopy.scale.set(w*0.92,0.76,l*0.62);
+  canopy.position.set(0,0.98,l*0.16);
+  canopy.castShadow=true;
+  group.add(canopy);
+  for(const s of[-1,1]){
+   const lb=new THREE.Mesh(G.sidePanelPlane,T.legunaSide);
+   lb.scale.set(l*0.58,0.28,1);
+   lb.rotation.y=s>0?Math.PI/2:-Math.PI/2;
+   lb.position.set(s*(w*0.476),0.82,l*0.16);
+   group.add(lb);
+  }
+  addBox(detailGroup,w*0.80,0.07,l*0.52,T.chrome,0,1.76,l*0.16,false);
+  addBox(detailGroup,w*0.86,0.08,0.30,T.chrome,0,0.34,l*0.54,false);
+  addBox(detailGroup,0.34,0.58,0.20,pedOutfitMats[2],w*0.32,1.10,l*0.50,false);
+  addSphere(detailGroup,0.13,0.15,0.13,pedSkinMats[1],w*0.32,1.52,l*0.50);
+  attachTrafficBDPlate(detailGroup,type,w,l,0.36,0.46,0.07,0.07);
+
+ }else if(type==="RICKSHAW"){
+  const canopyPalette=[0xb91c1c,0x1d4ed8,0xd97706,0x15803d,0x7e22ce];
+  const canopyMat=getTrafficPaintMat(canopyPalette[Math.floor(Math.random()*canopyPalette.length)],"commercial");
+  const carriage=new THREE.Mesh(G.curvedTub,paint);
+  carriage.scale.set(w*0.82,0.40,l*0.46);
+  carriage.position.set(0,0.38,0.22);
+  carriage.castShadow=true;
+  group.add(carriage);
+  const hood=new THREE.Mesh(G.curvedCanopy,canopyMat);
+  hood.scale.set(w*0.88,0.92,l*0.58);
+  hood.position.set(0,0.70,0.18);
+  hood.castShadow=true;
+  group.add(hood);
+  const artP=new THREE.Mesh(G.sidePanelPlane,T.rickshawArt);
+  artP.scale.set(w*0.74,0.54,1);
+  artP.position.set(0,0.82,l*0.475);
+  detailGroup.add(artP);
+  addBox(detailGroup,0.06,0.78,0.06,T.chrome,0,0.76,-l*0.32,false);
+  addBox(detailGroup,0.56,0.04,0.04,T.chrome,0,1.12,-l*0.32,false);
+
+ }else if(type==="TOMTOM"){
+  const nose=new THREE.Mesh(G.cngNose,paint);
+  nose.scale.set(w*0.84,0.86,l*0.34);
+  nose.position.set(0,0.24,-l*0.33);
+  group.add(nose);
+  const rearTub=new THREE.Mesh(G.curvedTub,paint);
+  rearTub.scale.set(w*0.92,0.64,l*0.64);
+  rearTub.position.set(0,0.26,l*0.16);
+  group.add(rearTub);
+  addBox(group,w*0.80,0.44,0.06,T.realGlass,0,1.02,-l*0.38,false);
+  const roof=new THREE.Mesh(G.curvedCanopy,T.cngCanopyMat);
+  roof.scale.set(w*0.88,0.18,l*0.72);
+  roof.position.set(0,1.64,0.06);
+  group.add(roof);
+  for(const s of[-1,1]){
+   addBox(detailGroup,0.05,0.82,0.05,T.chrome,s*w*0.42,1.28,-l*0.26,false);
+   addBox(detailGroup,0.05,0.82,0.05,T.chrome,s*w*0.42,1.28,l*0.38,false);
+  }
+  attachTrafficBDPlate(detailGroup,type,w,l,0.36,0.44,0.06,0.06);
+
+ }else if(type==="TRUCK"||type==="CONTAINER"||type==="PICKUP"||type==="CHANDER_GARI"){
   if(type==="CONTAINER"){
-   addBox(group,w*.96,2.35,l*.76,M.trainRed,0,h+1.3,.7);
-   for(let r=0;r<9;r++)addBox(group,.035,2.15,.035,M.trainGold,-w*.46+r*w*.115,h+1.3,.7);
-   addBox(group,w*.9,1.95,2.65,M.building3,0,h+1.0,-5.0);
-   addBox(group,w*.82,.82,.08,M.glass,0,h+1.52,-6.34);
-   addBox(group,.08,.72,1.1,M.glass,-w*.46,h+1.5,-5.0);
-   addBox(group,.08,.72,1.1,M.glass,w*.46,h+1.5,-5.0);
+   const cab=new THREE.Mesh(G.truckCab,paint);
+   cab.scale.set(w*0.90,2.20,2.60);
+   cab.position.set(0,0.42,-l*0.37);
+   cab.castShadow=true;
+   group.add(cab);
+   addBox(group,w*0.80,0.72,0.06,T.realGlass,0,2.04,-l*0.48,false);
+   const cont=new THREE.Mesh(G.containerBody,T.containerSide);
+   cont.scale.set(w*0.96,2.50,l*0.74);
+   cont.position.set(0,0.62,0.90);
+   cont.castShadow=true;
+   group.add(cont);
+   addBox(detailGroup,w*0.90,0.24,0.16,T.bumperMat,0,0.44,-l*0.49,false);
+  }else if(type==="TRUCK"){
+   const cab=new THREE.Mesh(G.truckCab,paint);
+   cab.scale.set(w*0.92,2.05,2.20);
+   cab.position.set(0,0.40,-l*0.34);
+   cab.castShadow=true;
+   group.add(cab);
+   addBox(group,w*0.82,0.70,0.06,T.realGlass,0,1.88,-l*0.485,false);
+   addBox(detailGroup,w*0.56,0.28,0.07,T.chrome,0,0.96,-l*0.495,false);
+   const cargo=new THREE.Mesh(G.truckCargo,T.tarpCanvas);
+   cargo.scale.set(w*0.94,1.68,l*0.62);
+   cargo.position.set(0,0.68,l*0.18);
+   cargo.castShadow=true;
+   group.add(cargo);
+   for(const s of[-1,1]){
+    const artSide=new THREE.Mesh(G.sidePanelPlane,T.truckArt);
+    artSide.scale.set(l*0.60,1.06,1);
+    artSide.rotation.y=s>0?Math.PI/2:-Math.PI/2;
+    artSide.position.set(s*(w*0.478),1.26,l*0.18);
+    group.add(artSide);
+    addBox(detailGroup,0.08,0.20,l*0.56,T.chrome,s*w*0.48,0.52,0.4,false);
+   }
+   const artRear=new THREE.Mesh(G.sidePanelPlane,T.truckArt);
+   artRear.scale.set(w*0.88,1.06,1);
+   artRear.position.set(0,1.26,l*0.498);
+   group.add(artRear);
+  }else if(type==="PICKUP"){
+   const cab=new THREE.Mesh(G.carBody,paint);
+   cab.scale.set(w*0.96,0.82,l*0.54);
+   cab.position.set(0,0.28,-l*0.23);
+   cab.castShadow=true;
+   group.add(cab);
+   const cabin=new THREE.Mesh(G.carCabin,T.realGlass);
+   cabin.scale.set(w*0.86,0.64,l*0.34);
+   cabin.position.set(0,1.02,-l*0.14);
+   group.add(cabin);
+   const bed=new THREE.Mesh(G.curvedTub,paint);
+   bed.scale.set(w*0.94,0.72,l*0.48);
+   bed.position.set(0,0.34,l*0.25);
+   bed.castShadow=true;
+   group.add(bed);
+   addBox(detailGroup,w*0.50,0.22,0.06,T.grilleDark,0,0.58,-l*0.495,false);
   }else{
-   addBox(group,w*.92,type==="TRUCK"?1.55:.85,l*.58,M.building3,0,h+(type==="TRUCK"?1.05:.55),type==="TRUCK"?0:.5);
+   const body=new THREE.Mesh(G.microbusBody,paint);
+   body.scale.set(w*0.94,0.92,l*0.96);
+   body.position.set(0,0.32,0);
+   body.castShadow=true;
+   group.add(body);
+   const tarp=new THREE.Mesh(G.curvedCanopy,M.tarpGreen);
+   tarp.scale.set(w*0.86,0.24,l*0.62);
+   tarp.position.set(0,1.72,0.46);
+   group.add(tarp);
+   addBox(group,w*0.84,0.48,0.06,T.realGlass,0,1.42,-l*0.28,false);
+   addBox(detailGroup,w*0.64,0.34,0.09,T.chrome,0,0.64,-l*0.50,false);
   }
+  attachTrafficBDPlate(detailGroup,type,w,l,0.40,0.46,0.08,0.08);
+
  }else if(type==="BIKE"){
-  addSphere(group,.26,.45,.26,M.black,0,1.25,0);
+  const tank=new THREE.Mesh(G.bikeTank,paint);
+  tank.scale.set(0.36,0.42,1.05);
+  tank.position.set(0,0.56,-0.08);
+  group.add(tank);
+  const seat=new THREE.Mesh(G.bikeTank,T.darkTrim);
+  seat.scale.set(0.28,0.22,0.75);
+  seat.position.set(0,0.68,0.32);
+  group.add(seat);
+  addBox(group,0.22,0.20,0.05,T.realGlass,0,0.98,-0.44,false);
+  const ex=new THREE.Mesh(G.exhaust,T.chrome);
+  ex.scale.set(0.8,0.8,2.2);
+  ex.position.set(0.18,0.38,0.42);
+  detailGroup.add(ex);
+  addBox(group,0.38,0.48,0.22,pedOutfitMats[1],0,1.06,0.04);
+  addSphere(group,0.16,0.18,0.17,paint,0,1.44,-0.02);
+  attachTrafficBDPlate(detailGroup,type,w,l,0.36,0.46,0.04,0.05);
  }
 
- const radius=(type==="BUS"||type==="CITYBUS"||type==="TRUCK"||type==="CONTAINER")?.54:.35;
+ // --- Multi-part Realistic Wheels ---
  const isThreeWheeler=(type==="CNG"||type==="RICKSHAW"||type==="TOMTOM");
  const isTwoWheeler=(type==="BIKE");
  const wheelCount=(type==="BUS"||type==="CITYBUS"||type==="TRUCK"||type==="CONTAINER")?6:(isThreeWheeler?3:(isTwoWheeler?2:4));
  const trafWheels=[];
+ const wheelStyle=(type==="RICKSHAW")?"spoked":((type==="CAR"||type==="MICROBUS"||type==="AMBULANCE"||type==="BIKE")?"alloy":"steel");
 
  for(let i=0;i<wheelCount;i++){
-  const wheel=new THREE.Mesh(cylGeo,rubber);
-  wheel.scale.set(radius,.18,radius);
-  wheel.rotation.z=Math.PI/2;
-  let wx=(i%2===0?-1:1)*w*.52;
-  let wz=(i<2?-1:1)*l*.32;
+  const wheel=createTrafficWheel(radius,(type==="BIKE"||type==="RICKSHAW")?0.10:0.22,wheelStyle);
+  let wx=(i%2===0?-1:1)*w*0.48;
+  let wz=(i<2?-1:1)*l*0.31;
   if(wheelCount===6){
-   wz=-l*.35+Math.floor(i/2)*l*.35;
+   wz=-l*0.34+Math.floor(i/2)*l*0.34;
   }else if(isThreeWheeler){
-   wx=(i===0)?0:((i===1?-1:1)*w*.48);
-   wz=(i===0)?-l*.36:l*.34;
+   wx=(i===0)?0:((i===1?-1:1)*w*0.45);
+   wz=(i===0)?-l*0.36:l*0.33;
   }else if(isTwoWheeler){
    wx=0;
-   wz=(i===0)?-l*.36:l*.36;
+   wz=(i===0)?-l*0.35:l*0.35;
   }
   wheel.position.set(wx,radius,wz);
   group.add(wheel);
@@ -10315,18 +11101,20 @@ function createTrafficVehicle(type,laneOffset,z,direction=1,useFlyover=false){
  }
 
  if(type==="RICKSHAW"||type==="CNG"||type==="TOMTOM"){
-  addSphere(group,.17,.2,.17,pedSkinMats[0],0,h*0.92,-l*0.18);
-  addBox(group,.36,.42,.2,pedOutfitMats[0],0,h*0.64,-l*0.18);
+  addSphere(group,0.16,0.19,0.16,pedSkinMats[0],0,h*0.92,-l*0.18);
+  addBox(group,0.36,0.42,0.20,pedOutfitMats[0],0,h*0.64,-l*0.18);
  }
 
- // Front (-Z) = white headlights, Rear (+Z) = red taillights
+ // --- Front Headlights, Rear Taillights, Indicators & Night Beams ---
  const lightSides=type==="BIKE"?[0]:[-1,1];
  const trafBrakeLamps=[];
  const trafHeadCones=[];
+ const lightY=(type==="BUS"||type==="CITYBUS"||type==="TRUCK"||type==="CONTAINER")?0.86:(type==="CAR"?0.54:0.74);
+
  for(const side of lightSides){
-  const tLamp=addBox(group,type==="BIKE"?.2:.32,.22,.09,M.darkRed,side*w*.34,h*.62,l/2+.05);
+  const tLamp=addBox(group,type==="BIKE"?0.18:0.32,0.18,0.08,M.darkRed,side*w*0.34,lightY,l/2+0.03,false);
   trafBrakeLamps.push(tLamp);
-  addBox(group,type==="BIKE"?.2:.32,.22,.09,M.trafficHead,side*w*.34,h*.62,-l/2-.05);
+  addBox(group,type==="BIKE"?0.18:0.32,0.18,0.08,M.trafficHead,side*w*0.34,lightY,-l/2-0.03,false);
   if(type!=="RICKSHAW"){
    if(!window._sharedTrafficConeGeo){
     window._sharedTrafficConeGeo=new THREE.PlaneGeometry(2.6,12.5);
@@ -10340,7 +11128,7 @@ function createTrafficVehicle(type,laneOffset,z,direction=1,useFlyover=false){
    }
    const cMesh=new THREE.Mesh(window._sharedTrafficConeGeo,window._sharedTrafficConeMat);
    cMesh.rotation.x=-Math.PI/2;
-   cMesh.position.set(side*w*.30,0.055,-l/2-6.4);
+   cMesh.position.set(side*w*0.30,0.055,-l/2-6.4);
    cMesh.visible=(timeOfDay==="night"||timeOfDay==="evening");
    group.add(cMesh);
    trafHeadCones.push(cMesh);
@@ -10348,13 +11136,13 @@ function createTrafficVehicle(type,laneOffset,z,direction=1,useFlyover=false){
  }
 
  const underGlow=new THREE.Mesh(trafficGlowGeo,M.trafficGlow);
- underGlow.scale.set(w*1.15,l*1.15,1);
+ underGlow.scale.set(w*1.18,l*1.18,1);
  underGlow.rotation.x=-Math.PI/2;
  underGlow.position.set(0,0.03,0);
  group.add(underGlow);
 
- const indicatorLeft=addBox(group,.16,.13,.08,M.amber,-w*.4,h*.65,l/2+.06);
- const indicatorRight=addBox(group,.16,.13,.08,M.amber,w*.4,h*.65,l/2+.06);
+ const indicatorLeft=addBox(group,0.15,0.12,0.08,M.amber,-w*0.41,lightY,l/2+0.04,false);
+ const indicatorRight=addBox(group,0.15,0.12,0.08,M.amber,w*0.41,lightY,l/2+0.04,false);
  indicatorLeft.visible=false;
  indicatorRight.visible=false;
 
@@ -10366,7 +11154,6 @@ function createTrafficVehicle(type,laneOffset,z,direction=1,useFlyover=false){
  const onDeck=useFlyover&&getFlyoverDeckY(m)>0.1;
  const y=getBaseRoadY(m)+(onDeck?getFlyoverDeckY(m):0);
 
- // direction === -1 (same as player, toward -Z) -> 0; direction === 1 (oncoming, toward +Z) -> Math.PI
  group.rotation.y=(direction===-1?0:Math.PI)+ang;
  group.position.set(worldX,y,worldZPos);
  scene.add(group);
@@ -10375,7 +11162,7 @@ function createTrafficVehicle(type,laneOffset,z,direction=1,useFlyover=false){
  const baseSpeed=beh.minSpd+Math.random()*(beh.maxSpd-beh.minSpd);
 
  return{
-  group,type,
+  group,detailGroup,type,
   laneOffset,
   targetLaneOffset:laneOffset,
   homeLaneOffset:laneOffset,
@@ -10488,8 +11275,7 @@ function createTraffic(){
   const m=Math.max(0,-z);
   const type=typeof pickZoneTrafficType==="function"?pickZoneTrafficType(m):trafficTypes[Math.floor(Math.random()*trafficTypes.length)];
   const useFlyover=(i%4===0)&&type!=="RICKSHAW"&&type!=="BUS"&&type!=="CITYBUS"&&type!=="LEGUNA"&&type!=="TRUCK"&&type!=="CONTAINER";
-  const wrongWayMarket=(type==="RICKSHAW"||type==="BIKE")&&!useFlyover&&m<34000&&Math.random()<0.10;
-  if(wrongWayMarket)direction=1;
+  const wrongWayMarket=false;
   const lane=wrongWayMarket?-10.6:pickPreferredLane(type,direction,useFlyover,m);
 
   if(isSpawnClear(lane,z,20)){
@@ -11107,12 +11893,25 @@ function updateTraffic(dt){
   car.worldZPos=car.z-car.laneOffset*Math.sin(carRoadAngle);
   car.y=baseRoadY+(newOnFlyover?getFlyoverDeckY(newCarMeters):0);
 
+  if(!car.isPolice&&Math.sign(car.laneOffset)!==Math.sign(car.direction)){
+   const fixedLane=pickPreferredLane(car.type,car.direction,newOnFlyover,newCarMeters);
+   car.laneOffset=fixedLane;
+   car.targetLaneOffset=fixedLane;
+   car.homeLaneOffset=fixedLane;
+   car.x=carRoadX+car.laneOffset*Math.cos(carRoadAngle);
+   car.worldZPos=car.z-car.laneOffset*Math.sin(carRoadAngle);
+  }
+  if(car.detailGroup){
+   car.detailGroup.visible=(distToPlayerZ<115);
+  }
   car.group.position.set(car.x,car.y,car.worldZPos);
   car.group.rotation.order="YXZ";
   const laneYaw=THREE.MathUtils.clamp(Math.atan2(-(car.laneVel||0),Math.max(4,car.speed))*car.direction,-0.28,0.28);
   car.group.rotation.y=(car.direction===-1?0:Math.PI)+carRoadAngle+laneYaw;
   const pitch=newOnFlyover?getFlyoverSlope(newCarMeters):getBaseRoadSlope(newCarMeters);
-  car.group.rotation.x=pitch*(car.direction===-1?1:-1);
+  const dynDive=THREE.MathUtils.clamp((target-car.speed)*0.0045,-0.032,0.020);
+  car.group.rotation.x=pitch*(car.direction===-1?1:-1)+dynDive;
+  car.group.rotation.z=THREE.MathUtils.clamp((car.laneVel||0)*0.014*car.direction,-0.045,0.045);
 
   if(car.wheels){
    for(const tw of car.wheels)tw.rotation.x-=car.speed*dt*1.6;
@@ -18974,26 +19773,12 @@ function updateCrossTraffic(dt){
   crossTrafficPool=[];
   return;
  }
- if(crossTrafficPool.length===0){
-  for(let i=0;i<2;i++){
-   const g=new THREE.Group();
-   const mat=getTrafficPaintMat(i===0?0x1f7a48:0xd4ad32);
-   addBox(g,1.8,0.85,3.7,mat,0,0.68,0);
-   addBox(g,1.5,0.62,1.85,M.glass,0,1.35,0);
-   for(const wx of [-0.9,0.9])for(const wz of [-1.2,1.2]){
-    const w=new THREE.Mesh(cylGeo,rubber);
-    w.scale.set(0.35,0.16,0.35);w.rotation.z=Math.PI/2;w.position.set(wx,0.35,wz);g.add(w);
+  if(crossTrafficPool.length===0){
+   for(let i=0;i<2;i++){
+    const ctVeh=createTrafficVehicle(i===0?"CNG":"CAR",0,-Math.max(10,nearSig.worldMeters),1,false);
+    crossTrafficPool.push({group:ctVeh.group,lat:(i===0?-32:32),dir:(i===0?1:-1),spd:11+i*3,brakeLamps:ctVeh.brakeLamps,wheels:ctVeh.wheels});
    }
-   const brakeLamps=[];
-   for(const lx of [-0.6,0.6]){
-    addBox(g,0.28,0.14,0.06,M.trafficHead,lx,0.72,-1.86);
-    const bl=addBox(g,0.28,0.14,0.06,M.darkRed,lx,0.72,1.86);
-    brakeLamps.push(bl);
-   }
-   scene.add(g);
-   crossTrafficPool.push({group:g,lat:(i===0?-32:32),dir:(i===0?1:-1),spd:11+i*3,brakeLamps});
   }
- }
  const phase=getTrafficSignalPhase(nearSig.worldMeters);
  const canCross=(phase==="red");
  const f=getRoadFrame(nearSig.worldMeters);
@@ -25617,161 +26402,9 @@ buildPlayerVehicle = function() {
    MODULE 1: SCULPTED EXTRUDED BANGLADESH TRAFFIC FLEET GEOMETRY CACHE
    ========================================================================= */
 
-const SCULPTED_TRAFFIC_CACHE = {
- ready: false,
- geos: {},
- mats: {}
-};
-
-function ensureSculptedTrafficAssets() {
- if (SCULPTED_TRAFFIC_CACHE.ready) return;
- SCULPTED_TRAFFIC_CACHE.ready = true;
-
- // 1. Curved CNG Front Nose & Sloped Canopy Hood
- const cngHoodShape = new THREE.Shape();
- cngHoodShape.moveTo(-0.62, 0.0);
- cngHoodShape.lineTo(0.62, 0.0);
- cngHoodShape.lineTo(0.56, 0.42);
- cngHoodShape.quadraticCurveTo(0.0, 0.56, -0.56, 0.42);
- cngHoodShape.closePath();
- const cngHoodGeo = new THREE.ExtrudeGeometry(cngHoodShape, {
-  depth: 0.55,
-  bevelEnabled: true,
-  bevelThickness: 0.05,
-  bevelSize: 0.04,
-  bevelSegments: 2
- });
- cngHoodGeo.center();
- protectedGeos.add(cngHoodGeo);
- SCULPTED_TRAFFIC_CACHE.geos.cngHood = cngHoodGeo;
-
- // 2. Aerodynamic Bus / Coach Front Fairing & Roof AC Pod
- const acPodShape = new THREE.Shape();
- acPodShape.moveTo(-0.75, 0.0);
- acPodShape.lineTo(0.75, 0.0);
- acPodShape.lineTo(0.62, 0.28);
- acPodShape.lineTo(-0.62, 0.28);
- acPodShape.closePath();
- const acPodGeo = new THREE.ExtrudeGeometry(acPodShape, {
-  depth: 2.8,
-  bevelEnabled: true,
-  bevelThickness: 0.06,
-  bevelSize: 0.05,
-  bevelSegments: 2
- });
- acPodGeo.center();
- protectedGeos.add(acPodGeo);
- SCULPTED_TRAFFIC_CACHE.geos.busAcPod = acPodGeo;
-
- // 3. Microbus / Sedan Sloped Windshield Cap
- const wedgeShape = new THREE.Shape();
- wedgeShape.moveTo(-0.9, 0.0);
- wedgeShape.lineTo(0.9, 0.0);
- wedgeShape.lineTo(0.55, 0.58);
- wedgeShape.lineTo(-0.9, 0.58);
- wedgeShape.closePath();
- const wedgeGeo = new THREE.ExtrudeGeometry(wedgeShape, {
-  depth: 1.75,
-  bevelEnabled: true,
-  bevelThickness: 0.04,
-  bevelSize: 0.03,
-  bevelSegments: 2
- });
- wedgeGeo.center();
- wedgeGeo.rotateY(Math.PI / 2);
- protectedGeos.add(wedgeGeo);
- SCULPTED_TRAFFIC_CACHE.geos.slopedCabin = wedgeGeo;
-
- // 4. Side Mirrors & Roof Carrier Bar Geometries
- const mirrorGeo = new THREE.BoxGeometry(0.14, 0.18, 0.10);
- const exhaustGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.28, 8);
- exhaustGeo.rotateX(Math.PI / 2);
- protectedGeos.add(mirrorGeo);
- protectedGeos.add(exhaustGeo);
- SCULPTED_TRAFFIC_CACHE.geos.mirror = mirrorGeo;
- SCULPTED_TRAFFIC_CACHE.geos.exhaust = exhaustGeo;
-
- // Shared Metallic / Glass Trim Materials
- const darkTrim = new THREE.MeshStandardMaterial({
-  color: 0x16181d,
-  roughness: 0.65,
-  metalness: 0.25
- });
- const roofAcMat = new THREE.MeshStandardMaterial({
-  color: 0xe2e8f0,
-  roughness: 0.38,
-  metalness: 0.22
- });
- protectedMats.add(darkTrim);
- protectedMats.add(roofAcMat);
- SCULPTED_TRAFFIC_CACHE.mats.darkTrim = darkTrim;
- SCULPTED_TRAFFIC_CACHE.mats.roofAcMat = roofAcMat;
-}
-
 function enhanceTrafficVehicleMesh(car) {
  if (!car || !car.group || car.group.userData.ultraSculpted) return;
  car.group.userData.ultraSculpted = true;
- ensureSculptedTrafficAssets();
-
- const g = car.group;
- const t = car.type;
- const w = car.width || 1.9;
- const l = car.length || 3.9;
-
- if (t === "CNG") {
-  const hood = new THREE.Mesh(SCULPTED_TRAFFIC_CACHE.geos.cngHood, M.green);
-  hood.position.set(0, 0.72, -l * 0.42);
-  hood.castShadow = true;
-  g.add(hood);
-  // Dual Side Mirrors & Rear Bumper Guard
-  for (const s of [-1, 1]) {
-   const mir = new THREE.Mesh(SCULPTED_TRAFFIC_CACHE.geos.mirror, SCULPTED_TRAFFIC_CACHE.mats.darkTrim);
-   mir.position.set(s * (w * 0.52), 1.24, -l * 0.36);
-   g.add(mir);
-  }
-  addBox(g, w * 0.94, 0.12, 0.10, M.steel, 0, 0.38, l * 0.52, false);
- } else if (t === "BUS" || t === "CITYBUS") {
-  // Roof AC Unit for Highway Coaches
-  if (t === "BUS") {
-   const ac = new THREE.Mesh(SCULPTED_TRAFFIC_CACHE.geos.busAcPod, SCULPTED_TRAFFIC_CACHE.mats.roofAcMat);
-   ac.position.set(0, 3.35, -0.4);
-   ac.castShadow = true;
-   g.add(ac);
-  }
-  // Long Side Mirrors & Rear Ladder / Mudflaps
-  for (const s of [-1, 1]) {
-   addBox(g, 0.28, 0.06, 0.06, M.steel, s * (w * 0.54), 2.35, -l * 0.48, false);
-   const mir = new THREE.Mesh(SCULPTED_TRAFFIC_CACHE.geos.mirror, SCULPTED_TRAFFIC_CACHE.mats.darkTrim);
-   mir.scale.set(1.2, 1.8, 1.1);
-   mir.position.set(s * (w * 0.59), 2.22, -l * 0.48);
-   g.add(mir);
-   addBox(g, 0.42, 0.36, 0.06, M.black, s * (w * 0.36), 0.26, l * 0.49, false);
-  }
- } else if (t === "LEGUNA") {
-  // Rear Footstep & Standing Helper Silhouette
-  addBox(g, w * 0.86, 0.09, 0.32, M.steel, 0, 0.36, l * 0.54, false);
-  const helper = new THREE.Group();
-  addBox(helper, 0.36, 0.62, 0.20, pedOutfitMats[2], 0, 0.85, 0, false);
-  addSphere(helper, 0.14, 0.16, 0.14, pedSkinMats[1], 0, 1.32, 0);
-  helper.position.set(w * 0.32, 0.35, l * 0.52);
-  g.add(helper);
- } else if (t === "CAR" || t === "MICROBUS") {
-  // Side Mirrors + Dual Exhaust Tips
-  for (const s of [-1, 1]) {
-   const mir = new THREE.Mesh(SCULPTED_TRAFFIC_CACHE.geos.mirror, SCULPTED_TRAFFIC_CACHE.mats.darkTrim);
-   mir.position.set(s * (w * 0.52), 1.05, -l * 0.16);
-   g.add(mir);
-   const ex = new THREE.Mesh(SCULPTED_TRAFFIC_CACHE.geos.exhaust, M.steel);
-   ex.position.set(s * (w * 0.28), 0.26, l * 0.50);
-   g.add(ex);
-  }
- } else if (t === "CONTAINER" || t === "TRUCK") {
-  // Side Underride Guardrails & Mudflaps
-  for (const s of [-1, 1]) {
-   addBox(g, 0.08, 0.22, l * 0.56, M.steel, s * (w * 0.48), 0.55, 0.4, false);
-   addBox(g, 0.48, 0.42, 0.06, M.black, s * (w * 0.36), 0.30, l * 0.50, false);
-  }
- }
 }
 
 registerFrameTicker(function enhanceVisibleTrafficPool() {
