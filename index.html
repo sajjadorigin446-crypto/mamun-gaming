@@ -1,3 +1,4 @@
+```html
 
 <!DOCTYPE html>
 <html lang="en">
@@ -1876,6 +1877,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { Sky } from "three/addons/objects/Sky.js";
 
@@ -2284,19 +2286,19 @@ const BRANCH_ROUTES=[
   entryM:2550,
   exitM:3450,
   side:-1,
-  maxOffset:48,
+  maxOffset:68,
   theme:"agrabad",
   entryNode:"loc_1",
   exitNode:"loc_2"
  },
  {
   id:"branch_patenga",
-  name:"CEPZ - PATENGA & TUNNEL - PARKI BEACH",
-  bn:"ইপিজেড - পতেঙ্গা সী বিচ, টানেল ও পারকি বিচ",
-  entryM:4150,
-  exitM:5150,
+  name:"CEPZ - PATENGA & KARNAPHULI TUNNEL LINK",
+  bn:"ইপিজেড - পতেঙ্গা সী বিচ ও কর্ণফুলী টানেল লিংক",
+  entryM:4100,
+  exitM:5080,
   side:-1,
-  maxOffset:56,
+  maxOffset:82,
   theme:"beach",
   entryNode:"loc_2",
   exitNode:"loc_3"
@@ -2305,10 +2307,10 @@ const BRANCH_ROUTES=[
   id:"branch_crb",
   name:"CRB HILL & SHIRISH TOLA LOOP",
   bn:"সিআরবি হিল ও শিরীষতলা",
-  entryM:5300,
-  exitM:6050,
+  entryM:5350,
+  exitM:6150,
   side:-1,
-  maxOffset:44,
+  maxOffset:64,
   theme:"crb",
   entryNode:"loc_3",
   exitNode:"loc_4"
@@ -2317,34 +2319,22 @@ const BRANCH_ROUTES=[
   id:"branch_foys",
   name:"AK KHAN - FOY'S LAKE & CITY GATE",
   bn:"একে খান - ফয়'স লেক ও সিটি গেট",
-  entryM:9100,
+  entryM:9050,
   exitM:9950,
   side:-1,
-  maxOffset:50,
+  maxOffset:74,
   theme:"foys",
   entryNode:"loc_5",
   exitNode:"loc_6"
  },
  {
-  id:"branch_sitakunda",
-  name:"BHATIARI LAKES & SITAKUNDA ECO PARK",
-  bn:"ভাটিয়ারী লেক ও সীতাকুণ্ড চন্দ্রনাথ পাহাড়",
-  entryM:13250,
-  exitM:14150,
-  side:-1,
-  maxOffset:54,
-  theme:"sitakunda",
-  entryNode:"loc_7",
-  exitNode:"loc_8"
- },
- {
   id:"branch_kalurghat",
-  name:"KALURGHAT - PATIYA & SHAH AMANAT RD",
-  bn:"কালুরঘাট - পটিয়া ও শাহ আমানত সড়ক",
-  entryM:17400,
-  exitM:18450,
+  name:"KALURGHAT BRIDGE & KARNAPHULI RIVERBANK",
+  bn:"কালুরঘাট সেতু ও কর্ণফুলী নদীর পাড়",
+  entryM:17350,
+  exitM:18400,
   side:1,
-  maxOffset:48,
+  maxOffset:72,
   theme:"kalurghat",
   entryNode:"loc_9",
   exitNode:"loc_10"
@@ -2353,11 +2343,23 @@ const BRANCH_ROUTES=[
   id:"branch_bayezid",
   name:"BAYEZID BOSTAMI & FAUZDARHAT LINK",
   bn:"বায়েজিদ বোস্তামী ও ফৌজদারহাট লিংক রোড",
-  entryM:21600,
-  exitM:22700,
+  entryM:19200,
+  exitM:20300,
   side:-1,
-  maxOffset:48,
+  maxOffset:76,
   theme:"bayezid",
+  entryNode:"loc_9",
+  exitNode:"loc_10"
+ },
+ {
+  id:"branch_sitakunda",
+  name:"BHATIARI LAKES & SITAKUNDA ECO PARK",
+  bn:"ভাটিয়ারী লেক ও সীতাকুণ্ড চন্দ্রনাথ পাহাড়",
+  entryM:23400,
+  exitM:24650,
+  side:-1,
+  maxOffset:84,
+  theme:"sitakunda",
   entryNode:"loc_10",
   exitNode:"loc_11"
  },
@@ -2366,24 +2368,12 @@ const BRANCH_ROUTES=[
   name:"KAPTAI DAM, CHANDRAGHONA & ECO PARK",
   bn:"কাপ্তাই ড্যাম, চন্দ্রঘোনা ও শেখ রাসেল ইকো পার্ক",
   entryM:56500,
-  exitM:57850,
+  exitM:57950,
   side:-1,
-  maxOffset:54,
+  maxOffset:86,
   theme:"kaptai_dam",
   entryNode:"loc_14",
   exitNode:"loc_15"
- },
- {
-  id:"branch_bandarban",
-  name:"BANDARBAN - CHIMBUK & NILGIRI HILLS",
-  bn:"বান্দরবান - চিম্বুক ও নীলগিরি পাহাড়",
-  entryM:108500,
-  exitM:110400,
-  side:-1,
-  maxOffset:58,
-  theme:"bandarban",
-  entryNode:"loc_18",
-  exitNode:"loc_19"
  }
 ];
 
@@ -2437,22 +2427,38 @@ function getRoadTangentAngle(z){
 
 function getBranchLateralOffset(branch,meters){
  if(!branch||meters<branch.entryM||meters>branch.exitM)return 0;
+ const len=Math.max(1,branch.exitM-branch.entryM);
+ const t=(meters-branch.entryM)/len;
+ const s=Math.sin(t*Math.PI);
+ const bell=Math.pow(s,1.35);
+ const mainHalfW=getZoneRoadWidth(meters)*0.5;
+ const tEntry=THREE.MathUtils.smoothstep((meters-branch.entryM)/90,0,1);
+ const tExit=THREE.MathUtils.smoothstep((branch.exitM-meters)/90,0,1);
+ const mouthBlend=Math.min(tEntry,tExit);
+ const anchorOff=branch.side*(mainHalfW-2.6)*(1-mouthBlend);
+ return branch.side*branch.maxOffset*bell+anchorOff;
+}
+
+function getBranchElevationOffset(branch,meters){
+ if(!branch||meters<branch.entryM||meters>branch.exitM)return 0;
  const t=(meters-branch.entryM)/Math.max(1,branch.exitM-branch.entryM);
  const s=Math.sin(t*Math.PI);
- const mainHalfW=getZoneRoadWidth(meters)*0.5;
- const tEntry=THREE.MathUtils.clamp((meters-branch.entryM)/75,0,1);
- const tExit=THREE.MathUtils.clamp((branch.exitM-meters)/75,0,1);
- const mouthBlend=Math.min(tEntry,tExit);
- const anchorOff=branch.side*(mainHalfW-3.2)*(1-mouthBlend);
- return branch.side*branch.maxOffset*(s*s)+anchorOff;
+ const hillLift=s*s;
+ if(branch.theme==="sitakunda")return hillLift*10.5;
+ if(branch.theme==="kaptai_dam")return hillLift*8.5;
+ if(branch.theme==="foys")return hillLift*5.5;
+ if(branch.theme==="crb")return hillLift*4.2;
+ if(branch.theme==="beach")return -hillLift*1.2;
+ return 0;
 }
 
 function getBranchWorldPos(branch,meters){
  const f=getRoadFrame(meters);
  const lat=getBranchLateralOffset(branch,meters);
+ const elev=getBranchElevationOffset(branch,meters);
  return{
   x:f.cx+f.rightX*lat,
-  y:f.y,
+  y:f.y+elev,
   z:f.z+f.rightZ*lat
  };
 }
@@ -3454,7 +3460,7 @@ try{
  });
  renderer.outputColorSpace=THREE.SRGBColorSpace;
  renderer.toneMapping=THREE.ACESFilmicToneMapping;
- renderer.toneMappingExposure=0.98;
+ renderer.toneMappingExposure=0.95;
  renderer.shadowMap.enabled=true;
  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
  renderer.setPixelRatio(Math.min(devicePixelRatio||1,2.0));
@@ -3462,10 +3468,41 @@ try{
 
  composer=new EffectComposer(renderer);
  renderPass=new RenderPass(scene,camera);
- bloomPass=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.0,0.18,0.985);
+ bloomPass=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.0,0.24,0.95);
+ window.ColorGradeShader={
+  uniforms:{
+   tDiffuse:{value:null},
+   uContrast:{value:1.06},
+   uSaturation:{value:1.05},
+   uVignette:{value:0.20},
+   uTint:{value:new THREE.Vector3(1.0,1.0,1.0)}
+  },
+  vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+  fragmentShader:`
+   uniform sampler2D tDiffuse;
+   uniform float uContrast;
+   uniform float uSaturation;
+   uniform float uVignette;
+   uniform vec3 uTint;
+   varying vec2 vUv;
+   void main(){
+    vec4 tex=texture2D(tDiffuse,vUv);
+    vec3 col=tex.rgb*uTint;
+    float luma=dot(col,vec3(0.2126,0.7152,0.0722));
+    col=mix(vec3(luma),col,uSaturation);
+    col=(col-0.5)*uContrast+0.5;
+    vec2 uvCentered=vUv-0.5;
+    float vig=1.0-dot(uvCentered,uvCentered)*uVignette*1.35;
+    col*=clamp(vig,0.68,1.0);
+    gl_FragColor=vec4(max(col,0.0),tex.a);
+   }
+  `
+ };
+ window.colorGradePass=new ShaderPass(window.ColorGradeShader);
  outputPass=new OutputPass();
  composer.addPass(renderPass);
  composer.addPass(bloomPass);
+ composer.addPass(window.colorGradePass);
  composer.addPass(outputPass);
  composer.setPixelRatio(Math.min(devicePixelRatio||1,2.0));
  composer.setSize(innerWidth,innerHeight);
@@ -3500,30 +3537,63 @@ function getMaxAniso(){return (rendererReady&&renderer&&renderer.capabilities)?M
 let envRenderTarget=null;
 function updateSceneEnvironmentIBL(topCol,midCol,botCol,intensity=0.85){
  if(!rendererReady||!pmremGenerator||webglContextLost)return;
+ const W=512,H=256;
  const c=document.createElement("canvas");
- c.width=128;c.height=64;
+ c.width=W;c.height=H;
  const ctx=c.getContext("2d");
- const g=ctx.createLinearGradient(0,0,0,64);
+ const g=ctx.createLinearGradient(0,0,0,H);
  g.addColorStop(0,topCol);
- g.addColorStop(0.42,midCol);
- g.addColorStop(0.50,botCol);
- g.addColorStop(0.56,"#2c3033");
- g.addColorStop(1,"#15171b");
+ g.addColorStop(0.32,midCol);
+ g.addColorStop(0.48,botCol);
+ g.addColorStop(0.515,"#3a3e44");
+ g.addColorStop(0.56,"#25292e");
+ g.addColorStop(1,"#111317");
  ctx.fillStyle=g;
- ctx.fillRect(0,0,128,64);
+ ctx.fillRect(0,0,W,H);
+
  if(timeOfDay==="night"){
-  ctx.fillStyle="rgba(255,215,130,0.85)";
-  for(let i=0;i<14;i++)ctx.fillRect(8+i*9,30,2,2);
- }else if(timeOfDay==="day"||timeOfDay==="evening"){
-  const sunGlow=ctx.createRadialGradient(28,16,1,28,16,14);
-  sunGlow.addColorStop(0,timeOfDay==="evening"?"rgba(255,210,130,1)":"rgba(255,252,235,1)");
-  sunGlow.addColorStop(1,"rgba(255,230,170,0)");
+  for(let i=0;i<26;i++){
+   const bx=(i*21+12)%W;
+   const by=H*0.49+(i%3)*2;
+   const br=3+(i%4)*1.5;
+   const bg=ctx.createRadialGradient(bx,by,0.5,bx,by,br*2.2);
+   const isWarm=(i%3!==0);
+   bg.addColorStop(0,isWarm?"rgba(255,210,125,0.95)":"rgba(175,215,255,0.85)");
+   bg.addColorStop(1,"rgba(255,200,110,0)");
+   ctx.fillStyle=bg;
+   ctx.beginPath();ctx.arc(bx,by,br*2.2,0,Math.PI*2);ctx.fill();
+  }
+ }else{
+  const sx=timeOfDay==="evening"?145:118;
+  const sy=timeOfDay==="evening"?108:64;
+  const sunGlow=ctx.createRadialGradient(sx,sy,2,sx,sy,timeOfDay==="evening"?68:54);
+  sunGlow.addColorStop(0,timeOfDay==="evening"?"rgba(255,220,150,1)":"rgba(255,254,242,1)");
+  sunGlow.addColorStop(0.28,timeOfDay==="evening"?"rgba(255,165,95,0.68)":"rgba(255,244,210,0.52)");
+  sunGlow.addColorStop(1,"rgba(255,220,160,0)");
   ctx.fillStyle=sunGlow;
-  ctx.beginPath();ctx.arc(28,16,14,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(sx,sy,timeOfDay==="evening"?68:54,0,Math.PI*2);ctx.fill();
+
+  for(let i=0;i<16;i++){
+   const cx=((i*73+40)%W);
+   const cy=30+((i*31)%74);
+   const cw=48+(i%5)*22;
+   const ch=6+(i%3)*4;
+   const cg=ctx.createRadialGradient(cx,cy,1,cx,cy,cw);
+   cg.addColorStop(0,timeOfDay==="evening"?"rgba(255,205,170,0.22)":"rgba(255,255,255,0.24)");
+   cg.addColorStop(1,"rgba(255,255,255,0)");
+   ctx.save();
+   ctx.translate(cx,cy);
+   ctx.scale(1,ch/cw);
+   ctx.fillStyle=cg;
+   ctx.beginPath();ctx.arc(0,0,cw,0,Math.PI*2);ctx.fill();
+   ctx.restore();
+  }
  }
  const equirect=new THREE.CanvasTexture(c);
  equirect.mapping=THREE.EquirectangularReflectionMapping;
  equirect.colorSpace=THREE.SRGBColorSpace;
+ equirect.minFilter=THREE.LinearFilter;
+ equirect.magFilter=THREE.LinearFilter;
  const nextTarget=pmremGenerator.fromEquirectangular(equirect);
  equirect.dispose();
  if(envRenderTarget)envRenderTarget.dispose();
@@ -3566,8 +3636,11 @@ function renderOnce(){
    shadowUpdateTick=(shadowUpdateTick+1)%2;
    if(shadowUpdateTick===0)renderer.shadowMap.needsUpdate=true;
   }
-  const cubeInterval=graphicsQuality==="ultra"?150:240;
-  const targetCubeFar=graphicsQuality==="ultra"?280:200;
+  const isMovingFast=Math.abs(speed)>8;
+  const baseCubeInterval=graphicsQuality==="ultra"?(isMovingFast?18:60):(isMovingFast?32:90);
+  const nightCubeMult=(timeOfDay==="night")?2.5:1.0;
+  const cubeInterval=Math.round((window._mobilePerfTrim?baseCubeInterval*2:baseCubeInterval)*nightCubeMult);
+  const targetCubeFar=graphicsQuality==="ultra"?220:160;
   if(carCubeCamera.far!==targetCubeFar){
    carCubeCamera.far=targetCubeFar;
   }
@@ -3648,10 +3721,10 @@ function renderOnce(){
    LIGHTING WITH DYNAMIC SUN & SHADOW TARGET TRACKING
    ========================================================= */
 
-const hemi=new THREE.HemisphereLight(0xdce9f5,0x62513d,1.05);
+const hemi=new THREE.HemisphereLight(0xdce9f5,0x4a3f32,0.58);
 scene.add(hemi);
 
-const sun=new THREE.DirectionalLight(0xffe5c2,2.4);
+const sun=new THREE.DirectionalLight(0xffe9cc,2.65);
 sun.position.set(-100,140,80);
 sun.castShadow=true;
 sun.shadow.mapSize.set(2048,2048);
@@ -3661,17 +3734,17 @@ sun.shadow.camera.top=65;
 sun.shadow.camera.bottom=-65;
 sun.shadow.camera.near=20;
 sun.shadow.camera.far=360;
-sun.shadow.bias=-0.00035;
-sun.shadow.normalBias=0.045;
-sun.shadow.radius=2.2;
+sun.shadow.bias=-0.00028;
+sun.shadow.normalBias=0.032;
+sun.shadow.radius=1.8;
 scene.add(sun);
 scene.add(sun.target);
 
-const fillLight=new THREE.DirectionalLight(0xc6d9ed,0.34);
+const fillLight=new THREE.DirectionalLight(0xc6d9ed,0.22);
 fillLight.position.set(70,55,-80);
 scene.add(fillLight);
 
-const bounceLight=new THREE.DirectionalLight(0xffd6a3,0.18);
+const bounceLight=new THREE.DirectionalLight(0xffd6a3,0.14);
 bounceLight.position.set(0,14,100);
 scene.add(bounceLight);
 
@@ -3752,22 +3825,88 @@ starPoints.visible=false;
 skyGroup.add(starPoints);
 
 const cloudGroup=new THREE.Group();
-const cloudMat=new THREE.MeshBasicMaterial({color:0xf8fafc,transparent:true,opacity:0.75,fog:false});
+const cloudShaderMat=new THREE.ShaderMaterial({
+ uniforms:{
+  uTime:{value:0},
+  uSunDir:{value:new THREE.Vector3(-0.4,0.7,-0.5).normalize()},
+  uCloudColor:{value:new THREE.Color(0xf8fafc)},
+  uShadowColor:{value:new THREE.Color(0x8899ad)},
+  uCoverage:{value:0.46},
+  uDensity:{value:0.86}
+ },
+ vertexShader:`
+  varying vec3 vLocalDir;
+  void main(){
+   vLocalDir=normalize(position);
+   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+  }
+ `,
+ fragmentShader:`
+  uniform float uTime;
+  uniform vec3 uSunDir;
+  uniform vec3 uCloudColor;
+  uniform vec3 uShadowColor;
+  uniform float uCoverage;
+  uniform float uDensity;
+  varying vec3 vLocalDir;
+
+  float hash(vec2 p){
+   return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);
+  }
+  float noise(vec2 p){
+   vec2 i=floor(p);
+   vec2 f=fract(p);
+   vec2 u=f*f*(3.0-2.0*f);
+   return mix(
+    mix(hash(i+vec2(0.0,0.0)),hash(i+vec2(1.0,0.0)),u.x),
+    mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),u.x),
+    u.y
+   );
+  }
+  float fbm(vec2 p){
+   float v=0.0;
+   float a=0.5;
+   mat2 rot=mat2(0.80,0.60,-0.60,0.80);
+   for(int i=0;i<4;i++){
+    v+=a*noise(p);
+    p=rot*p*2.04+vec2(1.7,9.2);
+    a*=0.5;
+   }
+   return v;
+  }
+
+  void main(){
+   vec3 dir=normalize(vLocalDir);
+   if(dir.y<0.015)discard;
+   vec2 p=dir.xz/(dir.y+0.16);
+   vec2 wind=vec2(uTime*0.012,uTime*0.004);
+   float n=fbm(p*1.15+wind);
+   float detail=fbm(p*2.65-wind*1.4);
+   float cloudVal=mix(n,detail,0.28);
+   float edge0=1.0-uCoverage;
+   float alpha=smoothstep(edge0-0.12,edge0+0.18,cloudVal);
+   float horizonFade=smoothstep(0.015,0.22,dir.y);
+   alpha*=horizonFade*uDensity;
+   if(alpha<0.01)discard;
+
+   float sunAlign=max(dot(dir,normalize(uSunDir)),0.0);
+   float rim=pow(sunAlign,4.0)*0.45+0.15;
+   float shade=smoothstep(edge0,edge0+0.26,cloudVal);
+   vec3 col=mix(uCloudColor,uShadowColor,shade*0.48);
+   col+=uCloudColor*rim*(1.0-shade*0.55);
+   gl_FragColor=vec4(col,clamp(alpha,0.0,0.92));
+  }
+ `,
+ side:THREE.BackSide,
+ transparent:true,
+ depthWrite:false,
+ fog:false
+});
+const cloudCanopyGeo=new THREE.SphereGeometry(1120,32,16,0,Math.PI*2,0,Math.PI*0.47);
+const cloudCanopyMesh=new THREE.Mesh(cloudCanopyGeo,cloudShaderMat);
+cloudGroup.add(cloudCanopyMesh);
+const cloudMat={color:cloudShaderMat.uniforms.uCloudColor.value};
 const clouds=[];
-for(let i=0;i<18;i++){
- const cl=new THREE.Group();
- const s=18+Math.random()*24;
- const m1=new THREE.Mesh(new THREE.SphereGeometry(s,8,6),cloudMat);
- m1.scale.set(1.8,0.42,1.1);
- cl.add(m1);
- const m2=new THREE.Mesh(new THREE.SphereGeometry(s*0.72,8,6),cloudMat);
- m2.position.set(s*0.95,-s*0.08,0);
- m2.scale.set(1.4,0.38,1.0);
- cl.add(m2);
- cl.position.set((Math.random()-0.5)*1100,190+Math.random()*130,(Math.random()-0.5)*1100);
- cloudGroup.add(cl);
- clouds.push(cl);
-}
 skyGroup.add(cloudGroup);
 
 /* =========================================================
@@ -3775,51 +3914,60 @@ skyGroup.add(cloudGroup);
    ========================================================= */
 
 function createRoadTexture(){
+ const S=1024;
  const canvas=document.createElement("canvas");
- canvas.width=512;
- canvas.height=512;
+ canvas.width=S;
+ canvas.height=S;
  const ctx=canvas.getContext("2d");
 
- ctx.fillStyle="#26292e";
- ctx.fillRect(0,0,512,512);
+ ctx.fillStyle="#24272c";
+ ctx.fillRect(0,0,S,S);
 
- // Subtle feathered tire-wear tracks (no harsh rectangles)
- for(const cx of [96,220,350,435]){
-  const grad=ctx.createLinearGradient(cx-38,0,cx+38,0);
-  grad.addColorStop(0,"rgba(15,17,20,0)");
-  grad.addColorStop(0.5,"rgba(14,16,19,0.28)");
-  grad.addColorStop(1,"rgba(15,17,20,0)");
+ // Subtle feathered tire-wear tracks with realistic sheen variation
+ for(const cx of [192,440,700,870]){
+  const grad=ctx.createLinearGradient(cx-78,0,cx+78,0);
+  grad.addColorStop(0,"rgba(14,16,19,0)");
+  grad.addColorStop(0.5,"rgba(12,14,18,0.32)");
+  grad.addColorStop(1,"rgba(14,16,19,0)");
   ctx.fillStyle=grad;
-  ctx.fillRect(cx-38,0,76,512);
+  ctx.fillRect(cx-78,0,156,S);
  }
 
- // Subtle worn asphalt patches & tar repair seams
- for(let p=0;p<6;p++){
-  const px=40+((p*173)%420);
-  const py=30+((p*211)%440);
-  ctx.fillStyle=p%2===0?"rgba(48,51,56,0.18)":"rgba(18,20,23,0.22)";
+ // Subtle worn asphalt patches & bitumen repair seams
+ for(let p=0;p<10;p++){
+  const px=70+((p*269)%880);
+  const py=60+((p*337)%900);
+  ctx.fillStyle=p%2===0?"rgba(50,53,59,0.16)":"rgba(15,17,20,0.22)";
   ctx.beginPath();
-  ctx.ellipse(px,py,18+(p%3)*10,36+(p%2)*18,0.1,0,Math.PI*2);
+  ctx.ellipse(px,py,32+(p%3)*18,68+(p%2)*34,0.08*(p%3-1),0,Math.PI*2);
   ctx.fill();
  }
- ctx.strokeStyle="rgba(12,13,16,0.38)";
- ctx.lineWidth=1.4;
- for(let s=0;s<4;s++){
+ ctx.strokeStyle="rgba(10,11,14,0.46)";
+ ctx.lineWidth=2.2;
+ for(let s=0;s<6;s++){
   ctx.beginPath();
-  let sx=70+s*110,sy=0;
+  let sx=110+s*165,sy=0;
   ctx.moveTo(sx,sy);
-  for(let y=64;y<=512;y+=64){
-   sx+=Math.sin(y*0.04+s*2)*6;
+  for(let y=64;y<=S;y+=64){
+   sx+=Math.sin(y*0.025+s*2.1)*10;
    ctx.lineTo(sx,y);
   }
   ctx.stroke();
  }
 
- // Fine asphalt mineral aggregate
- for(let i=0;i<24000;i++){
-  const v=22+Math.floor(Math.random()*38);
-  ctx.fillStyle=`rgba(${v},${v},${v+2},0.22)`;
-  ctx.fillRect(Math.floor(Math.random()*512),Math.floor(Math.random()*512),1.5,1.5);
+ // Multi-tone asphalt mineral aggregate (basalt, quartz, weathered stone)
+ for(let i=0;i<56000;i++){
+  const r=Math.random();
+  const x=Math.floor(Math.random()*S);
+  const y=Math.floor(Math.random()*S);
+  if(r<0.12){
+   const v=64+Math.floor(Math.random()*36);
+   ctx.fillStyle=`rgba(${v},${v-2},${v-5},0.18)`;
+  }else{
+   const v=20+Math.floor(Math.random()*36);
+   ctx.fillStyle=`rgba(${v},${v},${v+3},0.24)`;
+  }
+  ctx.fillRect(x,y,2,2);
  }
 
  const tex=new THREE.CanvasTexture(canvas);
@@ -3865,17 +4013,32 @@ function createBuildingTexture(baseHex,accentHex,nightLit=false){
    ctx.fillRect(px+8,y+4,3,58);
   }
   for(let x=26;x<480;x+=76){
-   // Recessed window frame + balcony shadow
-   ctx.fillStyle="rgba(0,0,0,0.42)";
+   // Chattogram monsoon dampness & rainwater streaks below window sill
+   const streakW=14+((x+y)%18);
+   const sg=ctx.createLinearGradient(0,y+52,0,y+64);
+   sg.addColorStop(0,"rgba(24,32,22,0.20)");
+   sg.addColorStop(1,"rgba(24,32,22,0)");
+   ctx.fillStyle=sg;
+   ctx.fillRect(x+2,y+52,streakW,12);
+
+   // Recessed window frame + sunshade (chajja) shadow
+   ctx.fillStyle="rgba(0,0,0,0.46)";
    ctx.fillRect(x-4,y+10,52,44);
+   ctx.fillStyle="rgba(0,0,0,0.24)";
+   ctx.fillRect(x-5,y+7,54,4);
    const isLit=((x*7+y*13)%5<2)||(nightLit&&((x+y)%3===0));
    const wg=ctx.createLinearGradient(x,y+14,x,y+49);
-   wg.addColorStop(0,isLit?"#58738c":"#111d28");
-   wg.addColorStop(1,isLit?"#2e4152":"#1c2f3f");
+   wg.addColorStop(0,isLit?"#637f99":"#0f1b26");
+   wg.addColorStop(1,isLit?"#2c3f50":"#1d3244");
    ctx.fillStyle=wg;
    ctx.fillRect(x,y+14,44,35);
+   // Subtle diagonal sky reflection on glass pane
+   ctx.fillStyle="rgba(195,225,250,0.14)";
+   ctx.beginPath();
+   ctx.moveTo(x+2,y+15);ctx.lineTo(x+20,y+15);ctx.lineTo(x+8,y+47);ctx.lineTo(x+2,y+47);
+   ctx.closePath();ctx.fill();
    // Window mullion, sill & occasional outdoor AC unit
-   ctx.fillStyle="rgba(255,255,255,0.26)";
+   ctx.fillStyle="rgba(255,255,255,0.28)";
    ctx.fillRect(x+21,y+14,2,35);
    ctx.fillRect(x-3,y+49,50,5);
    if((x+y)%152===26){
@@ -3892,6 +4055,12 @@ function createBuildingTexture(baseHex,accentHex,nightLit=false){
    }
   }
  }
+ // Base plinth monsoon damp gradient
+ const baseDamp=ctx.createLinearGradient(0,440,0,512);
+ baseDamp.addColorStop(0,"rgba(18,24,18,0)");
+ baseDamp.addColorStop(1,"rgba(18,24,18,0.28)");
+ ctx.fillStyle=baseDamp;
+ ctx.fillRect(0,440,512,72);
  ctx.fillStyle=accentHex;
  ctx.fillRect(0,0,512,18);
 
@@ -3909,7 +4078,7 @@ function createBuildingTexture(baseHex,accentHex,nightLit=false){
  rCtx.fillRect(0,0,256,256);
  for(let y=0;y<256;y+=32){
   for(let x=13;x<240;x+=38){
-   rCtx.fillStyle="#242424";
+   rCtx.fillStyle="#161616";
    rCtx.fillRect(x,y+7,22,17);
   }
  }
@@ -4088,41 +4257,51 @@ function createWaterNormalMap(){
 }
 
 function createConcretePBRMaps(){
+ const S=512;
  const c=document.createElement("canvas");
- c.width=256;c.height=256;
+ c.width=S;c.height=S;
  const ctx=c.getContext("2d");
  ctx.fillStyle="rgb(128,128,255)";
- ctx.fillRect(0,0,256,256);
- for(let i=0;i<5000;i++){
-  const nx=118+Math.floor(Math.random()*20);
-  const ny=118+Math.floor(Math.random()*20);
+ ctx.fillRect(0,0,S,S);
+ for(let i=0;i<16000;i++){
+  const nx=116+Math.floor(Math.random()*24);
+  const ny=116+Math.floor(Math.random()*24);
   ctx.fillStyle=`rgb(${nx},${ny},248)`;
-  ctx.fillRect(Math.floor(Math.random()*256),Math.floor(Math.random()*256),2,2);
+  ctx.fillRect(Math.floor(Math.random()*S),Math.floor(Math.random()*S),2,2);
  }
- ctx.fillStyle="rgb(128,96,240)";
- ctx.fillRect(0,126,256,3);
- ctx.fillRect(126,0,3,256);
+ // Formwork concrete panel seams
+ ctx.fillStyle="rgb(128,94,238)";
+ for(let p=128;p<S;p+=128){
+  ctx.fillRect(0,p-1,S,3);
+  ctx.fillRect(p-1,0,3,S);
+ }
  const norm=new THREE.CanvasTexture(c);
  norm.wrapS=THREE.RepeatWrapping;norm.wrapT=THREE.RepeatWrapping;
- norm.repeat.set(3,3);norm.needsUpdate=true;
+ norm.repeat.set(3,3);
+ norm.anisotropy=getMaxAniso();
+ norm.needsUpdate=true;
  return norm;
 }
 
 function createTerrainNormalMap(){
+ const S=512;
  const c=document.createElement("canvas");
- c.width=256;c.height=256;
+ c.width=S;c.height=S;
  const ctx=c.getContext("2d");
  ctx.fillStyle="rgb(128,128,255)";
- ctx.fillRect(0,0,256,256);
- for(let i=0;i<6500;i++){
-  const nx=110+Math.floor(Math.random()*36);
-  const ny=110+Math.floor(Math.random()*36);
+ ctx.fillRect(0,0,S,S);
+ for(let i=0;i<22000;i++){
+  const nx=108+Math.floor(Math.random()*40);
+  const ny=108+Math.floor(Math.random()*40);
   ctx.fillStyle=`rgb(${nx},${ny},246)`;
-  ctx.fillRect(Math.floor(Math.random()*256),Math.floor(Math.random()*256),3,3);
+  const sz=(i%5===0)?4:2;
+  ctx.fillRect(Math.floor(Math.random()*S),Math.floor(Math.random()*S),sz,sz);
  }
  const t=new THREE.CanvasTexture(c);
  t.wrapS=THREE.RepeatWrapping;t.wrapT=THREE.RepeatWrapping;
- t.repeat.set(10,10);t.needsUpdate=true;
+ t.repeat.set(10,10);
+ t.anisotropy=getMaxAniso();
+ t.needsUpdate=true;
  return t;
 }
 
@@ -4189,40 +4368,48 @@ function createFoliageTexture(hexA,hexB){
 }
 
 function createRoadPBRMaps(){
- const w=256,h=256;
+ const w=512,h=512;
  const roughC=document.createElement("canvas");
  roughC.width=w;roughC.height=h;
  const rCtx=roughC.getContext("2d");
- rCtx.fillStyle="#d8d8d8";
+ rCtx.fillStyle="#dcdcdc";
  rCtx.fillRect(0,0,w,h);
- // Polished tire wear tracks (lower roughness = darker)
- rCtx.fillStyle="#9a9a9a";
- for(const x of [34,96,160,206]){
-  rCtx.fillRect(x,0,30,h);
+ // Smooth feathered tire wear tracks (lower roughness = darker)
+ for(const cx of [96,220,350,435]){
+  const rg=rCtx.createLinearGradient(cx-38,0,cx+38,0);
+  rg.addColorStop(0,"rgba(130,130,130,0)");
+  rg.addColorStop(0.5,"rgba(128,128,128,0.85)");
+  rg.addColorStop(1,"rgba(130,130,130,0)");
+  rCtx.fillStyle=rg;
+  rCtx.fillRect(cx-38,0,76,h);
  }
- for(let i=0;i<7500;i++){
-  const v=155+Math.floor(Math.random()*85);
-  rCtx.fillStyle=`rgba(${v},${v},${v},0.35)`;
+ for(let i=0;i<22000;i++){
+  const v=145+Math.floor(Math.random()*95);
+  rCtx.fillStyle=`rgba(${v},${v},${v},0.32)`;
   rCtx.fillRect(Math.floor(Math.random()*w),Math.floor(Math.random()*h),2,2);
  }
  const roughTex=new THREE.CanvasTexture(roughC);
  roughTex.wrapS=THREE.RepeatWrapping;roughTex.wrapT=THREE.RepeatWrapping;
- roughTex.repeat.set(2,2);roughTex.needsUpdate=true;
+ roughTex.repeat.set(2,2);
+ roughTex.anisotropy=getMaxAniso();
+ roughTex.needsUpdate=true;
 
  const normC=document.createElement("canvas");
  normC.width=w;normC.height=h;
  const nCtx=normC.getContext("2d");
  nCtx.fillStyle="rgb(128,128,255)";
  nCtx.fillRect(0,0,w,h);
- for(let i=0;i<9000;i++){
-  const nx=116+Math.floor(Math.random()*24);
-  const ny=116+Math.floor(Math.random()*24);
-  nCtx.fillStyle=`rgb(${nx},${ny},250)`;
+ for(let i=0;i<28000;i++){
+  const nx=114+Math.floor(Math.random()*28);
+  const ny=114+Math.floor(Math.random()*28);
+  nCtx.fillStyle=`rgb(${nx},${ny},248)`;
   nCtx.fillRect(Math.floor(Math.random()*w),Math.floor(Math.random()*h),2,2);
  }
  const normTex=new THREE.CanvasTexture(normC);
  normTex.wrapS=THREE.RepeatWrapping;normTex.wrapT=THREE.RepeatWrapping;
- normTex.repeat.set(2,2);normTex.needsUpdate=true;
+ normTex.repeat.set(2,2);
+ normTex.anisotropy=getMaxAniso();
+ normTex.needsUpdate=true;
  return{roughTex,normTex};
 }
 
@@ -4361,15 +4548,15 @@ const M={
  jarulTree:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.84,metalness:0.0,alphaTest:0.42,side:THREE.DoubleSide,map:createAlphaLeafClusterTexture("#2f5e32","#457a47","#9353c9")}),
  potholeMat:new THREE.MeshStandardMaterial({color:0x111316,roughness:0.95,metalness:0.04,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}),
  trunk:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.94,metalness:0.0,map:createOrganicTerrainTexture("#5c3e28","#422b1a"),normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.45,0.45)}),
- building1:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.92,metalness:0.04,map:bTex1,roughnessMap:bTex1.userData.roughnessMap,emissive:0xffd27d,emissiveMap:bTex1.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:0.95}),
- building2:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.92,metalness:0.04,map:bTex2,roughnessMap:bTex2.userData.roughnessMap,emissive:0xffd27d,emissiveMap:bTex2.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:0.95}),
- building3:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.90,metalness:0.06,map:bTex3,roughnessMap:bTex3.userData.roughnessMap,emissive:0xffd27d,emissiveMap:bTex3.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:1.0}),
- buildingComm:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.42,metalness:0.52,map:bTexCommercial,roughnessMap:bTexCommercial.userData.roughnessMap,emissive:0xffde94,emissiveMap:bTexCommercial.userData.emissiveMap,emissiveIntensity:0.15,envMapIntensity:1.25}),
- buildingTerra:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.92,metalness:0.04,map:bTexTerracotta,roughnessMap:bTexTerracotta.userData.roughnessMap,emissive:0xffd27d,emissiveMap:bTexTerracotta.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:0.9}),
- buildingRural:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.94,metalness:0.02,map:bTexRural,roughnessMap:bTexRural.userData.roughnessMap,emissive:0xffcf75,emissiveMap:bTexRural.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:0.8}),
- buildingResort:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.55,metalness:0.18,map:bTexResort,roughnessMap:bTexResort.userData.roughnessMap,emissive:0xffe4a8,emissiveMap:bTexResort.userData.emissiveMap,emissiveIntensity:0.05,envMapIntensity:1.1}),
- buildingHillWood:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.90,metalness:0.02,map:bTexHillWood,roughnessMap:bTexHillWood.userData.roughnessMap,emissive:0xffc870,emissiveMap:bTexHillWood.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:0.78}),
- buildingIndustrial:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.65,metalness:0.35,map:bTexIndustrial,roughnessMap:bTexIndustrial.userData.roughnessMap,emissive:0xffd27d,emissiveMap:bTexIndustrial.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:0.95}),
+ building1:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.90,metalness:0.04,map:bTex1,roughnessMap:bTex1.userData.roughnessMap,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.28,0.28),emissive:0xffd27d,emissiveMap:bTex1.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:0.95}),
+ building2:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.90,metalness:0.04,map:bTex2,roughnessMap:bTex2.userData.roughnessMap,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.28,0.28),emissive:0xffd27d,emissiveMap:bTex2.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:0.95}),
+ building3:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.88,metalness:0.06,map:bTex3,roughnessMap:bTex3.userData.roughnessMap,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.28,0.28),emissive:0xffd27d,emissiveMap:bTex3.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:1.0}),
+ buildingComm:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.38,metalness:0.55,map:bTexCommercial,roughnessMap:bTexCommercial.userData.roughnessMap,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.16,0.16),emissive:0xffde94,emissiveMap:bTexCommercial.userData.emissiveMap,emissiveIntensity:0.15,envMapIntensity:1.30}),
+ buildingTerra:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.90,metalness:0.04,map:bTexTerracotta,roughnessMap:bTexTerracotta.userData.roughnessMap,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.32,0.32),emissive:0xffd27d,emissiveMap:bTexTerracotta.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:0.9}),
+ buildingRural:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.93,metalness:0.02,map:bTexRural,roughnessMap:bTexRural.userData.roughnessMap,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.26,0.26),emissive:0xffcf75,emissiveMap:bTexRural.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:0.8}),
+ buildingResort:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.50,metalness:0.20,map:bTexResort,roughnessMap:bTexResort.userData.roughnessMap,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.16,0.16),emissive:0xffe4a8,emissiveMap:bTexResort.userData.emissiveMap,emissiveIntensity:0.05,envMapIntensity:1.15}),
+ buildingHillWood:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.88,metalness:0.02,map:bTexHillWood,roughnessMap:bTexHillWood.userData.roughnessMap,normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.24,0.24),emissive:0xffc870,emissiveMap:bTexHillWood.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:0.78}),
+ buildingIndustrial:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.62,metalness:0.38,map:bTexIndustrial,roughnessMap:bTexIndustrial.userData.roughnessMap,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.30,0.30),emissive:0xffd27d,emissiveMap:bTexIndustrial.userData.emissiveMap,emissiveIntensity:0.0,envMapIntensity:0.95}),
  policeBlue:material(0x163d7a,.35,.4),
  policeWhite:material(0xf2f4f8,.4,.2),
  policeBeaconBlue:new THREE.MeshBasicMaterial({color:0x1e90ff}),
@@ -4400,11 +4587,31 @@ const M={
   polygonOffsetUnits:-2
  }),
  trafficGlow:new THREE.MeshBasicMaterial({
-  color:0x050608,
+  color:0xffffff,
+  map:(function(){
+   if(window._contactShadowTex)return window._contactShadowTex;
+   const c=document.createElement("canvas");
+   c.width=128;c.height=128;
+   const ctx=c.getContext("2d");
+   const g=ctx.createRadialGradient(64,64,6,64,64,60);
+   g.addColorStop(0.0,"rgba(4,6,10,0.88)");
+   g.addColorStop(0.38,"rgba(4,6,10,0.68)");
+   g.addColorStop(0.72,"rgba(6,8,12,0.24)");
+   g.addColorStop(1.0,"rgba(6,8,12,0.0)");
+   ctx.fillStyle=g;
+   ctx.fillRect(0,0,128,128);
+   const tex=new THREE.CanvasTexture(c);
+   tex.colorSpace=THREE.SRGBColorSpace;
+   window._contactShadowTex=tex;
+   return tex;
+  })(),
   transparent:true,
-  opacity:0.56,
+  opacity:0.84,
   blending:THREE.NormalBlending,
-  depthWrite:false
+  depthWrite:false,
+  polygonOffset:true,
+  polygonOffsetFactor:-1,
+  polygonOffsetUnits:-1
  }),
  green:material(0x17603a),
  legunaTeal:material(0x0f766e,.45,.2),
@@ -4436,7 +4643,7 @@ const M={
 };
 
 const sharedTextures=new Set([
- waterTexture,waterNormalTex,concreteNormalTex,dividerKerbBYTex,dividerKerbBWTex,terrainNormalTex,roadPBR.roughTex,roadPBR.normTex,glowSpriteTex,
+ M.trafficGlow.map,waterTexture,waterNormalTex,concreteNormalTex,dividerKerbBYTex,dividerKerbBWTex,terrainNormalTex,roadPBR.roughTex,roadPBR.normTex,glowSpriteTex,
  roadTexture,bTex1,bTex2,bTex3,bTexCommercial,bTexTerracotta,bTexRural,bTexResort,bTexHillWood,bTexIndustrial,beamTexture,lightPoolTexture,
  M.tree.map,M.treeLight.map,M.sirishTree.map,M.krishnachuraTree.map,M.jarulTree.map,
  M.coastalShrubMat.map,M.bushDarkMat.map,M.palmFrondMat.map,M.grassBladeMat.map
@@ -4679,8 +4886,8 @@ scene.add(player);
 const vehicleBody=new THREE.Group();
 player.add(vehicleBody);
 
-let carPaint=new THREE.MeshPhysicalMaterial({color:vehicles[0].color,roughness:0.20,metalness:0.48,clearcoat:1.0,clearcoatRoughness:0.07,envMapIntensity:1.35});
-let chrome=new THREE.MeshStandardMaterial({color:0xd8dde2,roughness:0.14,metalness:0.94,envMapIntensity:1.4});
+let carPaint=new THREE.MeshPhysicalMaterial({color:vehicles[0].color,roughness:0.16,metalness:0.56,clearcoat:1.0,clearcoatRoughness:0.045,ior:1.5,envMapIntensity:1.55});
+let chrome=new THREE.MeshStandardMaterial({color:0xd8dde2,roughness:0.09,metalness:0.96,envMapIntensity:1.65});
 let rubber=material(0x16171a,.78,.04);
 let interiorMat=material(0x181818,.8);
 protectedMats.add(rubber);
@@ -4992,6 +5199,7 @@ function syncHeadlightVisuals(){
 
  for(let i=0;i<headLamps.length;i++){
   const spot=headLamps[i];
+  spot.visible=headlights;
   spot.intensity=spotIntensity;
   spot.distance=highBeam?220:125;
   spot.angle=highBeam?0.52:0.64;
@@ -9402,7 +9610,7 @@ function createRoadChunk(index){
     const baseHw=5.6;
     const apHw=13.5;
     const outerHw=22.5;
-    const isMtnOrCoastBr=(br.theme==="kaptai_dam"||br.theme==="bandarban"||br.theme==="sitakunda"||br.theme==="beach");
+    const isMtnOrCoastBr=(br.theme==="kaptai_dam"||br.theme==="sitakunda"||br.theme==="beach");
     for(let i=0;i<=steps;i++){
      const m=THREE.MathUtils.lerp(bStart,bEnd,i/steps);
      const f=getRoadFrame(m);
@@ -9412,13 +9620,14 @@ function createRoadChunk(index){
      const mouthBlend=Math.min(tEntry,tExit);
      const smoothMouth=THREE.MathUtils.smoothstep(mouthBlend,0,1);
      const hw=baseHw+2.4*(1-mouthBlend);
-     const roadY=f.y+(0.012+0.022*mouthBlend);
+     const brY=f.y+(typeof getBranchElevationOffset==="function"?getBranchElevationOffset(br,m):0);
+     const roadY=brY+(0.012+0.022*mouthBlend);
      const bx=f.cx+f.rightX*effLat;
      const bz=(f.z-center)+f.rightZ*effLat;
      bPos.push(bx-f.rightX*hw,roadY,bz-f.rightZ*hw, bx+f.rightX*hw,roadY,bz+f.rightZ*hw);
      bUvs.push(0,m*0.25, 1,m*0.25);
      // Smooth continuous apron + outer sloped terrain skirt (prevents floating slabs & abrupt steps)
-     const apY=f.y+THREE.MathUtils.lerp(-0.26,-0.06,smoothMouth);
+     const apY=brY+THREE.MathUtils.lerp(-0.26,-0.06,smoothMouth);
      const skirtY=apY-1.85*smoothMouth-0.35;
      apPos.push(
       bx-f.rightX*outerHw,skirtY,bz-f.rightZ*outerHw,
@@ -9454,7 +9663,7 @@ function createRoadChunk(index){
     apg.setAttribute("position",new THREE.Float32BufferAttribute(apPos,3));
     apg.setIndex(apIdx);apg.computeVertexNormals();
     const brEnv=getBranchEnvironment(br);
-    const brApronMat=br.theme==="beach"?M.coastalSandGrass:(br.theme==="sitakunda"||br.theme==="bandarban"||br.theme==="kaptai_dam"?M.hillGrass:(br.theme==="crb"||br.theme==="foys"?M.forestSoil:M.grass));
+    const brApronMat=br.theme==="beach"?M.coastalSandGrass:(br.theme==="sitakunda"||br.theme==="kaptai_dam"?M.hillGrass:(br.theme==="crb"||br.theme==="foys"?M.forestSoil:M.grass));
     const apm=new THREE.Mesh(apg,brApronMat);apm.receiveShadow=true;group.add(apm);
 
     const bg=new THREE.BufferGeometry();
@@ -9479,7 +9688,8 @@ function createRoadChunk(index){
      const lat1=getBranchLateralOffset(br,m1),lat2=getBranchLateralOffset(br,m2);
      const tE1=THREE.MathUtils.clamp((m1-br.entryM)/75,0,1),tX1=THREE.MathUtils.clamp((br.exitM-m1)/75,0,1);
      const tE2=THREE.MathUtils.clamp((m2-br.entryM)/75,0,1),tX2=THREE.MathUtils.clamp((br.exitM-m2)/75,0,1);
-     const y1=f1.y+(0.036+0.022*Math.min(tE1,tX1)),y2=f2.y+(0.036+0.022*Math.min(tE2,tX2));
+     const e1=(typeof getBranchElevationOffset==="function"?getBranchElevationOffset(br,m1):0),e2=(typeof getBranchElevationOffset==="function"?getBranchElevationOffset(br,m2):0);
+     const y1=f1.y+e1+(0.036+0.022*Math.min(tE1,tX1)),y2=f2.y+e2+(0.036+0.022*Math.min(tE2,tX2));
      const bx1=f1.cx+f1.rightX*lat1,bz1=(f1.z-center)+f1.rightZ*lat1;
      const bx2=f2.cx+f2.rightX*lat2,bz2=(f2.z-center)+f2.rightZ*lat2;
      const idxB=brCenterPos.length/3;
@@ -9538,7 +9748,7 @@ function createRoadChunk(index){
       createSirishCanopyTree(group,sx,bf.y,sz,sideSign,Math.floor(bm)+bs);
      }else if(sp==="bamboo"){
       createBambooClump(group,sx,bf.y,sz,Math.floor(bm)+bs);
-      if(bs===0&&(br.theme==="sitakunda"||br.theme==="bandarban"||br.theme==="kaptai_dam")){
+      if(bs===0&&(br.theme==="sitakunda"||br.theme==="kaptai_dam")){
        createMountainHill(group,bf.cx+bf.rightX*(bLat-32),bf.y,(bf.z-center)+bf.rightZ*(bLat-32),Math.floor(bm)+17,{radX:18,radY:brEnv?.hillProfile?.height||32,chunkCenter:center});
       }
      }else if(sp==="ornamental"){
@@ -9568,7 +9778,8 @@ function createRoadChunk(index){
      addBox(lp,.16,5.2,.16,M.black,0,2.6,0);
      addBox(lp,1.8,.1,.1,M.black,0.8,5.2,0);
      addBox(lp,.5,.16,.3,isStreetLit?M.lamp:M.lampOff,1.4,5.1,0);
-     lp.position.set(lx,bf.y,lz);
+     const lpElev=(typeof getBranchElevationOffset==="function"?getBranchElevationOffset(br,bmM):0);
+     lp.position.set(lx,bf.y+lpElev,lz);
      lp.rotation.y=bf.angle;
      group.add(lp);
     }
@@ -11491,10 +11702,10 @@ function updateStreetAndBuildingLights(factor){
 
  M.streetLampBulb.emissiveIntensity=f*3.2;
  M.lamp.emissiveIntensity=0.55+f*2.4;
- M.streetPool.opacity=f*0.78;
- M.shopSignGlow.emissiveIntensity=f*1.65;
+ M.streetPool.opacity=f*0.86;
+ M.shopSignGlow.emissiveIntensity=f*1.75;
 
- const winGlow=f*1.35;
+ const winGlow=f*1.45;
  M.building1.emissiveIntensity=winGlow;
  M.building2.emissiveIntensity=winGlow;
  M.building3.emissiveIntensity=winGlow;
@@ -11568,16 +11779,16 @@ function applyEnvironment(autoLights=false){
   }else{
    scene.background.set(0x74b6e8);
    hemi.color.setHex(0xd6ebfc);
-   hemi.groundColor.setHex(0x5d4f3d);
-   hemi.intensity=0.68;
+   hemi.groundColor.setHex(0x4a3f32);
+   hemi.intensity=0.52;
    sun.color.setHex(0xfff2dc);
-   sun.intensity=2.25;
+   sun.intensity=2.65;
   }
   fillLight.color.setHex(0xc6d9ed);
-  fillLight.intensity=0.30*wp.hemiMult;
+  fillLight.intensity=0.20*wp.hemiMult;
   bounceLight.color.setHex(0xffd6a3);
-  bounceLight.intensity=0.20*wp.sunMult;
-  renderer.toneMappingExposure=(weather==="clear")?0.96:1.00;
+  bounceLight.intensity=0.14*wp.sunMult;
+  renderer.toneMappingExposure=(weather==="clear")?0.94:0.98;
   targetStreetFactor=(weather==="heavy_rain"||weather==="thunderstorm")?0.35:0.0;
   if(autoLights)headlights=(weather==="heavy_rain"||weather==="thunderstorm"||weather==="fog");
  }else if(timeOfDay==="evening"){
@@ -11586,30 +11797,30 @@ function applyEnvironment(autoLights=false){
   scene.background.set(isStorm||weather==="rain"?0x56433e:0xd48a5c);
   hemi.color.setHex(0xf2a57c);
   hemi.groundColor.setHex(0x3d2e28);
-  hemi.intensity=0.72*wp.hemiMult;
+  hemi.intensity=0.56*wp.hemiMult;
   sun.color.setHex(0xff9c52);
-  sun.intensity=1.48*wp.sunMult;
+  sun.intensity=1.75*wp.sunMult;
   fillLight.color.setHex(0x9888b0);
-  fillLight.intensity=0.26;
+  fillLight.intensity=0.19;
   bounceLight.color.setHex(0xffa666);
-  bounceLight.intensity=0.18*wp.sunMult;
-  renderer.toneMappingExposure=1.00;
+  bounceLight.intensity=0.13*wp.sunMult;
+  renderer.toneMappingExposure=0.98;
   targetStreetFactor=0.58;
   if(autoLights)headlights=true;
  }else{
   sunElev=-14;
   sunAzim=260;
-  scene.background.set(0x060c16);
-  hemi.color.setHex(0x284066);
-  hemi.groundColor.setHex(0x12151c);
-  hemi.intensity=0.42;
-  sun.color.setHex(0x88aae0);
-  sun.intensity=0.28*(isStorm?0.6:1.0);
-  fillLight.color.setHex(0x2d4466);
-  fillLight.intensity=0.18;
-  bounceLight.color.setHex(0x2b3648);
-  bounceLight.intensity=0.08;
-  renderer.toneMappingExposure=1.06;
+  scene.background.set(0x040812);
+  hemi.color.setHex(0x1e3354);
+  hemi.groundColor.setHex(0x0c0f16);
+  hemi.intensity=0.26;
+  sun.color.setHex(0x7fa2d8);
+  sun.intensity=0.18*(isStorm?0.55:1.0);
+  fillLight.color.setHex(0x233856);
+  fillLight.intensity=0.10;
+  bounceLight.color.setHex(0x1e2838);
+  bounceLight.intensity=0.05;
+  renderer.toneMappingExposure=1.04;
   targetStreetFactor=1.0;
   if(autoLights)headlights=true;
  }
@@ -11688,6 +11899,20 @@ function applyEnvironment(autoLights=false){
   starPoints.material.opacity=0.85;
   cloudGroup.visible=(timeOfDay!=="night");
   cloudMat.color.setHex(wp.cloudHex);
+  if(typeof cloudShaderMat!=="undefined"){
+   cloudShaderMat.uniforms.uSunDir.value.copy(skySunVec).normalize();
+   cloudShaderMat.uniforms.uCoverage.value=isStorm?0.78:(weather==="cloudy"?0.62:(weather==="fog"?0.55:0.46));
+   cloudShaderMat.uniforms.uDensity.value=isStorm?0.92:(timeOfDay==="evening"?0.84:0.86);
+   cloudShaderMat.uniforms.uShadowColor.value.setHex(isStorm?0x2b333d:(timeOfDay==="evening"?0x6e4e5c:0x8899ad));
+  }
+ }
+ if(window.colorGradePass){
+  const u=window.colorGradePass.uniforms;
+  u.uContrast.value=timeOfDay==="night"?1.10:(timeOfDay==="evening"?1.08:1.06);
+  u.uSaturation.value=isStorm?0.92:(timeOfDay==="evening"?1.08:(timeOfDay==="night"?0.98:1.05));
+  if(timeOfDay==="evening")u.uTint.value.set(1.04,0.99,0.93);
+  else if(timeOfDay==="night"||isStorm)u.uTint.value.set(0.93,0.97,1.04);
+  else u.uTint.value.set(1.0,1.0,1.0);
  }
 
  if(timeMode==="auto"){
@@ -11940,14 +12165,17 @@ function updateCamera(dt){
   );
  }else{
   const distMult=cameraDistanceSetting||1.0;
-  const defaultPull=(cameraMode===1?9.5:14.8)*distMult;
+  const speedSquat=speedRatio*0.28;
+  const speedPull=speedRatio*0.85;
+  const defaultPull=((cameraMode===1?9.5:14.8)+speedPull)*distMult;
   const tightPull=cameraMode===1?6.0:7.2;
-  const defaultH=(cameraMode===1?3.8:6.8)*(0.85+0.15*distMult);
+  const defaultH=((cameraMode===1?3.8:6.8)-speedSquat)*(0.85+0.15*distMult)+(suspCompression*0.22);
+  const steerLag=(smoothSteer||0)*1.35*speedRatio;
 
   cameraPosition.set(
-   player.position.x+sinA*defaultPull,
+   player.position.x+sinA*defaultPull-cosA*steerLag*0.45,
    playerY+defaultH,
-   player.position.z+cosA*defaultPull
+   player.position.z+cosA*defaultPull+sinA*steerLag*0.45
   );
 
   // Layer 1: Analytical Overhead Clearance Clamping
@@ -11987,15 +12215,15 @@ function updateCamera(dt){
    );
   }else if(cameraMode===1){
    cameraTarget.set(
-    player.position.x-sinA*14,
+    player.position.x-sinA*14+cosA*steerLag*0.65,
     playerY+1.1,
-    player.position.z-cosA*14
+    player.position.z-cosA*14-sinA*steerLag*0.65
    );
   }else{
    cameraTarget.set(
-    player.position.x-sinA*12,
+    player.position.x-sinA*12+cosA*steerLag*0.55,
     playerY+1.0,
-    player.position.z-cosA*12
+    player.position.z-cosA*12-sinA*steerLag*0.55
    );
   }
  }
@@ -13459,7 +13687,7 @@ function updatePlayerStep(dt,isFinalStep){
  if(!onFlyover&&!onExpOrLoop&&prevBranch){
   const bp=projectToBranch(prevBranch,worldX,worldZ,distance);
   const nearEntryReturn=(bp.rawM<prevBranch.entryM+135)&&(bp.roadOffset*(-prevBranch.side)>4.8);
-  if(bp.rawM>=prevBranch.entryM-4&&bp.rawM<=prevBranch.exitM+1.5&&Math.abs(bp.roadOffset)<7.8&&!nearEntryReturn){
+  if(bp.rawM>=prevBranch.entryM-6&&bp.rawM<=prevBranch.exitM+4.5&&Math.abs(bp.roadOffset)<8.4&&!nearEntryReturn){
    activeBranch=prevBranch;
    branchProj=bp;
    distance=bp.m;
@@ -13499,8 +13727,10 @@ function updatePlayerStep(dt,isFinalStep){
   if(!activeBranch){
    if(prevBranch){
     showToast(`🛣️ REJOINED MAIN HIGHWAY FROM ${prevBranch.name}`);
-    const maxSafeMain=mainHalfW-0.4;
-    mainOffset=THREE.MathUtils.clamp(mainOffset,-maxSafeMain,maxSafeMain);
+    const maxSafeMain=mainHalfW-0.5;
+    if(Math.abs(mainOffset)>maxSafeMain){
+     mainOffset=THREE.MathUtils.lerp(mainOffset,THREE.MathUtils.clamp(mainOffset,-maxSafeMain,maxSafeMain),0.35);
+    }
    }
    roadOffset=mainOffset;
   }
@@ -14260,8 +14490,10 @@ function updateLocation(){
  if(index!==lastLocation){
   lastLocation=index;
   $("locationName").textContent=loc.name;
-  $("locationSub").textContent=`${loc.bn} • ${(loc.zone==="rangamati"||loc.zone==="ghagra_sitapahar")?"RANGAMATI":"CHATTOGRAM"}`;
-  $("pauseLocationSub").textContent=`${loc.name} • ${loc.bn}`;
+  const z=loc.zone;
+  const biomeTag=(z==="marinedrive"||z==="inani"||z==="coxsbazar")?"উপকূল ও সমুদ্র":((z==="kaptai"||z==="ghagra_sitapahar"||z==="rangamati")?"পাহাড় ও লেক":((z==="tigerpass"||z==="chunati")?"টিলা ও বনভূমি":((z==="hathazari"||z==="raozan"||z==="patiya"||z==="dohazari"||z==="chakaria")?"গ্রামীণ ও বিল অঞ্চল":"চট্টগ্রাম মহানগর")));
+  $("locationSub").textContent=`${loc.bn} • ${biomeTag}`;
+  $("pauseLocationSub").textContent=`${loc.name} • ${loc.bn} (${biomeTag})`;
   showToast(`ENTERING ${loc.name} (${loc.bn})`);
   saveGame();
  }
@@ -14601,9 +14833,12 @@ function applyGraphics(){
  if(bloomPass){
   const allowBloom=(graphicsQuality!=="low");
   bloomPass.enabled=allowBloom;
-  const maxBloom=graphicsQuality==="ultra"?0.24:(graphicsQuality==="high"?0.18:0.10);
+  const maxBloom=graphicsQuality==="ultra"?0.26:(graphicsQuality==="high"?0.19:0.10);
   bloomPass.strength=!allowBloom?0.0:(streetLightFactor*maxBloom);
-  bloomPass.threshold=0.965;
+  bloomPass.threshold=0.95;
+ }
+ if(window.colorGradePass){
+  window.colorGradePass.enabled=(graphicsQuality==="high"||graphicsQuality==="ultra");
  }
  createRain();
 }
@@ -16251,6 +16486,21 @@ function animate(now){
  if(!lastTime)lastTime=now;
  const dt=Math.min((now-lastTime)/1000,0.05);
  lastTime=now;
+ if(!animate._fpsN){animate._fpsN=0;animate._fpsAcc=0;animate._lowFpsStrikes=0;}
+ animate._fpsN++;animate._fpsAcc+=dt;
+ if(animate._fpsN>=90){
+  const avgFps=animate._fpsN/Math.max(0.001,animate._fpsAcc);
+  if(avgFps<28&&!window._mobilePerfTrim){
+   animate._lowFpsStrikes++;
+   if(animate._lowFpsStrikes>=2){
+    window._mobilePerfTrim=true;
+    if(typeof syncRendererResolution==="function")syncRendererResolution(1.25);
+   }
+  }else if(avgFps>=42){
+   animate._lowFpsStrikes=0;
+  }
+  animate._fpsN=0;animate._fpsAcc=0;
+ }
 
  if(running){
   if(!paused){
@@ -16327,9 +16577,8 @@ function animate(now){
 
   if(typeof skyGroup!=="undefined"){
    skyGroup.position.copy(player.position);
-   for(const cl of clouds){
-    cl.position.x+=dt*2.4;
-    if(cl.position.x>550)cl.position.x=-550;
+   if(typeof cloudShaderMat!=="undefined"&&cloudGroup.visible){
+    cloudShaderMat.uniforms.uTime.value=now*0.001;
    }
   }
   if(!paused){
@@ -16487,6 +16736,8 @@ function enhanceRoadMaterialShader(mat, isRoadDeck) {
   shader.uniforms.uTime = u.uTime;
   shader.uniforms.uWetness = u.uWetness;
   shader.uniforms.uNightFactor = u.uNightFactor;
+  shader.uniforms.uSkyHorizon = u.uSkyHorizon;
+  shader.uniforms.uSkyZenith = u.uSkyZenith;
   injectWorldPosVertex(shader);
   if (isRoadDeck) {
    shader.vertexShader = shader.vertexShader
@@ -16513,6 +16764,8 @@ vRoadMeta = aRoadMeta;
 uniform float uTime;
 uniform float uWetness;
 uniform float uNightFactor;
+uniform vec3 uSkyHorizon;
+uniform vec3 uSkyZenith;
 varying vec3 vUltraWorldPos;
 ${isRoadDeck ? "varying vec4 vRoadProfile; varying vec2 vRoadMeta;" : ""}
 float ultraHash21(vec2 p) {
@@ -16556,13 +16809,19 @@ profileMod = mix(profileMod, vec3(0.72), bridgeJoint * 0.45);
 diffuseColor.rgb *= profileMod;
 ` : `diffuseColor.rgb *= (1.0 + microGrain);`}
 float puddleField = roadN1 * 0.72 + roadN2 * 0.28;
-float puddleMask = smoothstep(0.56, 0.68, puddleField) * uWetness;
-diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.54, puddleMask * 0.85);
+float puddleMask = smoothstep(0.54, 0.67, puddleField) * uWetness;
+vec3 rViewDir = normalize(cameraPosition - vUltraWorldPos);
+float rFresnel = pow(1.0 - clamp(abs(rViewDir.y), 0.0, 1.0), 3.0);
+vec3 puddleSkyRefl = mix(uSkyHorizon, uSkyZenith, clamp(rFresnel * 0.75, 0.0, 1.0));
+diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.48, puddleMask * 0.85);
+diffuseColor.rgb = mix(diffuseColor.rgb, puddleSkyRefl, puddleMask * clamp(rFresnel * 0.58 + 0.08, 0.0, 0.62));
+float mineralGlint = pow(coarseAggregate, 5.0) * 0.055 * (1.0 - puddleMask);
+diffuseColor.rgb += vec3(mineralGlint);
 float streakX = sin(vUltraWorldPos.x * 1.45) * 0.5 + 0.5;
 float streakZ = ultraNoise2D(vec2(vUltraWorldPos.x * 0.25, vUltraWorldPos.z * 0.045 + uTime * 0.12));
-float neonGlint = smoothstep(0.68, 0.96, streakX * streakZ) * uWetness * uNightFactor;
+float neonGlint = smoothstep(0.66, 0.95, streakX * streakZ) * uWetness * uNightFactor;
 vec3 lampReflCol = mix(vec3(1.0, 0.72, 0.28), vec3(0.45, 0.82, 1.0), step(0.55, ultraNoise2D(vUltraWorldPos.xz * 0.08)));
-diffuseColor.rgb += lampReflCol * neonGlint * 0.42;`
+diffuseColor.rgb += lampReflCol * neonGlint * 0.48;`
    )
    .replace(
     "#include <roughnessmap_fragment>",
@@ -16611,6 +16870,7 @@ vUltraNormalY = normalize(mat3(modelMatrix) * objectNormal).y;
    );
 
   shader.uniforms.uBiomeMode = u.uBiomeMode;
+  shader.uniforms.uWetness = u.uWetness;
   let frag = shader.fragmentShader.replace(
    "#include <common>",
    `#include <common>
@@ -16618,6 +16878,7 @@ uniform float uValleyFogDensity;
 uniform float uValleyFogBaseY;
 uniform vec3 uValleyFogColor;
 uniform float uBiomeMode;
+uniform float uWetness;
 varying vec3 vUltraWorldPos;
 varying float vUltraNormalY;
 float uTHash(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.2);return fract(p.x*p.y);}
@@ -16656,7 +16917,9 @@ vec3 forestLitterCol = vec3(0.24, 0.22, 0.14) * (0.82 + 0.34 * detailN);
 diffuseColor.rgb = mix(diffuseColor.rgb, forestLitterCol, biomeForest * smoothstep(0.45, 0.78, detailN) * 0.45);
 diffuseColor.rgb = mix(diffuseColor.rgb, coastalSandCol, biomeSand * (0.35 + 0.40 * macroN));
 diffuseColor.rgb *= (0.86 + 0.28 * macroN);
-diffuseColor.rgb = mix(diffuseColor.rgb, cliffMix, slopeFactor * 0.82);`
+float strataAO = 0.82 + 0.18 * strata;
+diffuseColor.rgb = mix(diffuseColor.rgb, cliffMix * strataAO, slopeFactor * 0.85);
+diffuseColor.rgb *= mix(1.0, 0.68, uWetness * 0.85);`
    );
   }
 
@@ -16958,18 +17221,35 @@ function updateUltraShadersAndBiomeIBL(dt) {
   u.uSkyZenith.value.setHex(timeOfDay === "night" ? 0x040914 : (timeOfDay === "evening" ? 0x3b2c54 : 0x2464b0));
  }
 
- // Update GPU Biome Mode & Distant Horizon Silhouette
+ // Update GPU Biome Mode & 4-Way Distant Horizon Silhouette
  const isRuralOrFoot = (area.zone === "hathazari" || area.zone === "raozan" || area.zone === "patiya" || area.zone === "dohazari" || area.zone === "chakaria");
+ const isLakeZone = (area.zone === "rangamati" || activeBranch?.theme === "kaptai_dam");
  const targetBiomeMode = isCoastal ? 3.0 : (isHillOrLake ? 2.0 : (isRuralOrFoot ? 1.0 : 0.0));
  u.uBiomeMode.value = THREE.MathUtils.lerp(u.uBiomeMode.value, targetBiomeMode, Math.min(1, dt * 1.2));
- if (typeof updateBiomeHorizonBackdrop === "function") updateBiomeHorizonBackdrop(isCoastal, isHillOrLake);
+ if (typeof updateBiomeHorizonBackdrop === "function") updateBiomeHorizonBackdrop(isCoastal, isHillOrLake, isRuralOrFoot);
 
- // Biome-Aware IBL Refresh when crossing between Urban / Forest-Hill / Coastal
- const biomeCat = isCoastal ? "coastal" : (isHillOrLake ? "forest_hill" : "urban");
- if (biomeCat !== ULTRA_SHADERS.lastBiomeCategory && typeof updateSceneEnvironmentIBL === "function" && timeOfDay === "day" && weather === "clear") {
+ // 6-Biome Smooth Atmospheric Color Grading Sync
+ if (window.colorGradePass && timeOfDay === "day" && weather !== "thunderstorm" && weather !== "heavy_rain") {
+  const cg = window.colorGradePass.uniforms;
+  const lerpK = Math.min(1, dt * 1.4);
+  let tR = 1.0, tG = 1.0, tB = 1.0, tSat = 1.05, tCon = 1.06;
+  if (isCoastal) { tR = 1.02; tG = 1.01; tB = 0.98; tSat = 1.08; tCon = 1.07; }
+  else if (isLakeZone) { tR = 0.97; tG = 1.01; tB = 1.03; tSat = 1.09; tCon = 1.07; }
+  else if (isHillOrLake) { tR = 0.97; tG = 1.02; tB = 0.99; tSat = 1.06; tCon = 1.08; }
+  else if (isRuralOrFoot) { tR = 1.02; tG = 1.01; tB = 0.96; tSat = 1.06; tCon = 1.05; }
+  cg.uTint.value.lerp(_zoneColorTmp.setRGB(tR, tG, tB), lerpK);
+  cg.uSaturation.value = THREE.MathUtils.lerp(cg.uSaturation.value, tSat, lerpK);
+  cg.uContrast.value = THREE.MathUtils.lerp(cg.uContrast.value, tCon, lerpK);
+ }
+
+ // Biome-Aware IBL Refresh across Urban / Rural / Forest-Hill / Lake / Coastal
+ const biomeCat = isCoastal ? "coastal" : (isLakeZone ? "kaptai_lake" : (isHillOrLake ? "forest_hill" : (isRuralOrFoot ? "rural_beel" : "urban")));
+ if (biomeCat !== ULTRA_SHADERS.lastBiomeCategory && typeof updateSceneEnvironmentIBL === "function" && timeOfDay === "day" && (weather === "clear" || weather === "cloudy" || weather === "fog")) {
   ULTRA_SHADERS.lastBiomeCategory = biomeCat;
   if (biomeCat === "coastal") updateSceneEnvironmentIBL("#1670c8", "#88c8f5", "#c2b086", 0.72);
+  else if (biomeCat === "kaptai_lake") updateSceneEnvironmentIBL("#1864b8", "#74bce4", "#285866", 0.64);
   else if (biomeCat === "forest_hill") updateSceneEnvironmentIBL("#1d5c9e", "#76b0c8", "#2d4c26", 0.56);
+  else if (biomeCat === "rural_beel") updateSceneEnvironmentIBL("#216ab8", "#88bde8", "#586b3a", 0.60);
   else updateSceneEnvironmentIBL("#1d64b8", "#78b5e8", "#55644e", 0.58);
  }
 }
@@ -16981,74 +17261,139 @@ function updateUltraShadersAndBiomeIBL(dt) {
 const BIOME_HORIZON = {
  group: null,
  hillRing: null,
+ hillMatNear: null,
+ hillMatFar: null,
  cityRing: null,
- seaRing: null
+ cityMatFar: null,
+ ruralRing: null,
+ ruralMatFar: null,
+ seaRing: null,
+ seaMatFar: null
 };
 
 function ensureBiomeHorizonBackdrop() {
  if (BIOME_HORIZON.group || typeof scene === "undefined") return;
  const g = new THREE.Group();
 
- // 1. Layered Chittagong Hill Tracts Distant Blue-Green Mountain Ring
+ // 1. Two-Layer Rounded Chittagong Hill Tracts / Sitapahar Ridge Silhouette
  const hillRing = new THREE.Group();
- const hillMatFar = new THREE.MeshBasicMaterial({ color: 0x3b5b66, transparent: true, opacity: 0.52, fog: true });
+ const hillMatNear = new THREE.MeshBasicMaterial({ color: 0x264433, transparent: true, opacity: 0.62, fog: true });
+ const hillMatFar = new THREE.MeshBasicMaterial({ color: 0x456372, transparent: true, opacity: 0.48, fog: true });
+ protectedMats.add(hillMatNear);
  protectedMats.add(hillMatFar);
- for (let i = 0; i < 18; i++) {
-  const ang = (i / 18) * Math.PI * 2;
-  const dist = 820 + (i % 3) * 90;
-  const w = 190 + (i % 4) * 55;
-  const h = 85 + (i % 5) * 32;
-  const m = new THREE.Mesh(coneGeo, hillMatFar);
-  m.scale.set(w, h, w * 0.75);
-  m.position.set(Math.cos(ang) * dist, h * 0.35 - 18, Math.sin(ang) * dist);
-  m.rotation.y = ang;
-  hillRing.add(m);
+ for (let i = 0; i < 20; i++) {
+  const ang = (i / 20) * Math.PI * 2;
+  const distFar = 880 + (i % 3) * 85;
+  const wFar = 230 + (i % 4) * 65;
+  const hFar = 95 + (i % 5) * 28;
+  const mFar = new THREE.Mesh(sphereGeo, hillMatFar);
+  mFar.scale.set(wFar, hFar, wFar * 0.55);
+  mFar.position.set(Math.cos(ang) * distFar, hFar * 0.22 - 14, Math.sin(ang) * distFar);
+  mFar.rotation.y = ang + 0.4;
+  hillRing.add(mFar);
+
+  if (i % 2 === 0) {
+   const distNear = 690 + (i % 4) * 45;
+   const wNear = 165 + (i % 3) * 45;
+   const hNear = 58 + (i % 4) * 22;
+   const mNear = new THREE.Mesh(sphereGeo, hillMatNear);
+   mNear.scale.set(wNear, hNear, wNear * 0.58);
+   mNear.position.set(Math.cos(ang + 0.14) * distNear, hNear * 0.18 - 12, Math.sin(ang + 0.14) * distNear);
+   mNear.rotation.y = ang;
+   hillRing.add(mNear);
+  }
  }
  hillRing.visible = false;
  g.add(hillRing);
 
- // 2. Distant Urban Chattogram Skyline Haze Ring
+ // 2. Distant Urban Chattogram Skyline Haze Ring (2-Tier Towers)
  const cityRing = new THREE.Group();
- const cityMatFar = new THREE.MeshBasicMaterial({ color: 0x3d4856, transparent: true, opacity: 0.44, fog: true });
+ const cityMatFar = new THREE.MeshBasicMaterial({ color: 0x3b4654, transparent: true, opacity: 0.46, fog: true });
  protectedMats.add(cityMatFar);
- for (let i = 0; i < 24; i++) {
-  const ang = (i / 24) * Math.PI * 2;
-  const dist = 760 + (i % 2) * 80;
-  const bw = 28 + (i % 3) * 14;
-  const bh = 42 + (i % 6) * 18;
+ for (let i = 0; i < 28; i++) {
+  const ang = (i / 28) * Math.PI * 2;
+  const dist = 740 + (i % 3) * 65;
+  const bw = 24 + (i % 4) * 10;
+  const bh = 38 + (i % 7) * 16;
   const b = new THREE.Mesh(boxGeo, cityMatFar);
-  b.scale.set(bw, bh, bw);
-  b.position.set(Math.cos(ang) * dist, bh * 0.45 - 10, Math.sin(ang) * dist);
+  b.scale.set(bw, bh, bw * 0.85);
+  b.position.set(Math.cos(ang) * dist, bh * 0.42 - 10, Math.sin(ang) * dist);
   b.rotation.y = ang;
   cityRing.add(b);
  }
  cityRing.visible = false;
  g.add(cityRing);
 
- // 3. Open Bay of Bengal Distant Ocean Band
- const seaMatFar = new THREE.MeshBasicMaterial({ color: 0x1e5c78, transparent: true, opacity: 0.58, fog: true, side: THREE.DoubleSide });
+ // 3. Rural & Beel Horizon Tree-Line Mist Ring (Hathazari / Patiya / Dohazari)
+ const ruralRing = new THREE.Group();
+ const ruralMatFar = new THREE.MeshBasicMaterial({ color: 0x2e4a2b, transparent: true, opacity: 0.46, fog: true });
+ protectedMats.add(ruralMatFar);
+ for (let i = 0; i < 24; i++) {
+  const ang = (i / 24) * Math.PI * 2;
+  const dist = 760 + (i % 3) * 55;
+  const rw = 140 + (i % 4) * 40;
+  const rh = 18 + (i % 3) * 9;
+  const rMesh = new THREE.Mesh(sphereGeo, ruralMatFar);
+  rMesh.scale.set(rw, rh, rw * 0.45);
+  rMesh.position.set(Math.cos(ang) * dist, rh * 0.25 - 8, Math.sin(ang) * dist);
+  rMesh.rotation.y = ang;
+  ruralRing.add(rMesh);
+ }
+ ruralRing.visible = false;
+ g.add(ruralRing);
+
+ // 4. Open Bay of Bengal Distant Ocean Band
+ const seaMatFar = new THREE.MeshBasicMaterial({ color: 0x1e5c78, transparent: true, opacity: 0.62, fog: true, side: THREE.DoubleSide });
  protectedMats.add(seaMatFar);
- const seaRing = new THREE.Mesh(new THREE.RingGeometry(360, 1150, 32), seaMatFar);
+ const seaRing = new THREE.Mesh(new THREE.RingGeometry(340, 1180, 36), seaMatFar);
  seaRing.rotation.x = -Math.PI / 2;
- seaRing.position.y = -4.5;
+ seaRing.position.y = -4.2;
  seaRing.visible = false;
  g.add(seaRing);
 
  scene.add(g);
  BIOME_HORIZON.group = g;
  BIOME_HORIZON.hillRing = hillRing;
+ BIOME_HORIZON.hillMatNear = hillMatNear;
+ BIOME_HORIZON.hillMatFar = hillMatFar;
  BIOME_HORIZON.cityRing = cityRing;
+ BIOME_HORIZON.cityMatFar = cityMatFar;
+ BIOME_HORIZON.ruralRing = ruralRing;
+ BIOME_HORIZON.ruralMatFar = ruralMatFar;
  BIOME_HORIZON.seaRing = seaRing;
+ BIOME_HORIZON.seaMatFar = seaMatFar;
 }
 
-function updateBiomeHorizonBackdrop(isCoastal, isHillOrLake) {
+function updateBiomeHorizonBackdrop(isCoastal, isHillOrLake, isRuralOrFoot) {
  ensureBiomeHorizonBackdrop();
  if (!BIOME_HORIZON.group) return;
  BIOME_HORIZON.group.position.set(player.position.x, playerY * 0.35, player.position.z);
- const cat = isCoastal ? "coastal" : (isHillOrLake ? "hill" : "urban");
+ const cat = isCoastal ? "coastal" : (isHillOrLake ? "hill" : (isRuralOrFoot ? "rural" : "urban"));
  BIOME_HORIZON.hillRing.visible = (cat === "hill");
  BIOME_HORIZON.cityRing.visible = (cat === "urban");
+ BIOME_HORIZON.ruralRing.visible = (cat === "rural");
  BIOME_HORIZON.seaRing.visible = (cat === "coastal");
+
+ // Sync horizon silhouette colors with timeOfDay
+ if (timeOfDay === "night") {
+  BIOME_HORIZON.hillMatNear.color.setHex(0x0c1614);
+  BIOME_HORIZON.hillMatFar.color.setHex(0x111d28);
+  BIOME_HORIZON.cityMatFar.color.setHex(0x101722);
+  BIOME_HORIZON.ruralMatFar.color.setHex(0x0b1510);
+  BIOME_HORIZON.seaMatFar.color.setHex(0x091d2e);
+ } else if (timeOfDay === "evening") {
+  BIOME_HORIZON.hillMatNear.color.setHex(0x2a312c);
+  BIOME_HORIZON.hillMatFar.color.setHex(0x63484c);
+  BIOME_HORIZON.cityMatFar.color.setHex(0x4c3d46);
+  BIOME_HORIZON.ruralMatFar.color.setHex(0x3a402a);
+  BIOME_HORIZON.seaMatFar.color.setHex(0x463f4e);
+ } else {
+  BIOME_HORIZON.hillMatNear.color.setHex(0x264433);
+  BIOME_HORIZON.hillMatFar.color.setHex(0x456372);
+  BIOME_HORIZON.cityMatFar.color.setHex(0x3b4654);
+  BIOME_HORIZON.ruralMatFar.color.setHex(0x2e4a2b);
+  BIOME_HORIZON.seaMatFar.color.setHex(0x1e5c78);
+ }
 }
 
 applyAllUltraShaders();
@@ -18739,7 +19084,7 @@ function updatePassengerSystem(){
 }
 
 function updatePooledStreetLights(){
- const activeLights=graphicsQuality==="low"?1:(graphicsQuality==="medium"?2:(graphicsQuality==="high"?3:4));
+ const activeLights=graphicsQuality==="low"?0:(graphicsQuality==="medium"?1:(graphicsQuality==="high"?2:3));
  if(activeLights===0||streetLightFactor<=0.02||streetLightAnchors.length===0){
   for(const pl of streetPointLightPool){
    pl.intensity=0;
@@ -18747,6 +19092,10 @@ function updatePooledStreetLights(){
   }
   return;
  }
+ updatePooledStreetLights._tick=(updatePooledStreetLights._tick||0)+1;
+ if(updatePooledStreetLights._tick%3!==1&&updatePooledStreetLights._hasInit)return;
+ updatePooledStreetLights._hasInit=true;
+
  const px=player.position.x,pz=player.position.z;
  if(!updatePooledStreetLights._best){
   updatePooledStreetLights._best=new Array(8).fill(null);
@@ -18755,8 +19104,12 @@ function updatePooledStreetLights(){
  const best=updatePooledStreetLights._best;
  const bestD=updatePooledStreetLights._bestD;
  for(let k=0;k<activeLights;k++){best[k]=null;bestD[k]=Infinity;}
- for(let i=0;i<streetLightAnchors.length;i++){
+ for(let i=streetLightAnchors.length-1;i>=0;i--){
   const a=streetLightAnchors[i];
+  if(a.group&&!a.group.parent){
+   streetLightAnchors.splice(i,1);
+   continue;
+  }
   const dx=a.x-px,dz=a.z-pz;
   const d2=dx*dx+dz*dz;
   if(d2>4200)continue;
@@ -18965,6 +19318,20 @@ function updateAutoEnvironment(dt){
   starPoints.material.opacity=THREE.MathUtils.clamp((-elev-2)/12,0,0.88);
   cloudGroup.visible=(elev>-8);
   cloudMat.color.setHex(wp.cloudHex);
+  if(typeof cloudShaderMat!=="undefined"){
+   cloudShaderMat.uniforms.uSunDir.value.copy(skySunVec).normalize();
+   cloudShaderMat.uniforms.uCoverage.value=isStorm?0.78:(weather==="cloudy"?0.62:(weather==="fog"?0.55:0.46));
+   cloudShaderMat.uniforms.uDensity.value=isStorm?0.92:(elev<=12?0.84:0.86);
+   cloudShaderMat.uniforms.uShadowColor.value.setHex(isStorm?0x2b333d:(elev<=12?0x6e4e5c:0x8899ad));
+  }
+ }
+ if(window.colorGradePass){
+  const u=window.colorGradePass.uniforms;
+  u.uContrast.value=elev<=-4?1.10:(elev<=12?1.08:1.06);
+  u.uSaturation.value=isStorm?0.92:(elev<=12?1.08:(elev<=-4?0.98:1.05));
+  if(elev<=12&&elev>-4)u.uTint.value.set(1.04,0.99,0.93);
+  else if(elev<=-4||isStorm)u.uTint.value.set(0.93,0.97,1.04);
+  else u.uTint.value.set(1.0,1.0,1.0);
  }
 
  const elevBucket=Math.round(elev/8);
@@ -20056,8 +20423,7 @@ const CAREER_CONTRACTS=[
  {id:"c_sitakunda_eco",title:"⛰️ Eco Tour: GEC → Bhatiari → Sitakunda Hills",desc:"North Chattogram hill & waterfall tour",fromM:10500,toM:14000,fare:1650},
  {id:"c_kalurghat_freight",title:"🚛 Industrial Freight: Bahaddarhat → Kalurghat → Patiya",desc:"Heavy industrial corridor delivery",fromM:16800,toM:18400,fare:1400},
  {id:"c_sangu_coach",title:"🚌 AC Coach: Patiya → Dohazari → Chakaria",desc:"South Chattogram N1 highway express",fromM:96000,toM:122000,fare:3600},
- {id:"c_marine_drive",title:"🌊 Marine Drive Tour: Kolatoli → Himchari → Inani",desc:"Scenic Bay of Bengal coastal drive",fromM:130000,toM:143000,fare:5500},
- {id:"c_bandarban_nilgiri",title:"☁️ Cloud Drive: Dohazari → Bandarban → Nilgiri",desc:"Climb into the Bandarban clouds & Golden Temple",fromM:104000,toM:110000,fare:4200}
+ {id:"c_marine_drive",title:"🌊 Marine Drive Tour: Kolatoli → Himchari → Inani",desc:"Scenic Bay of Bengal coastal drive",fromM:130000,toM:143000,fare:5500}
 ];
 
 function renderCareerContracts(){
@@ -20675,12 +21041,6 @@ const BRANCH_ENVIRONMENT_PROFILES = {
   biome: "hydro_dam_lake", terrainType: "dam_embankment", groundType: "mountain_asphalt", vegetationType: "lakeside_bamboo",
   treeDensity: 0.86, treeTypes: ["bamboo", "teak"], waterProfile: { type: "kaptai_spillway" }, hillProfile: { enabled: true, height: 52 },
   roadsideProps: ["spillway_dam", "kayaking_pier", "retaining_wall"], atmosphere: { daySky: 0x66a6cf, dayFogDensity: 0.00092 }, fogMult: 1.32, performanceTier: "high"
- },
- bandarban: {
-  id: "branch_bandarban", theme: "bandarban", name: "Bandarban - Chimbuk & Nilgiri Hills", labelBn: "বান্দরবান - চিম্বুক ও নীলগিরি পাহাড়",
-  biome: "cloud_mountain_summit", terrainType: "high_mountain_ridge", groundType: "mountain_asphalt", vegetationType: "cloud_bamboo_forest",
-  treeDensity: 0.90, treeTypes: ["bamboo", "garjan", "hill_canopy"], waterProfile: { type: "cloud_sea" }, hillProfile: { enabled: true, height: 78 },
-  roadsideProps: ["golden_temple", "chimbuk_tower", "cloud_deck"], atmosphere: { daySky: 0x62a0cc, dayFogDensity: 0.00105 }, fogMult: 1.40, performanceTier: "high"
  }
 };
 
@@ -20827,7 +21187,7 @@ function resolveEnvironmentAt(worldM, branchOrTheme) {
  if (branchProf) {
   const bTheme = typeof branchOrTheme === "string" ? branchOrTheme : branchOrTheme.theme;
   if (bTheme === "beach") { weights.coastal = Math.max(weights.coastal, 0.9); weights.marine = Math.max(weights.marine, 0.8); rs[3] = 1; rs[0] = rs[1] = rs[2] = 0; }
-  else if (bTheme === "foys" || bTheme === "kaptai_dam" || bTheme === "bandarban" || bTheme === "sitakunda") {
+  else if (bTheme === "foys" || bTheme === "kaptai_dam" || bTheme === "sitakunda") {
    weights.hill = Math.max(weights.hill, 0.85); rs[2] = 1; rs[0] = rs[1] = rs[3] = 0;
   }
  }
@@ -20987,8 +21347,7 @@ const BRANCH_VEGETATION_PROFILES = {
  sitakunda:  { species: { mountain_forest: 0.44, bamboo: 0.36, broadleaf: 0.20 }, treeDensity: 0.90, heightRange: [6.8, 13.5], canopyRange: [2.4, 4.4], bushDensity: 0.82, bushCat: "forest_undergrowth", grassDensity: 0.72, groundCover: "forest_floor" },
  kalurghat:  { species: { village_shade: 0.34, broadleaf: 0.30, coconut_palm: 0.20, banana: 0.16 }, treeDensity: 0.56, heightRange: [5.2, 9.2], canopyRange: [2.2, 3.8], bushDensity: 0.48, bushCat: "rural_thicket", grassDensity: 0.46, groundCover: "rural_paddy" },
  bayezid:    { species: { ornamental: 0.44, broadleaf: 0.36, bamboo: 0.20 }, treeDensity: 0.62, heightRange: [5.0, 8.8], canopyRange: [2.1, 3.5], bushDensity: 0.52, bushCat: "hill_shrub", grassDensity: 0.46, groundCover: "hill_grass" },
- kaptai_dam: { species: { bamboo: 0.38, mountain_forest: 0.34, lakeside: 0.28 }, treeDensity: 0.88, heightRange: [6.4, 12.6], canopyRange: [2.4, 4.2], bushDensity: 0.78, bushCat: "lakeside_reed", grassDensity: 0.68, groundCover: "lakeside_sedge", seaViewGaps: true },
- bandarban:  { species: { mountain_forest: 0.48, bamboo: 0.36, broadleaf: 0.16 }, treeDensity: 0.94, heightRange: [7.2, 14.5], canopyRange: [2.6, 4.6], bushDensity: 0.86, bushCat: "forest_undergrowth", grassDensity: 0.76, groundCover: "forest_floor" }
+ kaptai_dam: { species: { bamboo: 0.38, mountain_forest: 0.34, lakeside: 0.28 }, treeDensity: 0.88, heightRange: [6.4, 12.6], canopyRange: [2.4, 4.2], bushDensity: 0.78, bushCat: "lakeside_reed", grassDensity: 0.68, groundCover: "lakeside_sedge", seaViewGaps: true }
 };
 
 function getVegetationProfileAt(worldM, branchOrTheme) {
@@ -21050,8 +21409,7 @@ const BRANCH_ARCHITECTURE_PROFILES = {
  sitakunda:  { categories: ["hill_tin_home", "forest_outpost"], density: 0.16, heightRange: [3.6, 6.4], footprint: [5.8, 8.8, 5.8, 8.8], roof: "hill_pitched", commercialRatio: 0.20 },
  kalurghat:  { categories: ["industrial_shed", "rural_tin_home"], density: 0.46, heightRange: [4.5, 10.0], footprint: [7.5, 13.0, 8.0, 13.0], roof: "mixed_tin_flat", commercialRatio: 0.50 },
  bayezid:    { categories: ["shophouse", "residential_block"], density: 0.52, heightRange: [6.5, 14.0], footprint: [7.5, 12.5, 8.0, 12.5], roof: "flat_parapet", commercialRatio: 0.55 },
- kaptai_dam: { categories: ["forest_outpost", "hill_tin_home"], density: 0.18, heightRange: [3.8, 7.0], footprint: [6.0, 9.2, 6.0, 9.2], roof: "hill_pitched", commercialRatio: 0.20 },
- bandarban:  { categories: ["machang_stilt", "hill_tin_home"], density: 0.20, heightRange: [3.8, 6.8], footprint: [5.8, 9.0, 5.8, 9.0], roof: "hill_pitched", commercialRatio: 0.18 }
+ kaptai_dam: { categories: ["forest_outpost", "hill_tin_home"], density: 0.18, heightRange: [3.8, 7.0], footprint: [6.0, 9.2, 6.0, 9.2], roof: "hill_pitched", commercialRatio: 0.20 }
 };
 
 function getArchitectureProfileAt(worldM, branchOrTheme) {
@@ -21354,7 +21712,7 @@ const WORLD_REGIONS = (() => {
    const bArch = BRANCH_ARCHITECTURE_PROFILES[bTheme] || {};
    let category = REGION_CATEGORIES.CHATTOGRAM_METRO;
    if (bTheme === "beach") category = REGION_CATEGORIES.COASTAL;
-   else if (bTheme === "bandarban" || bTheme === "kaptai_dam" || bTheme === "sitakunda" || bTheme === "foys") category = REGION_CATEGORIES.MOUNTAIN_FOREST;
+   else if (bTheme === "kaptai_dam" || bTheme === "sitakunda" || bTheme === "foys") category = REGION_CATEGORIES.MOUNTAIN_FOREST;
    else if (bTheme === "kalurghat") category = REGION_CATEGORIES.RURAL_BANGLADESH;
 
    const brKey = `branch:${bTheme}`;
@@ -21376,7 +21734,7 @@ const WORLD_REGIONS = (() => {
      reliefAmplitude: bEnv.hillProfile?.height || 0,
      slopeCharacter: bEnv.terrainType || "flat",
      retainingWalls: category === REGION_CATEGORIES.MOUNTAIN_FOREST,
-     cliffProfile: bTheme === "bandarban" ? "layered_rock_cliff" : (category === REGION_CATEGORIES.MOUNTAIN_FOREST ? "red_earth_slope" : "none")
+     cliffProfile: (category === REGION_CATEGORIES.MOUNTAIN_FOREST ? "red_earth_slope" : "none")
     },
     terrainProfile: {
      terrainType: bEnv.terrainType || "flat",
@@ -24794,8 +25152,8 @@ function setupFogLightsOnVehicle() {
 
 function syncFogLightVisuals() {
  const intensity = fogLightsOn ? (weather === "fog" || timeOfDay === "night" ? 18 : 10) : 0;
- if (fogLightSpotL) fogLightSpotL.intensity = intensity;
- if (fogLightSpotR) fogLightSpotR.intensity = intensity;
+ if (fogLightSpotL) { fogLightSpotL.visible = fogLightsOn; fogLightSpotL.intensity = intensity; }
+ if (fogLightSpotR) { fogLightSpotR.visible = fogLightsOn; fogLightSpotR.intensity = intensity; }
  if (fogBulbL) fogBulbL.visible = fogLightsOn;
  if (fogBulbR) fogBulbR.visible = fogLightsOn;
  if ($("fogLightBtn")) {
@@ -25775,8 +26133,8 @@ function spawnBranchAndExpresswayTraffic() {
   { brIdx: 1, mOff: 780, type: "MICROBUS", dir: 1 },
   { brIdx: 2, mOff: 280, type: "RICKSHAW", dir: -1 },
   { brIdx: 3, mOff: 360, type: "BUS", dir: 1 },
-  { brIdx: 7, mOff: 420, type: "CHANDER_GARI", dir: -1 },
-  { brIdx: 8, mOff: 640, type: "CHANDER_GARI", dir: 1 }
+  { brIdx: 6, mOff: 420, type: "BUS", dir: -1 },
+  { brIdx: 7, mOff: 640, type: "CHANDER_GARI", dir: 1 }
  ];
 
  for (let i = 0; i < branchSeeds.length; i++) {
@@ -33217,3 +33575,4 @@ boot();
 </body>
  </html>
 
+```
