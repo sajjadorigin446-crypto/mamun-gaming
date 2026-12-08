@@ -1989,7 +1989,10 @@ const bengaliShopSigns=[
  "মেজবান বিরিয়ানি হাউস","আগ্রাবাদ টেলিকম","সিটি বাজার স্টোর","রহমানিয়া বেকারি",
  "আল-মদিনা মেডিক্যাল","অক্সিজেন অটো পার্টস","বহদ্দারহাট ভ্যারাইটি","কাপ্তাই হিল টি হাউস",
  "জনতা মেডিক্যাল হল","ভাই ভাই মুদি স্টোর","মায়ের দোয়া হার্ডওয়্যার","আল-আমিন রেস্তোরাঁ",
- "রাঙ্গামাটি হিল কটেজ","ইনানী বীচ রিসোর্ট","পটিয়া কৃষি ভান্ডার","দোহাজারী সবজি আড়ত"
+ "রাঙ্গামাটি হিল কটেজ","ইনানী বীচ রিসোর্ট","পটিয়া কৃষি ভান্ডার","দোহাজারী সবজি আড়ত",
+ "মুদি দোকান","চায়ের দোকান","ফার্মেসি","মোবাইল সার্ভিসিং","ইলেকট্রনিক্স",
+ "কাপড়ের দোকান","রেস্টুরেন্ট","বেকারি","হার্ডওয়্যার","ফলের দোকান",
+ "সবজির দোকান","খাবার হোটেল","বাজারের স্টল","স্থানীয় খাবারের দোকান"
 ];
 
 const rangamatiWarningSigns=[
@@ -3953,39 +3956,47 @@ function createTerrainNormalMap(){
  return t;
 }
 
-function createAlphaLeafClusterTexture(hexA,hexB,blossomHex=null){
+function createAlphaLeafClusterTexture(hexA,hexB,blossomHex=null,seedOffset=1){
  const c=document.createElement("canvas");
  c.width=256;c.height=256;
  const ctx=c.getContext("2d");
  ctx.clearRect(0,0,256,256);
- for(let i=0;i<165;i++){
-  const ang=Math.random()*Math.PI*2;
-  const dist=Math.pow(Math.random(),0.62)*108;
+ const rng=(n)=>{
+  const x=Math.sin((n+seedOffset*37.3)*127.1+311.7)*43758.5453;
+  return x-Math.floor(x);
+ };
+ // Soft interior leaf mass to prevent mipmap alpha collapse without solid rectangle borders
+ for(let i=0;i<185;i++){
+  const ang=rng(i*3.1)*Math.PI*2;
+  const dist=Math.pow(rng(i*5.7),0.60)*106;
   const x=128+Math.cos(ang)*dist;
   const y=128+Math.sin(ang)*dist;
-  const rx=10+Math.random()*13;
-  const ry=5+Math.random()*7;
+  const rx=9+rng(i*7.3)*12;
+  const ry=4.5+rng(i*11.1)*6.5;
   ctx.save();
   ctx.translate(x,y);
-  ctx.rotate(ang+(Math.random()-0.5)*1.2);
-  ctx.fillStyle=i%3===0?hexB:(i%5===0?"rgba(12,26,12,0.88)":hexA);
+  ctx.rotate(ang+(rng(i*13.7)-0.5)*1.3);
+  ctx.fillStyle=i%3===0?hexB:(i%6===0?"rgba(18,36,16,0.92)":hexA);
   ctx.beginPath();
   ctx.ellipse(0,0,rx,ry,0,0,Math.PI*2);
   ctx.fill();
   ctx.restore();
  }
  if(blossomHex){
-  for(let b=0;b<46;b++){
-   const ang=Math.random()*Math.PI*2;
-   const dist=Math.random()*98;
+  for(let b=0;b<54;b++){
+   const ang=rng(400+b*4.3)*Math.PI*2;
+   const dist=Math.pow(rng(500+b*6.1),0.68)*96;
    ctx.fillStyle=blossomHex;
    ctx.beginPath();
-   ctx.arc(128+Math.cos(ang)*dist,128+Math.sin(ang)*dist,4+Math.random()*5,0,Math.PI*2);
+   ctx.arc(128+Math.cos(ang)*dist,128+Math.sin(ang)*dist,3.5+rng(600+b*2.9)*4.8,0,Math.PI*2);
    ctx.fill();
   }
  }
  const t=new THREE.CanvasTexture(c);
  t.colorSpace=THREE.SRGBColorSpace;
+ t.minFilter=THREE.LinearMipmapLinearFilter;
+ t.magFilter=THREE.LinearFilter;
+ t.anisotropy=(typeof renderer!=="undefined"&&renderer&&renderer.capabilities)?Math.min(4,renderer.capabilities.getMaxAnisotropy()):2;
  t.needsUpdate=true;
  return t;
 }
@@ -4409,6 +4420,34 @@ function disposeGroup(group){
     waterlogZones.splice(i,1);
    }
   }
+ }
+ if(typeof rotatingRadarDishes!=="undefined"){
+  for(let i=rotatingRadarDishes.length-1;i>=0;i--){
+   const r=rotatingRadarDishes[i];
+   if(!r||!r.parent||isDescendantOf(r,group))rotatingRadarDishes.splice(i,1);
+  }
+ }
+ if(typeof animatedPortTrolleys!=="undefined"){
+  for(let i=animatedPortTrolleys.length-1;i>=0;i--){
+   const pt=animatedPortTrolleys[i];
+   const node=pt&&(pt.trolley||pt.group||pt.mesh);
+   if(!node||!node.parent||isDescendantOf(node,group))animatedPortTrolleys.splice(i,1);
+  }
+ }
+ if(typeof lighthouseBeams!=="undefined"){
+  for(let i=lighthouseBeams.length-1;i>=0;i--){
+   const b=lighthouseBeams[i];
+   if(!b||!b.parent||isDescendantOf(b,group))lighthouseBeams.splice(i,1);
+  }
+ }
+ if(typeof kaptaiGondolas!=="undefined"){
+  for(let i=kaptaiGondolas.length-1;i>=0;i--){
+   const cab=kaptaiGondolas[i];
+   if(!cab||!cab.parent||isDescendantOf(cab,group))kaptaiGondolas.splice(i,1);
+  }
+ }
+ if(typeof CHUNK_OWNERSHIP_REGISTRY!=="undefined"&&typeof CHUNK_OWNERSHIP_REGISTRY.onChunkDispose==="function"){
+  CHUNK_OWNERSHIP_REGISTRY.onChunkDispose(group);
  }
  group.traverse(o=>{
   if(!o.isMesh&&!o.isLine&&!o.isSprite)return;
@@ -5651,13 +5690,47 @@ function createStreetFurniture(parent,x,y,z,angle,seed){
 }
 
 /* Distant Layered Mountain Ridge Silhouettes for Kaptai & Rangamati */
+let _sharedMountainRidgeGeo=null;
+function getSharedMountainRidgeGeo(){
+ if(_sharedMountainRidgeGeo)return _sharedMountainRidgeGeo;
+ const segX=14,segZ=8;
+ const pos=[],uv=[],idx=[];
+ for(let iz=0;iz<=segZ;iz++){
+  const vz=iz/segZ;
+  const envZ=Math.sin(vz*Math.PI);
+  for(let ix=0;ix<=segX;ix++){
+   const ux=ix/segX;
+   const envX=Math.sin(ux*Math.PI);
+   const ridge=(0.65+0.35*Math.sin(ux*Math.PI*2.4+0.6)+0.22*Math.cos(ux*Math.PI*4.8-0.4));
+   const h=Math.max(0,envX*envZ*ridge);
+   pos.push((ux-0.5)*2.0,h,(vz-0.5)*1.4);
+   uv.push(ux*2,vz*2);
+  }
+ }
+ const stride=segX+1;
+ for(let iz=0;iz<segZ;iz++){
+  for(let ix=0;ix<segX;ix++){
+   const a=iz*stride+ix,b=a+1,c=a+stride,d=c+1;
+   idx.push(a,c,b,b,c,d);
+  }
+ }
+ const g=new THREE.BufferGeometry();
+ g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+ g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+ g.setIndex(idx);
+ g.computeVertexNormals();
+ protectedGeos.add(g);
+ _sharedMountainRidgeGeo=g;
+ return g;
+}
 function createDistantMountainRidge(parent,x,y,z,seed,scaleW=95,scaleH=68){
- const m=new THREE.Mesh(coneGeo,M.distantHill);
- m.scale.set(scaleW,scaleH,scaleW*0.85);
+ const m=new THREE.Mesh(getSharedMountainRidgeGeo(),M.distantHill);
+ m.scale.set(scaleW*0.85,scaleH*0.92,scaleW*0.72);
  m.rotation.y=seeded(seed)*Math.PI*2;
- m.position.set(x,y+scaleH*0.36-8,z);
+ m.position.set(x,y-6,z);
  m.castShadow=false;
  m.receiveShadow=false;
+ m.userData.lodTier=2;
  parent.add(m);
 }
 
@@ -5717,29 +5790,35 @@ function createMountainHill(parent,x,y,z,seed,options={}){
  const colors=[];
  const indices=[];
 
- for(let iy=0;iy<=segH;iy++){
-  const v=iy/segH; // 0 = base, 1 = peak
-  const ringProfile=Math.pow(1-v,0.62);
-  for(let ir=0;ir<=segR;ir++){
-   const u=ir/segR;
-   const theta=u*Math.PI*2;
-   const ridgeNoise=1.0+0.22*Math.sin(theta*3+seed)+0.12*Math.cos(theta*5+seed*1.7);
-   const heightNoise=0.88+0.24*seeded(seed+iy*17+ir*3);
-   const rx=Math.cos(theta)*radX*ringProfile*ridgeNoise;
-   const rz=Math.sin(theta)*radZ*ringProfile*ridgeNoise;
-   const py=(v*radY)*heightNoise*(v===0?0:1);
-   positions.push(rx,py,rz);
-   uvs.push(u*2,v*2);
-   // Elevation vertex colors: earthy soil/rock base -> lush hill green -> misty ridge top
-   if(v<0.22){
-    const t=v/0.22;
-    colors.push(THREE.MathUtils.lerp(0.36,0.18,t),THREE.MathUtils.lerp(0.30,0.34,t),THREE.MathUtils.lerp(0.22,0.16,t));
-   }else{
-    const t=(v-0.22)/0.78;
-    colors.push(THREE.MathUtils.lerp(0.18,0.24,t),THREE.MathUtils.lerp(0.34,0.42,t),THREE.MathUtils.lerp(0.16,0.26,t));
+  const ridgeAngle=seeded(seed+9)*Math.PI*2;
+  const secPeakX=Math.cos(ridgeAngle)*0.32;
+  const secPeakZ=Math.sin(ridgeAngle)*0.32;
+  for(let iy=0;iy<=segH;iy++){
+   const v=iy/segH; // 0 = base, 1 = ridge crest
+   const ringProfile=Math.pow(1-v,0.54);
+   for(let ir=0;ir<=segR;ir++){
+    const u=ir/segR;
+    const theta=u*Math.PI*2;
+    // Asymmetric multi-lobe ridge + erosion gullies (no uniform cones)
+    const gully=Math.sin(theta*4+seed*1.3)*0.11*(1-v*0.5);
+    const ridgeNoise=1.0+0.26*Math.sin(theta*2+ridgeAngle)+0.16*Math.cos(theta*5+seed*1.7)+gully;
+    const heightNoise=0.84+0.28*seeded(seed+iy*17+ir*3);
+    const rx=Math.cos(theta)*radX*ringProfile*ridgeNoise+secPeakX*radX*v*0.45;
+    const rz=Math.sin(theta)*radZ*ringProfile*ridgeNoise+secPeakZ*radZ*v*0.45;
+    const crestFlatten=(v>0.82)?(0.92+0.08*Math.sin(theta*2+seed)):1.0;
+    const py=(v*radY)*heightNoise*crestFlatten*(v===0?0:1);
+    positions.push(rx,py,rz);
+    uvs.push(u*2,v*2);
+    // Geological strata: red-earth/exposed rock base -> lush hill forest mid -> misty ridge top
+    if(v<0.26){
+     const t=v/0.26;
+     colors.push(THREE.MathUtils.lerp(0.46,0.22,t),THREE.MathUtils.lerp(0.28,0.34,t),THREE.MathUtils.lerp(0.18,0.16,t));
+    }else{
+     const t=(v-0.26)/0.74;
+     colors.push(THREE.MathUtils.lerp(0.22,0.20,t),THREE.MathUtils.lerp(0.34,0.40,t),THREE.MathUtils.lerp(0.16,0.24,t));
+    }
    }
   }
- }
 
  const stride=segR+1;
  for(let iy=0;iy<segH;iy++){
@@ -6001,6 +6080,85 @@ function ensureArchitectureAssets() {
   ctx.fillStyle = "#3e4e44"; ctx.fillRect(36, 72, 44, 54); ctx.fillRect(168, 72, 44, 54);
   ctx.fillStyle = "#5c4028"; ctx.fillRect(98, 86, 52, 168);
  }, 0.90, 0.02);
+ MT.tinRusty = makeMat("p3r-tin-rusty", (ctx) => {
+  ctx.fillStyle = "#7a523f"; ctx.fillRect(0, 0, 256, 256);
+  for (let x = 0; x < 256; x += 8) {
+   ctx.fillStyle = (x % 16 === 0) ? "#8f634d" : "#5e3e2e";
+   ctx.fillRect(x, 0, 4, 256);
+  }
+  ctx.fillStyle = "rgba(110, 124, 134, 0.28)";
+  ctx.fillRect(0, 16, 256, 56); ctx.fillRect(0, 148, 256, 48);
+ }, 0.72, 0.34);
+ MT.ruralMudWall = makeMat("p3r-mud-wall", (ctx) => {
+  ctx.fillStyle = "#9c7c5b"; ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = "#7d5e41"; ctx.fillRect(0, 198, 256, 58);
+  ctx.fillStyle = "#4b3622"; ctx.fillRect(42, 82, 38, 46); ctx.fillRect(174, 82, 38, 46);
+  ctx.fillStyle = "#3b2817"; ctx.fillRect(104, 96, 48, 158);
+ }, 0.96, 0.0);
+ MT.ruralBambooMat = makeMat("p3r-bamboo-mat", (ctx) => {
+  ctx.fillStyle = "#a88f59"; ctx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 12) {
+   ctx.fillStyle = (y % 24 === 0) ? "#8f7543" : "#bfa66d";
+   ctx.fillRect(0, y, 256, 6);
+  }
+  for (let x = 0; x < 256; x += 16) {
+   ctx.fillStyle = "rgba(65, 48, 22, 0.22)";
+   ctx.fillRect(x, 0, 3, 256);
+  }
+ }, 0.94, 0.0);
+ MT.urbanCream = makeMat("p4u-cream", (ctx) => {
+  ctx.fillStyle = "#dfd7c8"; ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = "rgba(92, 84, 72, 0.14)";
+  ctx.fillRect(0, 0, 256, 18); ctx.fillRect(0, 212, 256, 44);
+  for (let y = 26; y < 232; y += 52) {
+   ctx.fillStyle = "#c2b8a6"; ctx.fillRect(0, y - 5, 256, 5);
+   for (let x = 18; x < 236; x += 48) {
+    ctx.fillStyle = "#2b3742"; ctx.fillRect(x, y, 30, 32);
+    ctx.fillStyle = "#526b7c"; ctx.fillRect(x + 3, y + 3, 11, 26); ctx.fillRect(x + 16, y + 3, 11, 26);
+   }
+  }
+ }, 0.86, 0.04);
+ MT.urbanOchre = makeMat("p4u-ochre", (ctx) => {
+  ctx.fillStyle = "#d5c199"; ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = "rgba(95, 78, 52, 0.16)"; ctx.fillRect(0, 206, 256, 50);
+  for (let y = 24; y < 230; y += 54) {
+   ctx.fillStyle = "#b8a27b"; ctx.fillRect(0, y - 4, 256, 4);
+   for (let x = 22; x < 236; x += 52) {
+    ctx.fillStyle = "#28323b"; ctx.fillRect(x, y, 32, 32);
+    ctx.fillStyle = "#486070"; ctx.fillRect(x + 4, y + 4, 24, 24);
+   }
+  }
+ }, 0.88, 0.03);
+ MT.urbanBrick = makeMat("p4u-brick", (ctx) => {
+  ctx.fillStyle = "#985240"; ctx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 16) {
+   ctx.fillStyle = "rgba(215, 200, 185, 0.25)"; ctx.fillRect(0, y, 256, 2);
+  }
+  for (let y = 24; y < 232; y += 54) {
+   for (let x = 20; x < 236; x += 54) {
+    ctx.fillStyle = "#2b2420"; ctx.fillRect(x, y, 30, 34);
+    ctx.fillStyle = "#4f626e"; ctx.fillRect(x + 3, y + 3, 24, 28);
+   }
+  }
+ }, 0.90, 0.02);
+ MT.urbanCeramic = makeMat("p4u-ceramic", (ctx) => {
+  ctx.fillStyle = "#96a4ae"; ctx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 32) {
+   ctx.fillStyle = "#7a8994"; ctx.fillRect(0, y, 256, 2);
+   for (let x = 16; x < 240; x += 48) {
+    ctx.fillStyle = "#2c465c"; ctx.fillRect(x, y + 4, 34, 24);
+   }
+  }
+ }, 0.62, 0.16);
+ MT.hayGold = makeMat("p3r-hay-gold", (ctx) => {
+  ctx.fillStyle = "#c49a45"; ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 420; i++) {
+   const x = (i * 37) % 256;
+   const y = (i * 53) % 256;
+   ctx.fillStyle = i % 2 === 0 ? "#dbb55c" : "#9c742b";
+   ctx.fillRect(x, y, 3, 18);
+  }
+ }, 0.96, 0.0);
  return ARCH_ASSETS;
 }
 
@@ -6036,10 +6194,12 @@ function createBuilding(parent,x,y,z,index,area,roadAngle=null,side=null){
  let mat=materials[Math.floor(r*materials.length)];
  if(cat==="glass_tower"){
   mat=M.buildingComm;
- }else if(cat==="commercial_midrise"||cat==="shophouse"){
-  mat=r>0.48?arch.mats.urbanFacade:(r>0.22?M.building1:M.buildingComm);
+ }else if(cat==="colonial_civic"||bStyle==="colonial_civic"){
+  mat=r>0.42?arch.mats.urbanBrick:arch.mats.urbanOchre;
+ }else if(cat==="commercial_midrise"||cat==="shophouse"||cat==="market_corridor"){
+  mat=r>0.72?arch.mats.urbanCream:(r>0.46?arch.mats.urbanOchre:(r>0.24?arch.mats.urbanFacade:(r>0.12?arch.mats.urbanBrick:M.building1)));
  }else if(cat==="residential_block"){
-  mat=r>0.35?arch.mats.resFacade:M.building2;
+  mat=r>0.62?arch.mats.urbanCream:(r>0.30?arch.mats.resFacade:arch.mats.urbanOchre);
  }else if(cat==="coastal_resort"||cat==="guesthouse"||cat==="beach_cafe"){
   mat=r>0.28?M.buildingResort:arch.mats.resFacade;
  }else if(cat==="machang_stilt"||cat==="hill_tin_home"||cat==="forest_outpost"){
@@ -6052,34 +6212,95 @@ function createBuilding(parent,x,y,z,index,area,roadAngle=null,side=null){
 
  const building=new THREE.Group();
 
- // 1. Rural Homesteads, Village Tin Houses & Agricultural Sheds (Phase 04-D)
+ // 1. Rural Homesteads, 5 Regional House Types (A-E) & Compound Composition (Phase 03)
  if(cat==="rural_tin_home"||cat==="homestead_compound"||cat==="agri_shed"){
-  // Raised earthen/brick plinth (bhiti)
-  addBox(building,width+1.4,0.48,depth+1.8,M.brickWall,0,0.24,0,false);
-  addBox(building,width,height,depth,mat,0,0.48+height*0.5,0);
-  // Pitched Dochala corrugated tin roof
-  const tinMat=arch.mats.tinCorrugated;
-  const pitchL=addBox(building,width+0.9,0.14,depth*0.58,tinMat,0,height+0.92,-depth*0.24,false);
-  pitchL.rotation.x=0.34;
-  const pitchR=addBox(building,width+0.9,0.14,depth*0.58,tinMat,0,height+0.92,depth*0.24,false);
-  pitchR.rotation.x=-0.34;
-  // Front traditional veranda with bamboo/timber posts
-  addBox(building,width*0.92,0.16,1.65,M.trunk,0,0.52,depth*0.5+0.82,false);
-  for(const vx of [-width*0.38,0,width*0.38]){
-   addCylinder(building,0.09,height*0.76,M.bambooGreen,vx,0.48+height*0.38,depth*0.5+1.45,false);
+  const zId=area.zone||"raozan";
+  // Select House Type A (Tin-Roof), B (Mud-Wall), C (Brick Rural), D (Semi-Modern), E (Elevated/Waterside)
+  let houseType="A";
+  if(cat==="agri_shed") houseType="A";
+  else if(zId==="hathazari"){ houseType=r<0.32?"D":(r<0.62?"C":"A"); }
+  else if(zId==="raozan"||zId==="patiya"){ houseType=r<0.30?"B":(r<0.55?"E":(r<0.78?"A":"C")); }
+  else if(zId==="dohazari"||zId==="chakaria"){ houseType=r<0.38?"E":(r<0.68?"B":"A"); }
+  else { houseType=r<0.28?"B":(r<0.52?"C":"A"); }
+
+  const tinMat=(r2>0.48)?arch.mats.tinRusty:arch.mats.tinCorrugated;
+  const wallMat=houseType==="B"?arch.mats.ruralMudWall:(houseType==="C"?M.brickWall:(houseType==="D"?arch.mats.resFacade:(houseType==="E"?arch.mats.ruralBambooMat:mat)));
+  const baseLift=houseType==="E"?1.15:0.46;
+
+  if(houseType==="E"){
+   // Type E: Elevated / water-side house on timber/bamboo stilts with access steps
+   for(const sx of [-width*0.42,0,width*0.42]){
+    for(const sz of [-depth*0.38,depth*0.38]){
+     addCylinder(building,0.10,baseLift+0.2,M.trunk,sx,(baseLift+0.1)*0.5,sz,false);
+    }
+   }
+   addBox(building,width+0.8,0.18,depth+1.2,M.trunk,0,baseLift,0.2,false);
+   for(let st=0;st<3;st++){
+    addBox(building,1.2,0.14,0.34,M.trunk,0,0.22+st*0.32,depth*0.5+1.15-st*0.26,false);
+   }
+  }else{
+   // Raised earthen/brick plinth (bhiti)
+   addBox(building,width+1.4,baseLift,depth+1.8,houseType==="B"?arch.mats.ruralMudWall:M.brickWall,0,baseLift*0.5,0,false);
   }
-  const vRoof=addBox(building,width*0.96,0.10,1.95,tinMat,0,0.48+height*0.74,depth*0.5+0.95,false);
-  vRoof.rotation.x=0.22;
-  if(cat==="homestead_compound"){
-   // Courtyard boundary fence & small outdoor rice/storage shed
-   addBox(building,width*1.45,0.95,0.12,M.bambooGreen,0,0.48,depth*0.5+2.6,false);
-   addBox(building,2.8,2.2,2.6,M.bambooGreen,width*0.75,1.1,-depth*0.15,false);
-   const sRoof=addBox(building,3.2,0.12,3.0,tinMat,width*0.75,2.35,-depth*0.15,false);
+
+  addBox(building,width,height,depth,wallMat,0,baseLift+height*0.5,0);
+
+  if(houseType==="D"){
+   // Type D: Rural semi-modern flat concrete roof + parapet + rooftop water tank + front balcony rail
+   addBox(building,width+0.6,0.22,depth+0.6,M.sidewalk,0,baseLift+height+0.11,0,false);
+   addBox(building,width+0.5,0.45,0.16,M.sidewalk,0,baseLift+height+0.44,depth*0.5+0.2,false);
+   addCylinder(building,0.52,1.05,M.tarpBlue,width*0.28,baseLift+height+0.74,-depth*0.2,false);
+   addBox(building,width*0.86,0.12,1.2,M.sidewalk,0,baseLift+height*0.52,depth*0.5+0.55,false);
+  }else{
+   // Pitched Dochala corrugated tin roof with ridge cap & overhangs
+   const pitchL=addBox(building,width+1.05,0.12,depth*0.60,tinMat,0,baseLift+height+0.48,-depth*0.25,false);
+   pitchL.rotation.x=0.35;
+   const pitchR=addBox(building,width+1.05,0.12,depth*0.60,tinMat,0,baseLift+height+0.48,depth*0.25,false);
+   pitchR.rotation.x=-0.35;
+   addBox(building,width+1.12,0.14,0.26,tinMat,0,baseLift+height+0.80,0,false); // Ridge cap
+  }
+
+  // Front veranda with bamboo/timber posts & lean-to overhang
+  addBox(building,width*0.92,0.14,1.65,M.trunk,0,baseLift+0.05,depth*0.5+0.82,false);
+  for(const vx of [-width*0.38,0,width*0.38]){
+   addCylinder(building,0.08,height*0.74,houseType==="C"?M.sidewalk:M.bambooGreen,vx,baseLift+height*0.37,depth*0.5+1.45,false);
+  }
+  if(houseType!=="D"){
+   const vRoof=addBox(building,width*0.98,0.09,1.95,tinMat,0,baseLift+height*0.72,depth*0.5+0.95,false);
+   vRoof.rotation.x=0.22;
+  }
+
+  // Varied Homestead Compound composition (never identical across every house)
+  if(cat==="homestead_compound"||r3>0.36){
+   // Secondary kitchen / cattle shed on side
+   const shedSide=r2>0.5?1:-1;
+   const shX=shedSide*(width*0.78+1.6);
+   addBox(building,2.9,2.1,2.6,arch.mats.ruralBambooMat,shX,1.05,-depth*0.1,false);
+   const sRoof=addBox(building,3.3,0.10,3.0,arch.mats.tinRusty,shX,2.22,-depth*0.1,false);
    sRoof.rotation.x=0.18;
+   // Bamboo courtyard fence
+   if(r>0.25){
+    addBox(building,width*1.35,0.88,0.10,arch.mats.ruralBambooMat,0,0.44,depth*0.5+2.65,false);
+   }
+   // Conical golden haystack (kherer gaa-da) in agrarian homesteads
+   if(r2>0.35){
+    const hayX=-shedSide*(width*0.65+1.4);
+    addCylinder(building,0.95,0.65,arch.mats.hayGold,hayX,0.32,depth*0.2,false);
+    const hayTop=new THREE.Mesh(new THREE.ConeGeometry(1.05,1.55,8),arch.mats.hayGold);
+    hayTop.position.set(hayX,1.40,depth*0.2);
+    building.add(hayTop);
+   }
+   // Hand-pump tube well (tubewell) on concrete pad
+   if(r3>0.48){
+    addBox(building,1.0,0.12,1.0,M.sidewalk,-shedSide*1.6,0.06,depth*0.5+1.8,false);
+    addCylinder(building,0.06,0.82,M.steel,-shedSide*1.6,0.47,depth*0.5+1.8,false);
+   }
   }
  }else if(cat==="machang_stilt"||cat==="hill_tin_home"||cat==="hill_market"){
   // 2. Hill & Rangamati Stilt / Veranda Homes (Phase 04-E)
-  const stiltH=cat==="machang_stilt"?2.6:1.1;
+  const stiltH=cat==="machang_stilt"?2.6:1.25;
+  // Retaining concrete/stone slope base under hillside & stilt homes (Phase 05)
+  addBox(building,width+1.0,1.4,depth+1.2,M.sidewalk,0,-0.55,0,false);
   for(const sx of [-width*0.40,0,width*0.40]){
    for(const sz of [-depth*0.38,depth*0.38]){
     addCylinder(building,0.13,stiltH+0.8,M.trunk,sx,(stiltH+0.4)*0.5-0.4,sz,false);
@@ -6108,24 +6329,37 @@ function createBuilding(parent,x,y,z,index,area,roadAngle=null,side=null){
    addBox(building,width*0.58,stepH,depth*0.62,mat,0,height+stepH*0.5,0);
    addBox(building,width*0.60,.22,depth*0.64,M.sidewalk,0,height+stepH+0.11,0);
   }
-  // Upper-floor balconies & concrete sun-breaker chajjas
+  // Upper-floor balconies, window sun-breaker chajjas, AC units & external PVC drain pipes (Phase 04)
   const floors=Math.floor(height/3.1);
-  if(height>10){
+  if(height>9){
    for(let floor=1;floor<Math.min(10,floors);floor+=2){
     addBox(building,width*.94,.12,.68,M.sidewalk,0,floor*3.0,depth/2+.32,false);
     if(cat==="residential_block"||cat==="coastal_resort"){
      addBox(building,width*.90,.42,.08,M.white,0,floor*3.0+0.26,depth/2+.62,false);
+    }else{
+     // Window chajja overhang + compact AC outdoor unit
+     addBox(building,width*.88,.08,.36,M.sidewalk,0,floor*3.0+1.45,depth/2+.18,false);
+     if(r2>0.38&&floor<=5){
+      addBox(building,0.72,0.52,0.34,M.white,(floor%4===1?1:-1)*width*0.30,floor*3.0+0.85,depth/2+0.19,false);
+     }
     }
    }
+   // External vertical PVC rainwater pipe on building corner
+   addCylinder(building,0.07,height*0.92,M.sidewalk,width*0.48,height*0.46,depth*0.48,false);
   }
-  // Ground-floor commercial retail bay, rolling shutters, awnings & Bengali signboards
+  // Ground-floor commercial retail bay, concrete steps, rolling shutters, awnings & Bengali signboards
   const isComm=(r < (aProf?.commercialRatio ?? 0.6)) || cat==="shophouse" || cat==="market_corridor" || cat==="beach_cafe";
   if(isComm){
    const shopCount=width>11?2:1;
    const bayW=(width*0.86)/shopCount;
+   // Concrete shopfront entrance step & framing columns
+   addBox(building,width*0.94,0.22,0.72,M.sidewalk,0,0.11,depth/2+0.36,false);
+   for(const cx of [-width*0.46,width*0.46]){
+    addBox(building,0.32,2.6,0.32,M.sidewalk,cx,1.30,depth/2+0.12,false);
+   }
    for(let s=0;s<shopCount;s++){
     const bx=(shopCount===1)?0:((s===0?-0.5:0.5)*(bayW+0.35));
-    addBox(building,bayW*0.92,2.1,.12,M.steel,bx,1.15,depth/2+.12,false);
+    addBox(building,bayW*0.92,2.1,.12,(s===1&&r3>0.55)?M.glass:M.steel,bx,1.15,depth/2+.12,false);
    }
    const awningMat=(cat==="market_corridor")?M.green:(r2>0.5?M.tarpBlue:M.tarpOrange);
    const awning=addBox(building,width*.92,.14,.95,awningMat,0,2.32,depth/2+.48,false);
@@ -6134,8 +6368,11 @@ function createBuilding(parent,x,y,z,index,area,roadAngle=null,side=null){
    if(seeded(index+11)>.18){
     createShopBanner(building,width,depth,index+31);
    }
-  }else if(r2>0.40){
+  }else if(r2>0.32||cat==="campus_academic"||cat==="colonial_civic"){
+   // Boundary wall + entrance gate pillars
    addBox(building,width*1.08,1.55,0.28,M.brickWall,0,0.78,depth/2+1.2,false);
+   addBox(building,0.45,1.95,0.45,M.sidewalk,-1.4,0.98,depth/2+1.22,false);
+   addBox(building,0.45,1.95,0.45,M.sidewalk,1.4,0.98,depth/2+1.22,false);
   }
   // Style-specific accents (Glass CBD, Colonial Civic, Coastal Resorts)
   if(cat==="glass_tower"||bStyle==="glass_commercial"||bStyle==="highrise_urban"){
@@ -7937,10 +8174,183 @@ function ensureVegetationAssets() {
   return m;
  };
 
+ // Phase 02: Species-Specific 3D Trunks, Multi-Plane Alpha Canopies, Ferns & Crops
+ // A. Banyan / Peepal Buttressed Trunk with Aerial Prop Roots
+ const banyanBole = new THREE.CylinderGeometry(0.18, 0.36, 0.68, 7);
+ banyanBole.translate(0, 0.34, 0);
+ const prop1 = new THREE.CylinderGeometry(0.035, 0.055, 0.56, 5);
+ prop1.translate(0.32, 0.28, 0.14);
+ const prop2 = new THREE.CylinderGeometry(0.03, 0.05, 0.52, 5);
+ prop2.translate(-0.28, 0.26, -0.18);
+ const bLimb1 = new THREE.CylinderGeometry(0.07, 0.14, 0.46, 5);
+ bLimb1.translate(0, 0.23, 0); bLimb1.rotateZ(0.62); bLimb1.translate(0.04, 0.58, 0);
+ const bLimb2 = new THREE.CylinderGeometry(0.07, 0.13, 0.44, 5);
+ bLimb2.translate(0, 0.22, 0); bLimb2.rotateZ(-0.58); bLimb2.rotateY(2.2); bLimb2.translate(-0.04, 0.58, 0.04);
+ G.trunkBanyan = _mergeBufferGeos([banyanBole, prop1, prop2, bLimb1, bLimb2]);
+
+ // B. Tall Straight Palmyra / Date Palm Trunk
+ const palmyraBole = new THREE.CylinderGeometry(0.12, 0.22, 1.0, 6);
+ palmyraBole.translate(0, 0.5, 0);
+ G.trunkPalmyra = palmyraBole;
+
+ // C. Wide Multi-Tier Banyan / Peepal Crown (7 asymmetric planes)
+ G.canopyBanyan = _buildCardGeo([
+  { rx: 0.18, ry: 0.0, sx: 1.55, sy: 0.72, oy: 0.02 },
+  { rx: -0.20, ry: 1.05, sx: 1.50, sy: 0.70, oy: 0.08 },
+  { rx: 0.24, ry: 2.15, sx: 1.48, sy: 0.68, oy: -0.04 },
+  { rx: Math.PI * 0.46, ry: 0.3, sx: 1.68, sy: 1.45, oy: 0.26 },
+  { rx: Math.PI * 0.48, ry: 1.7, sx: 1.35, sy: 1.25, ox: 0.62, oy: 0.14, oz: 0.38 },
+  { rx: Math.PI * 0.44, ry: 2.8, sx: 1.30, sy: 1.20, ox: -0.55, oy: 0.12, oz: -0.32 },
+  { rx: 0.12, ry: 0.85, sx: 1.15, sy: 0.60, ox: 0.35, oy: 0.32, oz: -0.25 }
+ ]);
+
+ // D. Flat-Topped Umbrella Krishnachura / Radhachura Crown
+ G.canopyKrishnachura = _buildCardGeo([
+  { rx: Math.PI * 0.45, ry: 0.15, sx: 1.55, sy: 1.35, oy: 0.22 },
+  { rx: Math.PI * 0.47, ry: 1.65, sx: 1.35, sy: 1.20, ox: 0.48, oy: 0.16, oz: 0.28 },
+  { rx: Math.PI * 0.44, ry: 3.10, sx: 1.30, sy: 1.18, ox: -0.45, oy: 0.18, oz: -0.26 },
+  { rx: 0.24, ry: 0.5, sx: 1.40, sy: 0.56, oy: 0.05 },
+  { rx: -0.22, ry: 2.0, sx: 1.38, sy: 0.56, oy: 0.06 }
+ ]);
+
+ // E. Asymmetric Rounded Broadleaf Crown (Mango, Jackfruit, Neem, Mahogany, Kadam, Gamari)
+ G.canopyRounded = _buildCardGeo([
+  { rx: 0.14, ry: 0.0, sx: 1.18, sy: 0.96, oy: 0.12 },
+  { rx: -0.16, ry: 1.05, sx: 1.15, sy: 0.92, oy: 0.14 },
+  { rx: 0.18, ry: 2.10, sx: 1.16, sy: 0.94, oy: 0.10 },
+  { rx: Math.PI * 0.42, ry: 0.6, sx: 1.12, sy: 1.08, oy: 0.34 },
+  { rx: Math.PI * 0.40, ry: 2.4, sx: 0.96, sy: 0.92, ox: 0.30, oy: 0.20, oz: 0.22 }
+ ]);
+
+ // F. Palmyra / Date Palm Fan Crown
+ const palCards = [];
+ for (let i = 0; i < 8; i++) {
+  const a = (i / 8) * Math.PI * 2;
+  palCards.push({ rx: 0.46, ry: a, rz: 0, sx: 0.52, sy: 0.92, ox: Math.sin(a) * 0.62, oy: (i % 2) * 0.14, oz: Math.cos(a) * 0.62 });
+ }
+ G.canopyPalmyra = _buildCardGeo(palCards);
+
+ // G. Feathery Alpha-Cutout Jhau (Casuarina) Tiered Needle Spray (replaces ConeGeometry)
+ const jhauCards = [];
+ for (let tier = 0; tier < 3; tier++) {
+  const ty = -0.35 + tier * 0.48;
+  const sc = 1.05 - tier * 0.22;
+  for (let k = 0; k < 3; k++) {
+   const a = (k / 3) * Math.PI + tier * 0.55;
+   jhauCards.push({ rx: 0.14, ry: a, rz: 0, sx: 0.95 * sc, sy: 1.15 * sc, oy: ty });
+  }
+ }
+ G.canopyJhau = _buildCardGeo(jhauCards);
+
+ // H. Tall Layered Garjan / Teak Rainforest Alpha-Cutout Crown (replaces DodecahedronGeometry)
+ G.canopyGarjan = _buildCardGeo([
+  { rx: 0.16, ry: 0.2, sx: 1.45, sy: 0.85, oy: 0.08 },
+  { rx: -0.18, ry: 1.25, sx: 1.40, sy: 0.82, oy: 0.16 },
+  { rx: 0.20, ry: 2.35, sx: 1.38, sy: 0.80, oy: 0.12 },
+  { rx: Math.PI * 0.44, ry: 0.7, sx: 1.48, sy: 1.30, oy: 0.36 },
+  { rx: Math.PI * 0.42, ry: 2.2, sx: 1.20, sy: 1.10, ox: 0.40, oy: 0.22, oz: -0.30 }
+ ]);
+
+ // I. Hill Fern Rosette (6 arching fronds)
+ const fernCards = [];
+ for (let i = 0; i < 6; i++) {
+  const a = (i / 6) * Math.PI * 2;
+  fernCards.push({ rx: 0.78, ry: a, rz: 0, sx: 0.36, sy: 0.92, ox: Math.sin(a) * 0.42, oy: 0.22, oz: Math.cos(a) * 0.42 });
+ }
+ G.fernClump = _buildCardGeo(fernCards);
+
+ // J. Tall Jute Stalk Cluster
+ G.juteStalks = _buildCardGeo([
+  { rx: 0.05, ry: 0.0, sx: 0.78, sy: 1.55, oy: 0.78 },
+  { rx: -0.05, ry: Math.PI * 0.33, sx: 0.78, sy: 1.55, oy: 0.78 },
+  { rx: 0.04, ry: Math.PI * 0.66, sx: 0.78, sy: 1.55, oy: 0.78 }
+ ]);
+
+ // K. Winter Vegetable Bamboo Trellis (Macha) Frame + Vine Canopy
+ const tPosts = [];
+ for (const [px, pz] of [[-0.9, -1.4], [0.9, -1.4], [-0.9, 1.4], [0.9, 1.4]]) {
+  const post = new THREE.CylinderGeometry(0.035, 0.045, 1.35, 4);
+  post.translate(px, 0.675, pz);
+  tPosts.push(post);
+ }
+ const barL = new THREE.CylinderGeometry(0.03, 0.03, 2.9, 4);
+ barL.rotateX(Math.PI * 0.5); barL.translate(-0.9, 1.32, 0);
+ const barR = new THREE.CylinderGeometry(0.03, 0.03, 2.9, 4);
+ barR.rotateX(Math.PI * 0.5); barR.translate(0.9, 1.32, 0);
+ G.vegTrellisFrame = _mergeBufferGeos([...tPosts, barL, barR]);
+ G.vegTrellisCanopy = _buildCardGeo([
+  { rx: Math.PI * 0.48, ry: 0, sx: 1.95, sy: 2.95, oy: 1.38 },
+  { rx: 0.12, ry: 0, sx: 1.90, sy: 0.52, ox: 0, oy: 1.15, oz: 1.42 },
+  { rx: -0.12, ry: 0, sx: 1.90, sy: 0.52, ox: 0, oy: 1.15, oz: -1.42 }
+ ]);
+
+ // Phase 02 Alpha-Cutout Textures & Materials
+ const texBanyan = createAlphaLeafClusterTexture("#1e4d1e", "#357229", null, 2);
+ const texKrishnachura = createAlphaLeafClusterTexture("#2f6823", "#468632", "#ef3e23", 3);
+ const texRadhachura = createAlphaLeafClusterTexture("#2d6622", "#488834", "#f5c418", 4);
+ const texMango = createAlphaLeafClusterTexture("#215620", "#3b7b2b", null, 5);
+ const texGarjan = createAlphaLeafClusterTexture("#173e1b", "#2a5d27", null, 6);
+ const texJhau = makeFoliageTex("p2-jhau-needles", (ctx) => {
+  ctx.clearRect(0, 0, 128, 128);
+  for (let i = 0; i < 64; i++) {
+   const x = 22 + (i * 31 % 84);
+   const y = 16 + (i * 47 % 92);
+   const a = -0.35 + ((i * 19) % 100) / 100 * 0.7;
+   ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+   ctx.strokeStyle = i % 3 === 0 ? "#3c7036" : (i % 2 === 0 ? "#285426" : "#1e421e");
+   ctx.lineWidth = 2.2;
+   ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(0, 18); ctx.stroke();
+   ctx.restore();
+  }
+ });
+ const texFern = makeFoliageTex("p2-hill-fern", (ctx) => {
+  ctx.clearRect(0, 0, 128, 128);
+  ctx.strokeStyle = "#488a2e"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(64, 120); ctx.lineTo(64, 12); ctx.stroke();
+  for (let y = 20; y <= 108; y += 9) {
+   const span = 12 + Math.sin((y / 120) * Math.PI) * 32;
+   ctx.fillStyle = (y % 18 === 0) ? "#3b7a24" : "#569c36";
+   ctx.beginPath(); ctx.ellipse(64 - span * 0.55, y, span * 0.5, 3.6, -0.25, 0, Math.PI * 2); ctx.fill();
+   ctx.beginPath(); ctx.ellipse(64 + span * 0.55, y, span * 0.5, 3.6, 0.25, 0, Math.PI * 2); ctx.fill();
+  }
+ });
+ const texJute = makeFoliageTex("p2-jute-stalks", (ctx) => {
+  ctx.clearRect(0, 0, 128, 128);
+  for (let s = 0; s < 5; s++) {
+   const sx = 24 + s * 20;
+   ctx.strokeStyle = "#5b8d32"; ctx.lineWidth = 3;
+   ctx.beginPath(); ctx.moveTo(sx, 124); ctx.lineTo(sx + (s - 2) * 3, 18); ctx.stroke();
+   for (let ly = 26; ly <= 96; ly += 14) {
+    ctx.fillStyle = (s + ly) % 2 === 0 ? "#4c8a28" : "#6aa638";
+    ctx.beginPath(); ctx.ellipse(sx - 8, ly, 9, 4, -0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(sx + 8, ly - 5, 9, 4, 0.4, 0, Math.PI * 2); ctx.fill();
+   }
+  }
+ });
+ const texTrellis = createAlphaLeafClusterTexture("#347a27", "#5aa13c", "#f3d849", 7);
+
+ [texBanyan, texKrishnachura, texRadhachura, texMango, texGarjan, texJhau, texFern, texJute, texTrellis].forEach(t => sharedTextures.add(t));
+
+ const makeAlphaCutMat = (map, alphaTest = 0.40, roughness = 0.85) => {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, map, alphaTest, side: THREE.DoubleSide, roughness, metalness: 0.0 });
+  protectedMats.add(m);
+  if (typeof enhanceFoliageMaterialShader === "function") enhanceFoliageMaterialShader(m);
+  return m;
+ };
+
  MT.bambooLeafMat = makeFoliageMat(texBambooLeaf, 0.84);
  MT.bananaLeafMat = makeFoliageMat(texBananaLeaf, 0.80);
  MT.sagarLataMat = makeFoliageMat(texSagarLata, 0.90);
  MT.distantTreeMat = makeFoliageMat(texDistantTree, 0.94);
+ MT.banyanLeafMat = makeAlphaCutMat(texBanyan, 0.40, 0.84);
+ MT.krishnachuraLeafMat = makeAlphaCutMat(texKrishnachura, 0.40, 0.82);
+ MT.radhachuraLeafMat = makeAlphaCutMat(texRadhachura, 0.40, 0.82);
+ MT.mangoLeafMat = makeAlphaCutMat(texMango, 0.40, 0.84);
+ MT.garjanLeafMat = makeAlphaCutMat(texGarjan, 0.40, 0.86);
+ MT.jhauNeedleMat = makeAlphaCutMat(texJhau, 0.34, 0.88);
+ MT.fernMat = makeAlphaCutMat(texFern, 0.42, 0.86);
+ MT.juteMat = makeAlphaCutMat(texJute, 0.40, 0.86);
+ MT.trellisLeafMat = makeAlphaCutMat(texTrellis, 0.40, 0.84);
 
  Object.values(G).forEach(geo => protectedGeos.add(geo));
  return VEGETATION_ASSETS;
@@ -7992,12 +8402,22 @@ function createInstancedNatureChunk(parent,startM,endM,chunkCenter,isMountain,ar
  const va=ensureVegetationAssets();
  const G=va.geos;
  const MT=va.mats;
+ const budgets=(typeof ENVIRONMENT_ASSET_REGISTRY!=="undefined"&&ENVIRONMENT_ASSET_REGISTRY.getMobileBudgets)?ENVIRONMENT_ASSET_REGISTRY.getMobileBudgets():null;
  const qScale=graphicsQuality==="low"?0.5:(graphicsQuality==="medium"?0.75:1.0);
- const treeCap=Math.max(10,Math.min(62,Math.round(58*qScale)));
- const bushCap=Math.max(6,Math.min(40,Math.round(38*qScale)));
- const grassCap=Math.max(6,Math.min(44,Math.round(42*qScale)));
+ const treeCap=budgets?Math.min(62,Math.round(budgets.maxVegetationInstancesPerChunk*0.42)):Math.max(10,Math.min(62,Math.round(58*qScale)));
+ const bushCap=budgets?Math.min(40,Math.round(budgets.maxUnderstoryInstancesPerChunk*0.52)):Math.max(6,Math.min(40,Math.round(38*qScale)));
+ const grassCap=budgets?Math.min(44,Math.round(budgets.maxUnderstoryInstancesPerChunk*0.56)):Math.max(6,Math.min(44,Math.round(42*qScale)));
  const rockCap=Math.max(2,Math.min(18,Math.round(16*qScale)));
  const distCap=Math.max(4,Math.min(20,Math.round(18*qScale)));
+ const tintMap=new WeakMap();
+ const pushTint=(arr,seedVal,warmBias=0)=>{
+  let tArr=tintMap.get(arr);
+  if(!tArr){tArr=[];tintMap.set(arr,tArr);}
+  const r=seeded(seedVal);
+  const c=new THREE.Color();
+  c.setHSL(0.28+(r-0.5)*0.05+warmBias, 0.14+r*0.18, 0.84+r*0.24);
+  tArr.push(c);
+ };
 
  const geoMatBuckets=new Map(); // key: geoIndex -> Map(mat -> Matrix4[])
  const pushGeoMat=(geo,mat,mtx)=>{
@@ -8098,28 +8518,48 @@ function createInstancedNatureChunk(parent,startM,endM,chunkCenter,isMountain,ar
   }else if(species==="jhau"){
    dummy.position.set(wx,groundY-0.10,lz);
    dummy.rotation.set(0,rotY,(seeded(i+5)-0.5)*0.07);
-   dummy.scale.set(0.72,h*0.78,0.72);
+   dummy.scale.set(0.68,h*0.82,0.68);
    dummy.updateMatrix();
    pushGeoMat(instTrunkGeo,M.trunk,dummy.matrix.clone());
-   dummy.position.set(wx,groundY+h*0.62,lz);
-   dummy.scale.set(cW*0.55,h*0.38,cW*0.55);
+   dummy.position.set(wx,groundY+h*0.64,lz);
+   dummy.scale.set(cW*0.62,h*0.42,cW*0.62);
    dummy.updateMatrix();
-   pushGeoMat(MASTERCLASS_FLORA.jhauGeo||instCanopyGeo,MASTERCLASS_FLORA.jhauMat||M.palmFrondMat,dummy.matrix.clone());
+   pushGeoMat(G.canopyJhau,MT.jhauNeedleMat,dummy.matrix.clone());
+  }else if(species==="palmyra_palm"||species==="date_palm"){
+   dummy.position.set(wx,groundY-0.12,lz);
+   dummy.rotation.set(0,rotY,0);
+   dummy.scale.set(species==="date_palm"?0.82:1.05,h*1.05,species==="date_palm"?0.82:1.05);
+   dummy.updateMatrix();
+   pushGeoMat(G.trunkPalmyra,M.trunk,dummy.matrix.clone());
+   dummy.position.set(wx,groundY+h*1.02,lz);
+   dummy.scale.set(cW*0.54,cW*0.54,cW*0.54);
+   dummy.updateMatrix();
+   pushGeoMat(G.canopyPalmyra,M.palmFrondMat,dummy.matrix.clone());
   }else{
-   // Broadleaf, Village Shade, Mountain Forest, Lakeside, Ornamental
-   const tGeo=(species==="mountain_forest")?instTrunkGeo:G.trunkBroadleaf;
-   const tMat=(species==="mountain_forest")?M.white:M.trunk;
-   let cGeo=instCanopyGeo, cMat=M.tree;
-   if(species==="village_shade"||species==="lakeside"){cGeo=G.canopyShade;cMat=M.sirishTree;}
-   else if(species==="mountain_forest"){cGeo=MASTERCLASS_FLORA.garjanCrownGeo||instCanopyGeo;cMat=MASTERCLASS_FLORA.garjanMat||M.sirishTree;}
-   else if(species==="ornamental"){cMat=(seeded(startM+i*73)>0.42)?M.krishnachuraTree:M.jarulTree;}
+   // Broadleaf, Banyan/Peepal, Village Shade, Mountain Forest, Lakeside, Ornamental
+   const spRoll=seeded(startM+i*73);
+   let tGeo=G.trunkBroadleaf, tMat=M.trunk;
+   let cGeo=G.canopyRounded, cMat=MT.mangoLeafMat;
+   let cScaleX=cW*0.86, cScaleY=cW*0.74;
+   if(species==="village_shade"||species==="lakeside"){
+    if(spRoll<0.32){tGeo=G.trunkBanyan;cGeo=G.canopyBanyan;cMat=MT.banyanLeafMat;cScaleX=cW*1.05;cScaleY=cW*0.82;}
+    else{cGeo=G.canopyShade;cMat=MT.mangoLeafMat;cScaleX=cW*0.95;cScaleY=cW*0.75;}
+   }else if(species==="mountain_forest"){
+    tGeo=instTrunkGeo;tMat=M.white;cGeo=G.canopyGarjan;cMat=MT.garjanLeafMat;cScaleX=cW*0.94;cScaleY=cW*0.88;
+   }else if(species==="ornamental"){
+    cGeo=G.canopyKrishnachura;
+    cMat=(spRoll>0.38)?MT.krishnachuraLeafMat:MT.radhachuraLeafMat;
+    cScaleX=cW*0.96;cScaleY=cW*0.72;
+   }else if(spRoll>0.75){
+    tGeo=G.trunkBanyan;cGeo=G.canopyBanyan;cMat=MT.banyanLeafMat;cScaleX=cW*1.02;cScaleY=cW*0.80;
+   }
    dummy.position.set(wx,groundY-0.12,lz);
    dummy.rotation.set(0,rotY,0);
    dummy.scale.set(1.0,h*0.75,1.0);
    dummy.updateMatrix();
    pushGeoMat(tGeo,tMat,dummy.matrix.clone());
    dummy.position.set(wx,groundY+h*0.74,lz);
-   dummy.scale.set(cW*0.85,cW*0.72,cW*0.85);
+   dummy.scale.set(cScaleX,cScaleY,cScaleX);
    dummy.updateMatrix();
    pushGeoMat(cGeo,cMat,dummy.matrix.clone());
   }
@@ -8149,12 +8589,13 @@ function createInstancedNatureChunk(parent,startM,endM,chunkCenter,isMountain,ar
   if(j%2===0&&bPlaced<bushCap){
    if(seeded(startM+j*29)>THREE.MathUtils.clamp(vProf.bushDensity+0.15,0.12,1.0))continue;
    const bCat=vProf.bushCat||"rural_thicket";
-   const bGeo=(bCat==="coastal_dune")?G.bushCoastal:G.bushForest;
-   const bMat=(bCat==="coastal_dune")?M.coastalShrubMat:((bCat==="forest_undergrowth"||bCat==="hill_shrub")?M.bushDarkMat:((bCat==="lakeside_reed")?M.sirishTree:M.treeLight));
+   const isHillFern=(bCat==="forest_undergrowth"||bCat==="hill_shrub")&&seeded(startM+j*53)>0.45;
+   const bGeo=isHillFern?G.fernClump:((bCat==="coastal_dune")?G.bushCoastal:G.bushForest);
+   const bMat=isHillFern?MT.fernMat:((bCat==="coastal_dune")?M.coastalShrubMat:((bCat==="forest_undergrowth"||bCat==="hill_shrub")?M.bushDarkMat:((bCat==="lakeside_reed")?M.sirishTree:M.treeLight)));
    const bSz=0.72+seeded(startM+j*43)*1.05;
-   dummy.position.set(wx,groundY+bSz*0.26,lz);
+   dummy.position.set(wx,groundY+(isHillFern?0.02:bSz*0.26),lz);
    dummy.rotation.set(0,seeded(j)*Math.PI*2,0);
-   dummy.scale.set(bSz*1.2,bSz*0.75,bSz*1.15);
+   dummy.scale.set(bSz*(isHillFern?1.15:1.2),bSz*(isHillFern?1.05:0.75),bSz*(isHillFern?1.15:1.15));
    dummy.updateMatrix();
    pushShrub(bGeo,bMat,dummy.matrix.clone());
    bPlaced++;
@@ -8279,6 +8720,7 @@ function createInstancedNatureChunk(parent,startM,endM,chunkCenter,isMountain,ar
    ========================================================= */
 
 function createRoadChunk(index){
+ if(chunks.has(index))return chunks.get(index);
  const group=new THREE.Group();
 
  const center=-index*CONFIG.CHUNK_LENGTH;
@@ -8286,7 +8728,7 @@ function createRoadChunk(index){
  const endM=(index+1)*CONFIG.CHUNK_LENGTH;
  const area=getArea(startM);
  const endArea=getArea(endM);
- const isMountainZone=(z)=>(z==="rangamati"||z==="ghagra_sitapahar"||z==="kaptai");
+ const isMountainZone=(z)=>typeof isRegionMountain==="function"?isRegionMountain(z):(z==="rangamati"||z==="ghagra_sitapahar"||z==="kaptai");
  const isMountain=isMountainZone(area.zone)||isMountainZone(endArea.zone);
  const isWet=weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm"||weather==="kalboishakhi";
  const roadMat=isWet?M.roadVertexWet:M.roadVertexDry;
@@ -8947,6 +9389,10 @@ function createRoadChunk(index){
  group.position.z=center;
  scene.add(group);
  chunks.set(index,group);
+ if(typeof CHUNK_OWNERSHIP_REGISTRY!=="undefined"&&typeof CHUNK_OWNERSHIP_REGISTRY.registerChunk==="function"){
+  CHUNK_OWNERSHIP_REGISTRY.registerChunk(group,index,startM,endM);
+ }
+ return group;
 }
 
 const CHUNK_PERF_OPTIMIZER={
@@ -9105,16 +9551,20 @@ function updateChunkLodTiers(force){
  CHUNK_PERF_OPTIMIZER.frameTick++;
  if(!force&&Math.abs(distance-CHUNK_PERF_OPTIMIZER.lastLodDist)<14&&(CHUNK_PERF_OPTIMIZER.frameTick%6)!==0)return;
  CHUNK_PERF_OPTIMIZER.lastLodDist=distance;
+ const budgets=(typeof ENVIRONMENT_ASSET_REGISTRY!=="undefined"&&ENVIRONMENT_ASSET_REGISTRY.getMobileBudgets)?ENVIRONMENT_ASSET_REGISTRY.getMobileBudgets():null;
  const isLow=(graphicsQuality==="low"||perfState.tier>=2);
  const isMed=(graphicsQuality==="medium"||perfState.tier===1);
- const tier0Max=isLow?220:(isMed?280:340);
- const tier1Max=isLow?560:(isMed?720:900);
+ const tier0Max=budgets?budgets.lod0MaxDistM:(isLow?220:(isMed?280:340));
+ const tier1Max=budgets?budgets.lod1MaxDistM:(isLow?560:(isMed?720:900));
+ const hyst=28; // Hysteresis band (m) to prevent LOD popping near thresholds
  for(const [idx,grp] of chunks){
   if(!grp||!grp.userData.perfOptimized)continue;
   const midM=(idx+0.5)*CONFIG.CHUNK_LENGTH;
   const dz=Math.abs(midM-distance);
-  const show0=dz<=tier0Max;
-  const show1=dz<=tier1Max;
+  const was0=grp.userData.lod0Visible!==false;
+  const was1=grp.userData.lod1Visible!==false;
+  const show0=was0?(dz<=tier0Max+hyst):(dz<=tier0Max);
+  const show1=was1?(dz<=tier1Max+hyst):(dz<=tier1Max);
   if(grp.userData.lod0Visible!==show0){
    grp.userData.lod0Visible=show0;
    const nodes=grp.userData.lod0Nodes;
@@ -9125,24 +9575,42 @@ function updateChunkLodTiers(force){
    const nodes=grp.userData.lod1Nodes;
    if(nodes){for(let i=0;i<nodes.length;i++)nodes[i].visible=show1;}
   }
+  if(typeof CHUNK_OWNERSHIP_REGISTRY!=="undefined"&&typeof CHUNK_OWNERSHIP_REGISTRY.onChunkLodChange==="function"){
+   CHUNK_OWNERSHIP_REGISTRY.onChunkLodChange(idx,grp,show0,show1);
+  }
  }
 }
 
 function updateWorld(){
  const current=Math.floor(distance/CONFIG.CHUNK_LENGTH);
  const min=Math.max(0,current-CONFIG.CHUNKS_BEHIND);
- const dynAhead=(graphicsQuality==="low"||perfState.tier>=2)?Math.min(5,CONFIG.CHUNKS_AHEAD):CONFIG.CHUNKS_AHEAD;
+ const budgets=(typeof ENVIRONMENT_ASSET_REGISTRY!=="undefined"&&ENVIRONMENT_ASSET_REGISTRY.getMobileBudgets)?ENVIRONMENT_ASSET_REGISTRY.getMobileBudgets():null;
+ const baseAhead=budgets?budgets.chunksAhead:((graphicsQuality==="low"||perfState.tier>=2)?4:CONFIG.CHUNKS_AHEAD);
+ // Predictive lookahead: extend 1 chunk further when moving fast, trim when low-tier/stationary
+ const speedBoost=(typeof speed==="number"&&speed>22&&graphicsQuality!=="low"&&perfState.tier<2)?1:0;
+ const dynAhead=Math.min(CONFIG.CHUNKS_AHEAD+1,baseAhead+speedBoost);
  const max=current+dynAhead;
 
- for(let i=min;i<=max;i++){
-  if(!chunks.has(i))createRoadChunk(i);
- }
-
+ // Unload distant chunks first to free memory before allocating new chunks
  for(const [index,group] of chunks){
   if(index<min||index>max){
    disposeGroup(group);
    chunks.delete(index);
-   waterlogZones=waterlogZones.filter(w=>w.chunkIndex!==index);
+  }
+ }
+
+ // Immediate chunks around player (current-1 .. current+1) are always synchronous for zero road gaps;
+ // far-ahead chunks stream progressively (max 2 per frame) unless bootstrapping an empty world.
+ const isBootstrap=chunks.size<2;
+ const farPreloadCap=(graphicsQuality==="low"||perfState.tier>=2)?1:2;
+ let farBuilt=0;
+ for(let i=min;i<=max;i++){
+  if(!chunks.has(i)){
+   const isImmediate=(i<=current+1);
+   if(isBootstrap||isImmediate||farBuilt<farPreloadCap){
+    createRoadChunk(i);
+    if(!isImmediate)farBuilt++;
+   }
   }
  }
 
@@ -9161,6 +9629,9 @@ function updateWorld(){
     if(ps.meters>=startM&&ps.meters<endM)createPetrolStation3D(ps,grp,chunkCenter);
    }
    finalizeChunkOptimization(grp,i);
+   if(typeof CHUNK_OWNERSHIP_REGISTRY!=="undefined"&&typeof CHUNK_OWNERSHIP_REGISTRY.markPopulated==="function"){
+    CHUNK_OWNERSHIP_REGISTRY.markPopulated(i,grp);
+   }
   }
  }
  updateChunkLodTiers(true);
@@ -13910,6 +14381,8 @@ function applyGraphics(){
  sun.castShadow=shadowsOn;
 
  sun.shadow.radius=graphicsQuality==="ultra"?2.0:(graphicsQuality==="high"?2.2:2.6);
+ sun.shadow.bias=graphicsQuality==="ultra"?-0.00028:(graphicsQuality==="high"?-0.00035:-0.00055);
+ sun.shadow.normalBias=graphicsQuality==="ultra"?0.038:(graphicsQuality==="high"?0.045:0.065);
  const shadowRes=
   graphicsQuality==="ultra"?2048:
   graphicsQuality==="high"?1024:512;
@@ -13929,9 +14402,10 @@ function applyGraphics(){
 
  if(bloomPass){
   const allowBloom=(graphicsQuality!=="low");
-  const maxBloom=graphicsQuality==="ultra"?0.28:(graphicsQuality==="high"?0.20:0.12);
+  bloomPass.enabled=allowBloom;
+  const maxBloom=graphicsQuality==="ultra"?0.24:(graphicsQuality==="high"?0.18:0.10);
   bloomPass.strength=!allowBloom?0.0:(streetLightFactor*maxBloom);
-  bloomPass.threshold=0.96;
+  bloomPass.threshold=0.965;
  }
  createRain();
 }
@@ -15997,7 +16471,7 @@ function enhanceWaterMaterialShader(mat) {
  if (!mat || mat.userData.ultraWaterPatched) return;
  mat.userData.ultraWaterPatched = true;
  const u = ULTRA_SHADERS.uniforms;
- mat.customProgramCacheKey = () => "ultra_water_v1";
+ mat.customProgramCacheKey = () => "ultra_water_v2";
  mat.onBeforeCompile = (shader) => {
   shader.uniforms.uTime = u.uTime;
   shader.uniforms.uWaveAmp = u.uWaveAmp;
@@ -16021,7 +16495,8 @@ varying vec3 vUltraWorldPos;`
 vec4 wPosPre = modelMatrix * vec4(transformed, 1.0);
 float w1 = sin(wPosPre.x * 0.14 + uTime * 1.65) * cos(wPosPre.z * 0.11 + uTime * 1.25);
 float w2 = sin((wPosPre.x + wPosPre.z) * 0.27 - uTime * 2.15) * 0.5;
-transformed.z += (w1 + w2) * uWaveAmp;`
+float w3 = sin(wPosPre.x * 0.065 - uTime * 1.05 + sin(wPosPre.z * 0.04) * 1.2) * 0.75;
+transformed.z += (w1 + w2 + w3) * uWaveAmp;`
    )
    .replace(
     "#include <project_vertex>",
@@ -16048,8 +16523,14 @@ varying vec3 vUltraWorldPos;`
 vec3 viewDirW = normalize(cameraPosition - vUltraWorldPos);
 float fresnel = pow(1.0 - clamp(abs(viewDirW.y), 0.0, 1.0), 3.2);
 vec3 skyRefl = mix(uSkyHorizon, uSkyZenith, clamp(fresnel, 0.0, 1.0));
-float shimmer = pow(max(0.0, sin(vUltraWorldPos.x * 0.45 + uTime * 2.2) * cos(vUltraWorldPos.z * 0.45 - uTime * 1.8)), 8.0) * 0.18;
-diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, clamp(fresnel * 0.68, 0.08, 0.72)) + vec3(shimmer);`
+float offshoreT = clamp(abs(vUltraWorldPos.x - cameraPosition.x) / 180.0, 0.0, 1.0);
+vec3 shallowBay = vec3(0.15, 0.37, 0.36);
+vec3 deepBay = vec3(0.06, 0.19, 0.27);
+vec3 bayBase = mix(shallowBay, deepBay, smoothstep(0.08, 0.85, offshoreT));
+diffuseColor.rgb = mix(diffuseColor.rgb, bayBase, 0.45);
+float ripple = sin(vUltraWorldPos.x * 0.38 + uTime * 1.9) * cos(vUltraWorldPos.z * 0.32 - uTime * 1.4);
+float shimmer = pow(max(0.0, ripple), 8.0) * 0.16;
+diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, clamp(fresnel * 0.65, 0.08, 0.68)) + vec3(shimmer);`
    )
    .replace(
     "#include <fog_fragment>",
@@ -16202,6 +16683,26 @@ function createZoneShoulderMicroDetails(parent, startM, endM, chunkCenter) {
  }
 }
 
+const WEATHER_RESPONSIVE_MATS = [];
+function registerWeatherResponsiveMaterial(mat, dryRoughness, wetRoughness) {
+ if (mat && !WEATHER_RESPONSIVE_MATS.some(e => e.mat === mat)) {
+  WEATHER_RESPONSIVE_MATS.push({ mat, dryRoughness, wetRoughness });
+ }
+}
+let _p8LastWetSync = -1;
+function syncPhase08WeatherMaterials(wet) {
+ if (Math.abs(wet - _p8LastWetSync) < 0.04) return;
+ _p8LastWetSync = wet;
+ const lerp = THREE.MathUtils.lerp;
+ for (let i = 0; i < WEATHER_RESPONSIVE_MATS.length; i++) {
+  const e = WEATHER_RESPONSIVE_MATS[i];
+  e.mat.roughness = lerp(e.dryRoughness, e.wetRoughness, wet);
+ }
+ if (typeof window !== "undefined" && window._p5CoralRockMat) {
+  window._p5CoralRockMat.roughness = lerp(0.92, 0.28, wet);
+ }
+}
+
 function updateUltraShadersAndBiomeIBL(dt) {
  applyAllUltraShaders();
  const u = ULTRA_SHADERS.uniforms;
@@ -16220,9 +16721,10 @@ function updateUltraShadersAndBiomeIBL(dt) {
   }
  }
 
- // Smooth Wetness
+ // Smooth Wetness + Phase 08 Weather-Responsive Shared Surface Materials
  const targetWet = (weather === "heavy_rain" || weather === "thunderstorm" || weather === "kalboishakhi") ? 1.0 : (weather === "rain" ? 0.68 : 0.0);
  u.uWetness.value = THREE.MathUtils.lerp(u.uWetness.value, targetWet, Math.min(1, dt * 1.5));
+ if (typeof syncPhase08WeatherMaterials === "function") syncPhase08WeatherMaterials(u.uWetness.value);
 
  // Dynamic Wind Strength
  const area = getArea(distance);
@@ -20232,6 +20734,595 @@ function getArchitectureProfileAt(worldM, branchOrTheme) {
  return ZONE_ARCHITECTURE_PROFILES[env.zoneId] || ZONE_ARCHITECTURE_PROFILES.newmarket;
 }
 
+/* =========================================================================
+   PHASE 01 — MASTER WORLD ARCHITECTURE, REGIONAL BLUEPRINT, TRANSITIONS,
+   CHUNK OWNERSHIP REGISTRY & SCALABLE ASSET FOUNDATION
+   ========================================================================= */
+
+const REGION_CATEGORIES = Object.freeze({
+ CHATTOGRAM_METRO: "chattogram_metro",
+ RURAL_BANGLADESH: "rural_bangladesh",
+ MOUNTAIN_FOREST: "mountain_forest",
+ COASTAL: "coastal"
+});
+
+const WORLD_REGIONS = (() => {
+ const regions = {};
+ const ruralIdentities = {
+  hathazari: {
+   subIdentity: "peri_urban_agrarian_homesteads",
+   buildingDensity: 0.16,
+   settlementPattern: "scattered_homesteads_and_bazaar_pockets",
+   crops: ["rice_paddy", "vegetable_garden"],
+   waterBodies: ["homestead_pond", "culvert_canal"],
+   structures: ["tin_roof_house", "bamboo_mud_hut", "courtyard", "cattle_shed", "haystack", "small_culvert"],
+   flora: ["banana", "bamboo_grove", "areca_palm", "coconut_palm", "rain_tree"]
+  },
+  raozan: {
+   subIdentity: "halda_basin_beel_and_rubber_gardens",
+   buildingDensity: 0.14,
+   settlementPattern: "sparse_homestead_clusters_between_beels",
+   crops: ["rice_paddy", "mustard_field", "rubber_plantation"],
+   waterBodies: ["pond", "beel", "canal_with_water_hyacinth"],
+   structures: ["tin_roof_house", "courtyard", "haystack", "cattle_shed", "small_bridge", "dingi_boat"],
+   flora: ["bamboo_grove", "banana", "areca_palm", "coconut_palm", "banyan"]
+  },
+  patiya: {
+   subIdentity: "south_chattogram_canal_mustard_plain",
+   buildingDensity: 0.14,
+   settlementPattern: "linear_roadside_homesteads_and_open_paddies",
+   crops: ["rice_paddy", "mustard_field", "vegetable_garden"],
+   waterBodies: ["irrigation_canal", "beel", "pond_with_hyacinth"],
+   structures: ["tin_roof_house", "bamboo_mud_hut", "courtyard", "haystack", "culvert", "dingi_boat"],
+   flora: ["coconut_palm", "areca_palm", "banana", "bamboo_grove", "date_palm"]
+  },
+  dohazari: {
+   subIdentity: "sangu_riverine_winter_vegetable_valley",
+   buildingDensity: 0.12,
+   settlementPattern: "sparse_riverbank_homesteads",
+   crops: ["vegetable_garden", "jute_field", "rice_paddy", "mustard_field"],
+   waterBodies: ["sangu_river", "alluvial_canal", "beel"],
+   structures: ["tin_roof_house", "bamboo_mud_hut", "courtyard", "cattle_shed", "haystack", "dingi_boat", "small_bridge"],
+   flora: ["banana", "bamboo_grove", "coconut_palm", "kashful_reed"]
+  },
+  chakaria: {
+   subIdentity: "matamuhuri_estuarine_paddy_and_salt_margin",
+   buildingDensity: 0.11,
+   settlementPattern: "wide_spaced_homestead_islands",
+   crops: ["rice_paddy", "jute_field", "vegetable_garden"],
+   waterBodies: ["estuarine_canal", "beel", "pond_with_hyacinth"],
+   structures: ["tin_roof_house", "bamboo_mud_hut", "courtyard", "haystack", "culvert", "dingi_boat"],
+   flora: ["areca_palm", "coconut_palm", "banana", "bamboo_grove"]
+  }
+ };
+
+ const metroOverrides = {
+  newmarket: {
+   buildingDensity: 0.96,
+   architectureStyle: "dense_bazaar_lowrise_and_hawker_stalls",
+   roadsideProps: ["hawker_umbrella", "street_vendor_van", "shop_signboard", "dense_overhead_wires", "police_box"],
+   elevationProfile: { baseElevation: 2, reliefAmplitude: 0, slopeCharacter: "flat_urban_basin", retainingWalls: false, cliffProfile: "none" }
+  },
+  kotwali: {
+   buildingDensity: 0.90,
+   architectureStyle: "heritage_red_brick_aged_plaster_verandas_arches_cornices",
+   roadsideProps: ["heritage_veranda_arcade", "bookshop_row", "cmp_post", "overhead_wires"],
+   elevationProfile: { baseElevation: 4, reliefAmplitude: 8, slopeCharacter: "gentle_historic_rise", retainingWalls: false, cliffProfile: "none" }
+  },
+  chawkbazar: {
+   buildingDensity: 0.88,
+   architectureStyle: "coaching_centres_bookshops_mixed_commercial_residential",
+   roadsideProps: ["coaching_signboard", "book_kiosk", "bus_shed", "krishnachura_avenue"],
+   elevationProfile: { baseElevation: 4, reliefAmplitude: 0, slopeCharacter: "flat_academic_avenue", retainingWalls: false, cliffProfile: "none" }
+  },
+  tigerpass: {
+   buildingDensity: 0.48,
+   architectureStyle: "hillside_terraced_urban_with_retaining_walls",
+   roadsideProps: ["red_earth_cut", "rocky_retaining_wall", "tiger_statue", "convex_mirror", "shirish_canopy"],
+   elevationProfile: { baseElevation: 12, reliefAmplitude: 28, slopeCharacter: "steep_urban_hill_pass", retainingWalls: true, cliffProfile: "red_earth_rock_cut" }
+  },
+  lalkhan: {
+   buildingDensity: 0.86,
+   architectureStyle: "modern_commercial_glass_complexes_and_flyover_approach",
+   roadsideProps: ["led_billboard", "maintained_sidewalk", "flyover_gantry", "acoustic_barrier"],
+   elevationProfile: { baseElevation: 8, reliefAmplitude: 14, slopeCharacter: "viaduct_hill_edge", retainingWalls: true, cliffProfile: "low_hill_cut" }
+  },
+  wasa: {
+   buildingDensity: 0.90,
+   architectureStyle: "modern_glass_fronted_commercial_shopping_complexes",
+   roadsideProps: ["led_billboard", "modern_sidewalk", "urban_greenery_planter", "signal_gantry"],
+   elevationProfile: { baseElevation: 6, reliefAmplitude: 0, slopeCharacter: "flat_modern_cbd", retainingWalls: false, cliffProfile: "none" }
+  },
+  gec: {
+   buildingDensity: 0.94,
+   architectureStyle: "highrise_glass_shopping_complex_and_led_facades",
+   roadsideProps: ["led_billboard", "maintained_sidewalk", "urban_greenery", "flyover_pillar"],
+   elevationProfile: { baseElevation: 6, reliefAmplitude: 0, slopeCharacter: "flat_modern_cbd", retainingWalls: false, cliffProfile: "none" }
+  },
+  "2nogate": {
+   buildingDensity: 0.88,
+   architectureStyle: "urban_junction_commercial_and_flyover_ramps",
+   roadsideProps: ["flyover_pillar", "rail_crossing_gate", "cng_stand", "led_billboard"],
+   elevationProfile: { baseElevation: 5, reliefAmplitude: 0, slopeCharacter: "flat_junction_basin", retainingWalls: false, cliffProfile: "none" }
+  },
+  muradpur: {
+   buildingDensity: 0.90,
+   architectureStyle: "flyover_corridor_concrete_pillars_and_commercial_blocks",
+   roadsideProps: ["elevated_flyover_deck", "concrete_pillar", "bus_stand", "cng_stand"],
+   elevationProfile: { baseElevation: 4, reliefAmplitude: 0, slopeCharacter: "flat_flyover_corridor", retainingWalls: false, cliffProfile: "none" }
+  },
+  bahaddarhat: {
+   buildingDensity: 0.92,
+   architectureStyle: "major_flyover_terminal_commercial_and_transit_hub",
+   roadsideProps: ["flyover_ramp", "concrete_pillar", "bus_terminal_bay", "cng_stand"],
+   elevationProfile: { baseElevation: 4, reliefAmplitude: 0, slopeCharacter: "flat_transit_hub", retainingWalls: false, cliffProfile: "none" }
+  },
+  oxygen: {
+   buildingDensity: 0.62,
+   architectureStyle: "suburban_industrial_mixed_transition",
+   roadsideProps: ["bus_bay", "truck_workshop", "suburban_shop_row"],
+   elevationProfile: { baseElevation: 6, reliefAmplitude: 4, slopeCharacter: "suburban_transition", retainingWalls: false, cliffProfile: "none" }
+  },
+  cu_gate: {
+   buildingDensity: 0.42,
+   architectureStyle: "suburban_campus_gate_and_scattered_buildings",
+   roadsideProps: ["university_arch", "shuttle_rail_crossing", "roadside_tea_stall"],
+   elevationProfile: { baseElevation: 10, reliefAmplitude: 10, slopeCharacter: "foothill_suburban_transition", retainingWalls: false, cliffProfile: "none" }
+  }
+ };
+
+ const mountainOverrides = {
+  kaptai: {
+   buildingDensity: 0.14,
+   mountainIdentity: "betbunia_ranirhat_foothills_and_tea_plantation_slopes",
+   terrainTypes: ["red_earth_slopes", "tea_plantation_terraces", "jhum_slopes"],
+   waterFeatures: ["mountain_stream"],
+   structures: ["stilt_machang_house", "plantation_shed", "checkpost"],
+   flora: ["bamboo_grove", "fern_undergrowth", "teak", "jarul"]
+  },
+  ghagra_sitapahar: {
+   buildingDensity: 0.08,
+   mountainIdentity: "sitapahar_layered_rock_cliffs_and_waterfalls",
+   terrainTypes: ["layered_rocky_terrain", "natural_cliff_profiles", "red_earth_slopes"],
+   waterFeatures: ["mountain_stream", "waterfall"],
+   structures: ["stilt_machang_house", "hill_guard_post", "stone_retaining_wall"],
+   flora: ["forest_undergrowth", "fern_undergrowth", "bamboo_grove", "teak", "garjan"]
+  },
+  rangamati: {
+   buildingDensity: 0.16,
+   mountainIdentity: "kaptai_lake_basin_and_chakma_hill_ridges",
+   terrainTypes: ["layered_rocky_terrain", "red_earth_slopes", "jhum_cultivation"],
+   waterFeatures: ["kaptai_lake", "mountain_stream"],
+   structures: ["stilt_machang_house", "lake_jetty", "suspension_bridge"],
+   flora: ["forest_undergrowth", "fern_undergrowth", "bamboo_grove", "banana", "teak"]
+  },
+  chunati: {
+   buildingDensity: 0.06,
+   mountainIdentity: "chunati_wildlife_sanctuary_deep_forest",
+   terrainTypes: ["red_earth_slopes", "uneven_forest_ridges"],
+   waterFeatures: ["forest_stream"],
+   structures: ["wildlife_watchtower", "elephant_corridor_sign"],
+   flora: ["garjan", "forest_undergrowth", "fern_undergrowth", "bamboo_grove"]
+  }
+ };
+
+ const coastalOverrides = {
+  coxsbazar: {
+   buildingDensity: 0.58,
+   coastalIdentity: "coastal_settlement_to_kolatoli_beach_transition",
+   coastalStage: "coastal_settlement",
+   shoreFeatures: ["beach_sand", "beach_umbrellas", "drying_areas", "fishing_boats"],
+   flora: ["coconut_palm", "casuarina_jhau", "beach_shrub"]
+  },
+  marinedrive: {
+   buildingDensity: 0.12,
+   coastalIdentity: "himchari_marine_drive_casuarina_and_surf_coast",
+   coastalStage: "open_marine_coast",
+   shoreFeatures: ["beach_sand", "wet_sand", "ocean_water", "coastal_rocks", "protection_blocks", "sampans", "fishing_trawlers"],
+   flora: ["casuarina_jhau", "coconut_palm", "beach_vegetation"]
+  },
+  inani: {
+   buildingDensity: 0.08,
+   coastalIdentity: "inani_coral_boulders_tide_pools_and_open_beach",
+   coastalStage: "coral_tidepool_beach",
+   shoreFeatures: ["beach_sand", "wet_sand", "ocean_water", "coastal_rocks", "tide_pools", "sampans", "fishing_boats", "drying_areas"],
+   flora: ["casuarina_jhau", "coconut_palm", "beach_vegetation"]
+  }
+ };
+
+ for (let i = 0; i < locations.length; i++) {
+  const loc = locations[i];
+  const nextLoc = i + 1 < locations.length ? locations[i + 1] : null;
+  const zoneId = loc.zone;
+  const envProf = ZONE_ENVIRONMENT_PROFILES[zoneId] || {};
+  const vegProf = ZONE_VEGETATION_PROFILES[zoneId] || {};
+  const archProf = ZONE_ARCHITECTURE_PROFILES[zoneId] || {};
+  const atmoProf = null;
+
+  let category = REGION_CATEGORIES.CHATTOGRAM_METRO;
+  if (ruralIdentities[zoneId]) category = REGION_CATEGORIES.RURAL_BANGLADESH;
+  else if (mountainOverrides[zoneId]) category = REGION_CATEGORIES.MOUNTAIN_FOREST;
+  else if (coastalOverrides[zoneId]) category = REGION_CATEGORIES.COASTAL;
+
+  const ruralCfg = ruralIdentities[zoneId] || null;
+  const metroCfg = metroOverrides[zoneId] || null;
+  const mtnCfg = mountainOverrides[zoneId] || null;
+  const coastCfg = coastalOverrides[zoneId] || null;
+
+  const buildingDensity = ruralCfg ? ruralCfg.buildingDensity
+   : (metroCfg ? metroCfg.buildingDensity
+   : (mtnCfg ? mtnCfg.buildingDensity
+   : (coastCfg ? coastCfg.buildingDensity : Number(loc.density) || 0.5)));
+
+  regions[zoneId] = {
+   regionId: zoneId,
+   regionName: loc.name,
+   regionNameBn: loc.bn,
+   regionCategory: category,
+   corridor: loc.km < 20 ? "chattogram_metro" : (loc.km < 95 ? "north_hill_rangamati" : "south_n1_marine_drive"),
+   geographicBoundaries: {
+    startKm: loc.km,
+    endKm: nextLoc ? nextLoc.km : 145,
+    startM: loc.km * 1000,
+    endM: nextLoc ? nextLoc.km * 1000 : 145000,
+    branchId: null
+   },
+   elevationProfile: metroCfg ? metroCfg.elevationProfile : {
+    baseElevation: mtnCfg ? (zoneId === "rangamati" ? 48 : 34) : (coastCfg ? 2 : 5),
+    reliefAmplitude: envProf.hillProfile?.height || 0,
+    slopeCharacter: envProf.terrainType || "flat",
+    retainingWalls: category === REGION_CATEGORIES.MOUNTAIN_FOREST,
+    cliffProfile: mtnCfg ? (zoneId === "ghagra_sitapahar" ? "layered_rock_cliff" : "red_earth_slope") : "none"
+   },
+   terrainProfile: {
+    terrainType: envProf.terrainType || "flat",
+    hillProfile: envProf.hillProfile || { enabled: false, height: 0 },
+    noConesPolicy: category === REGION_CATEGORIES.MOUNTAIN_FOREST
+   },
+   groundMaterialProfile: {
+    groundType: envProf.groundType || "city_asphalt",
+    shoulderType: envProf.shoulderType || "concrete_curb",
+    potholeRisk: envProf.potholeRisk ?? 0.1
+   },
+   vegetationProfile: {
+    vegetationType: envProf.vegetationType || vegProf.preset || "default",
+    treeDensity: envProf.treeDensity ?? vegProf.treeDensity ?? 0.4,
+    species: vegProf.species || envProf.treeTypes || [],
+    bushTypes: envProf.bushTypes || [],
+    grassType: envProf.grassType || "default",
+    alphaCutoutEligible: true
+   },
+   buildingDensity,
+   buildingArchitectureStyle: metroCfg ? metroCfg.architectureStyle : (archProf.style || envProf.buildingStyle || "mixed"),
+   roadsidePropProfile: metroCfg ? metroCfg.roadsideProps : (envProf.roadsideProps || []),
+   waterProfile: envProf.waterProfile || { type: "none", lowLying: !!loc.lowLying },
+   atmosphericProfile: {
+    fogMult: envProf.fogMult ?? 1.0,
+    atmosphere: atmoProf
+   },
+   ambientBehavior: {
+    ambientNote: envProf.ambientNote || "",
+    trafficWeights: envProf.trafficWeights || null,
+    performanceTier: envProf.performanceTier || "medium"
+   },
+   transitionBehavior: {
+    transitionDistance: envProf.transitionDistance || 160,
+    blendMode: (zoneId === "rangamati") ? "portal_separated_at_96km" : "smoothstep_coordinate_blend",
+    suburbanBridge: (zoneId === "oxygen" || zoneId === "cu_gate" || zoneId === "coxsbazar")
+   },
+   ruralIdentity: ruralCfg,
+   mountainIdentity: mtnCfg,
+   coastalIdentity: coastCfg
+  };
+ }
+
+ if (typeof BRANCH_ROUTES !== "undefined") {
+  for (let i = 0; i < BRANCH_ROUTES.length; i++) {
+   const br = BRANCH_ROUTES[i];
+   const bTheme = br.theme;
+   const bEnv = BRANCH_ENVIRONMENT_PROFILES[bTheme] || {};
+   const bVeg = BRANCH_VEGETATION_PROFILES[bTheme] || {};
+   const bArch = BRANCH_ARCHITECTURE_PROFILES[bTheme] || {};
+   let category = REGION_CATEGORIES.CHATTOGRAM_METRO;
+   if (bTheme === "beach") category = REGION_CATEGORIES.COASTAL;
+   else if (bTheme === "bandarban" || bTheme === "kaptai_dam" || bTheme === "sitakunda" || bTheme === "foys") category = REGION_CATEGORIES.MOUNTAIN_FOREST;
+   else if (bTheme === "kalurghat") category = REGION_CATEGORIES.RURAL_BANGLADESH;
+
+   const brKey = `branch:${bTheme}`;
+   regions[brKey] = {
+    regionId: brKey,
+    regionName: br.name,
+    regionNameBn: br.bn,
+    regionCategory: category,
+    corridor: `branch_${br.id}`,
+    geographicBoundaries: {
+     startKm: br.entryM / 1000,
+     endKm: (br.entryM + br.lengthM) / 1000,
+     startM: br.entryM,
+     endM: br.entryM + br.lengthM,
+     branchId: br.id
+    },
+    elevationProfile: {
+     baseElevation: category === REGION_CATEGORIES.MOUNTAIN_FOREST ? 36 : 4,
+     reliefAmplitude: bEnv.hillProfile?.height || 0,
+     slopeCharacter: bEnv.terrainType || "flat",
+     retainingWalls: category === REGION_CATEGORIES.MOUNTAIN_FOREST,
+     cliffProfile: bTheme === "bandarban" ? "layered_rock_cliff" : (category === REGION_CATEGORIES.MOUNTAIN_FOREST ? "red_earth_slope" : "none")
+    },
+    terrainProfile: {
+     terrainType: bEnv.terrainType || "flat",
+     hillProfile: bEnv.hillProfile || { enabled: false, height: 0 },
+     noConesPolicy: category === REGION_CATEGORIES.MOUNTAIN_FOREST
+    },
+    groundMaterialProfile: {
+     groundType: bEnv.groundType || "city_asphalt",
+     shoulderType: bEnv.shoulderType || "concrete_curb",
+     potholeRisk: bEnv.potholeRisk ?? 0.1
+    },
+    vegetationProfile: {
+     vegetationType: bEnv.vegetationType || "branch_flora",
+     treeDensity: bVeg.treeDensity ?? bEnv.treeDensity ?? 0.5,
+     species: bVeg.species || bEnv.treeTypes || [],
+     alphaCutoutEligible: true
+    },
+    buildingDensity: category === REGION_CATEGORIES.MOUNTAIN_FOREST ? 0.10 : (category === REGION_CATEGORIES.RURAL_BANGLADESH ? 0.15 : (category === REGION_CATEGORIES.COASTAL ? 0.18 : 0.72)),
+    buildingArchitectureStyle: bArch.style || bEnv.buildingStyle || "mixed",
+    roadsidePropProfile: bEnv.roadsideProps || [],
+    waterProfile: bEnv.waterProfile || { type: "none", lowLying: false },
+    atmosphericProfile: { fogMult: bEnv.fogMult ?? 1.0, atmosphere: null },
+    ambientBehavior: { ambientNote: br.bn, trafficWeights: null, performanceTier: "medium" },
+    transitionBehavior: { transitionDistance: 120, blendMode: "branch_junction_ramp", suburbanBridge: false },
+    ruralIdentity: category === REGION_CATEGORIES.RURAL_BANGLADESH ? { subIdentity: "kalurghat_karnaphuli_crossing", buildingDensity: 0.15 } : null,
+    mountainIdentity: category === REGION_CATEGORIES.MOUNTAIN_FOREST ? { mountainIdentity: bTheme, buildingDensity: 0.10 } : null,
+    coastalIdentity: category === REGION_CATEGORIES.COASTAL ? { coastalIdentity: "patenga_coastal_promenade_and_beach", coastalStage: "open_marine_coast" } : null
+   };
+  }
+ }
+ return Object.freeze(regions);
+})();
+
+function getRegionById(regionId) {
+ return WORLD_REGIONS[regionId] || WORLD_REGIONS.newmarket;
+}
+
+function getRegionForZone(zoneId) {
+ return WORLD_REGIONS[zoneId] || WORLD_REGIONS.newmarket;
+}
+
+function isRegionMountain(zoneId) {
+ const r = WORLD_REGIONS[zoneId];
+ if (r) return r.regionCategory === REGION_CATEGORIES.MOUNTAIN_FOREST;
+ return zoneId === "rangamati" || zoneId === "ghagra_sitapahar" || zoneId === "kaptai" || zoneId === "chunati";
+}
+
+function getRegionAtDistance(worldM, branchOrTheme) {
+ if (branchOrTheme) {
+  const bTheme = typeof branchOrTheme === "string" ? branchOrTheme : branchOrTheme.theme;
+  if (WORLD_REGIONS[`branch:${bTheme}`]) return WORLD_REGIONS[`branch:${bTheme}`];
+ }
+ const zInfo = getZoneAtDistance(worldM);
+ return getRegionForZone(zInfo.location.zone);
+}
+
+function getChunkRegionSpan(startM, endM) {
+ const zoneIds = getChunkZoneSpan(startM, endM);
+ const regions = [];
+ for (let i = 0; i < zoneIds.length; i++) {
+  regions.push(getRegionForZone(zoneIds[i]));
+ }
+ return regions;
+}
+
+function resolveRegionalWorldState(worldM, branchOrTheme) {
+ const env = resolveEnvironmentAt(worldM, branchOrTheme);
+ const primaryRegion = getRegionAtDistance(worldM, branchOrTheme);
+ const nextRegion = env.nextLocation ? getRegionForZone(env.nextLocation.zone) : null;
+ const prevRegion = env.prevLocation ? getRegionForZone(env.prevLocation.zone) : null;
+ const w = env.inTransition ? THREE.MathUtils.clamp(env.transitionProgress, 0, 1) : 0;
+ const targetRegion = (env.inTransition && nextRegion) ? nextRegion : primaryRegion;
+ const effectiveBuildingDensity = THREE.MathUtils.lerp(
+  primaryRegion.buildingDensity,
+  targetRegion.buildingDensity,
+  w * 0.5
+ );
+ let transitionCorridor = "steady";
+ if (env.inTransition && nextRegion) {
+  if (primaryRegion.regionCategory !== nextRegion.regionCategory) {
+   transitionCorridor = `${primaryRegion.regionCategory}_to_${nextRegion.regionCategory}`;
+  } else {
+   transitionCorridor = `${primaryRegion.regionId}_to_${nextRegion.regionId}`;
+  }
+ }
+ return {
+  worldM: Math.max(0, Number.isFinite(worldM) ? worldM : 0),
+  region: primaryRegion,
+  regionId: primaryRegion.regionId,
+  regionCategory: primaryRegion.regionCategory,
+  prevRegion,
+  nextRegion,
+  inTransition: env.inTransition,
+  transitionWeight: w,
+  transitionCorridor,
+  effectiveBuildingDensity,
+  weights: env.weights,
+  roadSurfaceProfile: env.roadSurfaceProfile,
+  env
+ };
+}
+
+const CHUNK_OWNERSHIP_REGISTRY = (() => {
+ const records = new Map();
+ const disposeHooks = [];
+ let totalCreated = 0;
+ let totalDisposed = 0;
+
+ return {
+  registerChunk(group, chunkIndex, startM, endM) {
+   if (!group) return null;
+   const spannedZones = getChunkZoneSpan(startM, endM);
+   const primaryZone = getZoneAtDistance(startM).location.zone;
+   const midZone = getZoneAtDistance((startM + endM) * 0.5).location.zone;
+   const primaryRegion = getRegionForZone(primaryZone);
+   const ownership = {
+    chunkIndex,
+    startM,
+    endM,
+    primaryRegionId: primaryRegion.regionId,
+    primaryCategory: primaryRegion.regionCategory,
+    midRegionId: midZone,
+    spannedRegionIds: spannedZones,
+    isBoundaryChunk: spannedZones.length > 1,
+    state: "created",
+    lod0Visible: true,
+    lod1Visible: true,
+    createdAtMs: typeof performance !== "undefined" ? performance.now() : Date.now()
+   };
+   group.userData.ownership = ownership;
+   records.set(chunkIndex, { group, ownership });
+   totalCreated++;
+   return ownership;
+  },
+  markPopulated(chunkIndex, group) {
+   const rec = records.get(chunkIndex);
+   if (rec && rec.ownership) {
+    rec.ownership.state = "active";
+    rec.ownership.lod0Count = group?.userData?.lod0Nodes?.length || 0;
+    rec.ownership.lod1Count = group?.userData?.lod1Nodes?.length || 0;
+   }
+  },
+  onChunkLodChange(chunkIndex, group, show0, show1) {
+   const rec = records.get(chunkIndex);
+   if (rec && rec.ownership) {
+    rec.ownership.lod0Visible = !!show0;
+    rec.ownership.lod1Visible = !!show1;
+    rec.ownership.state = (!show0 || !show1) ? "lod_reduced" : "active";
+   }
+  },
+  registerDisposeHook(fn) {
+   if (typeof fn === "function" && !disposeHooks.includes(fn)) {
+    disposeHooks.push(fn);
+   }
+  },
+  onChunkDispose(group) {
+   if (!group) return;
+   const own = group.userData && group.userData.ownership;
+   if (own) {
+    own.state = "disposed";
+    records.delete(own.chunkIndex);
+   }
+   totalDisposed++;
+   for (let i = 0; i < disposeHooks.length; i++) {
+    try {
+     disposeHooks[i](group, own || null);
+    } catch (err) {
+     console.warn("Chunk dispose hook error:", err);
+    }
+   }
+  },
+  getOwnerForChunk(chunkIndex) {
+   return records.get(chunkIndex)?.ownership || null;
+  },
+  getStats() {
+   return {
+    activeChunks: records.size,
+    totalCreated,
+    totalDisposed,
+    disposeHookCount: disposeHooks.length
+   };
+  }
+ };
+})();
+
+const BOTANICAL_SPECIES_CATALOG = Object.freeze({
+ banyan: { id: "banyan", category: "roadside_village_tree", trunkGeo: "trunkBanyan", canopyGeo: "canopyBanyan", mat: "banyanLeafMat", alphaTest: 0.40, windResponse: 0.45, shadowPolicy: "near_only", status: "implemented" },
+ peepal: { id: "peepal", category: "roadside_village_tree", trunkGeo: "trunkBanyan", canopyGeo: "canopyBanyan", mat: "banyanLeafMat", alphaTest: 0.40, windResponse: 0.55, shadowPolicy: "near_only", status: "implemented" },
+ rain_tree: { id: "rain_tree", category: "roadside_village_tree", trunkGeo: "trunkBroadleaf", canopyGeo: "canopyShade", mat: "mangoLeafMat", alphaTest: 0.40, windResponse: 0.50, shadowPolicy: "near_only", status: "implemented" },
+ sirish: { id: "sirish", category: "roadside_village_tree", trunkGeo: "trunkBroadleaf", canopyGeo: "canopyShade", mat: "mangoLeafMat", alphaTest: 0.40, windResponse: 0.52, shadowPolicy: "near_only", status: "implemented" },
+ krishnachura: { id: "krishnachura", category: "roadside_village_tree", trunkGeo: "trunkBroadleaf", canopyGeo: "canopyKrishnachura", mat: "krishnachuraLeafMat", alphaTest: 0.40, windResponse: 0.60, shadowPolicy: "near_only", status: "implemented" },
+ radhachura: { id: "radhachura", category: "roadside_village_tree", trunkGeo: "trunkBroadleaf", canopyGeo: "canopyKrishnachura", mat: "radhachuraLeafMat", alphaTest: 0.40, windResponse: 0.60, shadowPolicy: "near_only", status: "implemented" },
+ mango: { id: "mango", category: "roadside_village_tree", trunkGeo: "trunkBroadleaf", canopyGeo: "canopyRounded", mat: "mangoLeafMat", alphaTest: 0.40, windResponse: 0.48, shadowPolicy: "none", status: "implemented" },
+ jackfruit: { id: "jackfruit", category: "roadside_village_tree", trunkGeo: "trunkBroadleaf", canopyGeo: "canopyRounded", mat: "mangoLeafMat", alphaTest: 0.40, windResponse: 0.42, shadowPolicy: "none", status: "implemented" },
+ neem: { id: "neem", category: "roadside_village_tree", trunkGeo: "trunkBroadleaf", canopyGeo: "canopyRounded", mat: "mangoLeafMat", alphaTest: 0.40, windResponse: 0.58, shadowPolicy: "none", status: "implemented" },
+ mahogany: { id: "mahogany", category: "roadside_village_tree", trunkGeo: "trunkBroadleaf", canopyGeo: "canopyRounded", mat: "mangoLeafMat", alphaTest: 0.40, windResponse: 0.45, shadowPolicy: "none", status: "implemented" },
+ kadam: { id: "kadam", category: "roadside_village_tree", trunkGeo: "trunkBroadleaf", canopyGeo: "canopyRounded", mat: "mangoLeafMat", alphaTest: 0.40, windResponse: 0.50, shadowPolicy: "none", status: "implemented" },
+ gamari: { id: "gamari", category: "roadside_village_tree", trunkGeo: "trunkBroadleaf", canopyGeo: "canopyGarjan", mat: "garjanLeafMat", alphaTest: 0.40, windResponse: 0.48, shadowPolicy: "none", status: "implemented" },
+ coconut_palm: { id: "coconut_palm", category: "palm", trunkGeo: "trunkPalmCurved", canopyGeo: "canopyCoconut", mat: "palmFrondMat", alphaTest: 0.38, windResponse: 0.85, shadowPolicy: "none", status: "implemented" },
+ palmyra_palm: { id: "palmyra_palm", category: "palm", trunkGeo: "trunkPalmyra", canopyGeo: "canopyPalmyra", mat: "palmFrondMat", alphaTest: 0.38, windResponse: 0.70, shadowPolicy: "none", status: "implemented" },
+ date_palm: { id: "date_palm", category: "palm", trunkGeo: "trunkPalmyra", canopyGeo: "canopyPalmyra", mat: "palmFrondMat", alphaTest: 0.38, windResponse: 0.78, shadowPolicy: "none", status: "implemented" },
+ areca_palm: { id: "areca_palm", category: "palm", trunkGeo: "trunkBetel", canopyGeo: "canopyBetel", mat: "palmFrondMat", alphaTest: 0.38, windResponse: 0.92, shadowPolicy: "none", status: "implemented" },
+ banana: { id: "banana", category: "rural", trunkGeo: null, canopyGeo: "bananaClump", mat: "bananaLeafMat", alphaTest: 0.38, windResponse: 0.88, shadowPolicy: "none", status: "implemented" },
+ bamboo: { id: "bamboo", category: "rural_and_hill", trunkGeo: "trunkBambooCluster", canopyGeo: "canopyBambooLeaves", mat: "bambooLeafMat", alphaTest: 0.38, windResponse: 0.95, shadowPolicy: "none", status: "implemented" },
+ garjan_teak: { id: "garjan_teak", category: "mountain_forest", trunkGeo: "instTrunkGeo", canopyGeo: "canopyGarjan", mat: "garjanLeafMat", alphaTest: 0.40, windResponse: 0.46, shadowPolicy: "none", status: "implemented" },
+ hill_fern: { id: "hill_fern", category: "mountain_forest", trunkGeo: null, canopyGeo: "fernClump", mat: "fernMat", alphaTest: 0.42, windResponse: 0.75, shadowPolicy: "none", status: "implemented" },
+ jhau: { id: "jhau", category: "coastal", trunkGeo: "instTrunkGeo", canopyGeo: "canopyJhau", mat: "jhauNeedleMat", alphaTest: 0.34, windResponse: 0.98, shadowPolicy: "none", status: "implemented" },
+ sagar_lata: { id: "sagar_lata", category: "coastal", trunkGeo: null, canopyGeo: "sagarLataMat", mat: "sagarLataMat", alphaTest: 0.38, windResponse: 0.30, shadowPolicy: "none", status: "implemented" },
+ green_rice: { id: "green_rice", category: "agricultural", trunkGeo: null, canopyGeo: "geoPaddy", mat: "matPaddyGreen", alphaTest: 0.42, windResponse: 0.82, shadowPolicy: "none", status: "implemented" },
+ mature_golden_rice: { id: "mature_golden_rice", category: "agricultural", trunkGeo: null, canopyGeo: "geoPaddy", mat: "matPaddyGold", alphaTest: 0.42, windResponse: 0.85, shadowPolicy: "none", status: "implemented" },
+ mustard: { id: "mustard", category: "agricultural", trunkGeo: null, canopyGeo: "geoPaddy", mat: "matMustard", alphaTest: 0.42, windResponse: 0.80, shadowPolicy: "none", status: "implemented" },
+ jute: { id: "jute", category: "agricultural", trunkGeo: null, canopyGeo: "juteStalks", mat: "juteMat", alphaTest: 0.40, windResponse: 0.78, shadowPolicy: "none", status: "implemented" },
+ vegetable_trellis: { id: "vegetable_trellis", category: "agricultural", trunkGeo: "vegTrellisFrame", canopyGeo: "vegTrellisCanopy", mat: "trellisLeafMat", alphaTest: 0.40, windResponse: 0.35, shadowPolicy: "none", status: "implemented" }
+});
+
+const REGIONAL_PROP_CATALOG = Object.freeze({
+ chattogram_metro: Object.freeze(["waste_bin", "pedestrian_barrier", "concrete_bench", "bus_stop_shed", "cng_stand", "utility_pole", "parked_moto", "shop_awning"]),
+ rural_bangladesh: Object.freeze(["handcart", "water_drum", "wooden_bench", "tea_stall", "haystack", "tube_well", "bamboo_fence", "shako_bridge", "culvert"]),
+ mountain_forest: Object.freeze(["hill_rest_shelter", "viewpoint_bench", "hill_water_tank", "retaining_wall", "guardrail", "stone_marker"]),
+ coastal: Object.freeze(["net_drying_frame", "fish_crate", "coastal_waste_bin", "beach_bench", "beach_umbrella", "coastal_bollard", "sampan"])
+});
+
+const MATERIAL_ARCHITECTURE_CATALOG = Object.freeze({
+ asphalt: Object.freeze(["roadVertexDry", "roadVertexWet", "flyoverAsphalt", "wetRoad", "asphaltPatchMat"]),
+ concrete_pavement: Object.freeze(["sidewalk", "flyoverConcrete", "kerb", "concretePole"]),
+ brick_plaster: Object.freeze(["brickWall", "urbanCream", "urbanOchre", "urbanBrick", "urbanCeramic", "ruralBrickPlaster", "ruralMudWall"]),
+ metal_roofing: Object.freeze(["tinCorrugated", "tinRusty", "tinRoof", "steel", "guardSteel", "barrier"]),
+ timber_bamboo: Object.freeze(["trunk", "wood", "bambooGreen", "ruralBambooMat", "shelterTimber", "woodBench"]),
+ soil_agricultural: Object.freeze(["grass", "hillGrass", "mudBank", "hayGold", "redEarthCut"]),
+ mountain_coastal_rock: Object.freeze(["rockGrey", "_p5CoralRockMat"]),
+ sand_coastal: Object.freeze(["sand", "drySand", "matWetSand"]),
+ water_ocean: Object.freeze(["sea", "lake", "puddleWater"]),
+ foliage_alpha: Object.freeze(["bambooLeafMat", "bananaLeafMat", "sagarLataMat", "distantTreeMat", "banyanLeafMat", "krishnachuraLeafMat", "radhachuraLeafMat", "mangoLeafMat", "garjanLeafMat", "jhauNeedleMat", "fernMat", "juteMat", "trellisLeafMat"]),
+ colorSpacePolicy: Object.freeze({ colorTextures: "THREE.SRGBColorSpace", dataNormalRoughnessMaps: "THREE.NoColorSpace" })
+});
+
+const ENVIRONMENT_ASSET_REGISTRY = Object.freeze({
+ speciesCatalog: BOTANICAL_SPECIES_CATALOG,
+ regionalPropCatalog: REGIONAL_PROP_CATALOG,
+ materialCatalog: MATERIAL_ARCHITECTURE_CATALOG,
+ renderingPolicy: Object.freeze({
+  foliage: "alpha_cutout_instanced_cards",
+  trunks: "solid_cylinder_or_tapered_geometry",
+  buildings: "modular_solid_geometry_with_shared_materials",
+  rocks: "faceted_solid_geometry_shared_materials",
+  roads: "continuous_ribbon_vertex_colored_mesh",
+  water: "regional_shader_plane_solid_or_transparent"
+ }),
+ getMobileBudgets() {
+  const tier = (typeof perfState !== "undefined" && Number.isFinite(perfState.tier)) ? perfState.tier : 0;
+  const q = (typeof graphicsQuality === "string") ? graphicsQuality : "high";
+  const isLow = q === "low" || tier >= 2;
+  const isMed = q === "medium" || tier === 1;
+  return {
+   quality: q,
+   perfTier: tier,
+   chunksAhead: isLow ? 4 : (isMed ? 5 : 6),
+   lod0MaxDistM: isLow ? 220 : (isMed ? 280 : 340),
+   lod1MaxDistM: isLow ? 560 : (isMed ? 720 : 900),
+   maxVegetationInstancesPerChunk: isLow ? 68 : (isMed ? 105 : 148),
+   maxUnderstoryInstancesPerChunk: isLow ? 26 : (isMed ? 52 : 76),
+   maxCropInstancesPerChunk: isLow ? 24 : (isMed ? 48 : 72),
+   foliageShadowMode: isLow ? "none" : (isMed ? "none" : "near_key_trees_only")
+  };
+ },
+ getSharedPoolStats() {
+  return {
+   protectedGeos: typeof protectedGeos !== "undefined" ? protectedGeos.size : 0,
+   protectedMats: typeof protectedMats !== "undefined" ? protectedMats.size : 0,
+   sharedTextures: typeof sharedTextures !== "undefined" ? sharedTextures.size : 0,
+   vegetationReady: typeof VEG_ASSETS !== "undefined" ? !!VEG_ASSETS.ready : false
+  };
+ }
+});
+
 function pickZoneTrafficType(meters) {
  const profile = getZoneEnvironment(meters);
  const weights = profile && profile.trafficWeights;
@@ -22695,6 +23786,13 @@ const ZONE_VISUAL_ATMOSPHERE = {
   lampStyle: "coastal"
  }
 };
+if (typeof WORLD_REGIONS !== "undefined") {
+ for (const zKey of Object.keys(ZONE_VISUAL_ATMOSPHERE)) {
+  if (WORLD_REGIONS[zKey] && WORLD_REGIONS[zKey].atmosphericProfile) {
+   WORLD_REGIONS[zKey].atmosphericProfile.atmosphere = ZONE_VISUAL_ATMOSPHERE[zKey];
+  }
+ }
+}
 
 const _zoneColorTmp = new THREE.Color();
 const _zoneSunTmp = new THREE.Color();
@@ -22726,7 +23824,7 @@ function applyZoneVisualAtmosphere(dt) {
    _zoneColorTmp.setHex(atm.daySky ?? zoneAtm.daySky ?? 0x74b6e8);
    scene.background.lerp(_zoneColorTmp, blend);
    const baseFog = Number.isFinite(atm.dayFogDensity) ? atm.dayFogDensity : (zoneAtm.dayFogDensity || 0.00072);
-   const targetFog = baseFog * fogMult;
+   const targetFog = Math.min(0.0018, baseFog * fogMult);
    scene.fog.color.copy(scene.background);
    scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, targetFog, blend);
 
@@ -22751,7 +23849,8 @@ function applyZoneVisualAtmosphere(dt) {
    if (timeOfDay === "evening" && weather === "clear") baseNonDayFog = 0.00068;
    else if (timeOfDay === "night" && weather === "clear") baseNonDayFog = 0.00078;
    const valleyFogMult = (weather === "fog") ? THREE.MathUtils.clamp(1.35 - (playerY / 75), 0.48, 1.35) : 1.0;
-   scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, baseNonDayFog * fogMult * valleyFogMult, blend * 0.6);
+   const maxFogCap = (weather === "fog") ? 0.012 : 0.0042;
+   scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, Math.min(maxFogCap, baseNonDayFog * fogMult * valleyFogMult), blend * 0.6);
   }
  }
 }
@@ -24207,13 +25306,37 @@ function updateWorldDebugOverlay() {
  if (Math.abs(distance - WORLD_DEBUG.lastM) > 36 || !WORLD_DEBUG.group) {
   rebuildWorldDebugGeometry();
  }
+ const nowMs = performance.now();
+ if (WORLD_DEBUG._lastHudMs && (nowMs - WORLD_DEBUG._lastHudMs) < 250) return;
+ WORLD_DEBUG._lastHudMs = nowMs;
+ const st = typeof window.getEnginePerfStats === "function" ? window.getEnginePerfStats() : null;
  const chunkIdx = Math.floor(distance / CONFIG.CHUNK_LENGTH);
  WORLD_DEBUG.hud.textContent =
   `WORLD DEBUG [F9]\n` +
-  `Dist: ${distance.toFixed(1)}m | Lat: ${roadOffset.toFixed(2)}m | Chunk: #${chunkIdx} (${chunks.size} loaded)\n` +
-  `RoadW: ${getZoneRoadWidth(distance)}m | BaseY: ${getBaseRoadY(distance).toFixed(2)}m | FlyY: ${getFlyoverDeckY(distance).toFixed(2)}m | ExpY: ${getExpresswayDeckY(distance).toFixed(2)}m\n` +
-  `PlayerY: ${playerY.toFixed(2)}m | onFly: ${onFlyover} | onExp: ${onExpresswayViaduct} | Branch: ${activeBranch ? activeBranch.id : "main"}`;
+  `Dist: ${distance.toFixed(1)}m | Lat: ${roadOffset.toFixed(2)}m | Chunk: #${chunkIdx} (${chunks.size} active)\n` +
+  `FPS: ${st ? st.avgFps : "N/A"} (${st ? st.frameTimeMs : "N/A"}ms) | Calls: ${st ? st.drawCalls : "N/A"} | Tris: ${st ? st.triangles : "N/A"}\n` +
+  `Geos: ${st ? st.geometries : "N/A"} | Texs: ${st ? st.textures : "N/A"} | Traffic: ${st ? st.trafficCount : "N/A"} | NPCs: ${st ? st.npcCount : "N/A"}\n` +
+  `RoadW: ${getZoneRoadWidth(distance)}m | BaseY: ${getBaseRoadY(distance).toFixed(2)}m | Branch: ${activeBranch ? activeBranch.id : "main"}`;
 }
+
+window.getEnginePerfStats = function() {
+ const rInfo = (typeof renderer !== "undefined" && renderer && renderer.info) ? renderer.info : null;
+ const ownStats = (typeof CHUNK_OWNERSHIP_REGISTRY !== "undefined" && CHUNK_OWNERSHIP_REGISTRY.getStats) ? CHUNK_OWNERSHIP_REGISTRY.getStats() : null;
+ return {
+  avgFps: (typeof perfState !== "undefined" && Number.isFinite(perfState.avgFps)) ? Math.round(perfState.avgFps) : null,
+  frameTimeMs: (typeof perfState !== "undefined" && Number.isFinite(perfState.frameTimeMs)) ? Number(perfState.frameTimeMs.toFixed(2)) : null,
+  perfTier: typeof perfState !== "undefined" ? perfState.tier : 0,
+  quality: typeof graphicsQuality === "string" ? graphicsQuality : "N/A",
+  drawCalls: rInfo && rInfo.render ? rInfo.render.calls : null,
+  triangles: rInfo && rInfo.render ? rInfo.render.triangles : null,
+  geometries: rInfo && rInfo.memory ? rInfo.memory.geometries : null,
+  textures: rInfo && rInfo.memory ? rInfo.memory.textures : null,
+  activeChunks: typeof chunks !== "undefined" ? chunks.size : 0,
+  ownership: ownStats,
+  trafficCount: typeof traffic !== "undefined" ? traffic.length : 0,
+  npcCount: typeof animatedPedestrians !== "undefined" ? animatedPedestrians.length : 0
+ };
+};
 
 window.toggleWorldDebug = function() {
  WORLD_DEBUG.enabled = !WORLD_DEBUG.enabled;
@@ -29853,35 +30976,12 @@ function ensureMasterclassFloraAssets() {
  if (MASTERCLASS_FLORA.ready) return;
  MASTERCLASS_FLORA.ready = true;
 
- // Slender conical Jhau (Casuarina) coastal pine silhouette
- const jGeo = new THREE.ConeGeometry(1.15, 3.6, 7);
- jGeo.translate(0, 1.4, 0);
- protectedGeos.add(jGeo);
- MASTERCLASS_FLORA.jhauGeo = jGeo;
-
- const jMat = new THREE.MeshStandardMaterial({
-  color: 0x264d2b,
-  roughness: 0.88,
-  metalness: 0.0
- });
- if (typeof enhanceFoliageMaterialShader === "function") enhanceFoliageMaterialShader(jMat);
- protectedMats.add(jMat);
- MASTERCLASS_FLORA.jhauMat = jMat;
-
- // Tall broad Garjan/Teak rainforest crown
- const gGeo = new THREE.DodecahedronGeometry(1.35, 1);
- gGeo.scale(1.25, 0.72, 1.25);
- protectedGeos.add(gGeo);
- MASTERCLASS_FLORA.garjanCrownGeo = gGeo;
-
- const gMat = new THREE.MeshStandardMaterial({
-  color: 0x1e4722,
-  roughness: 0.86,
-  metalness: 0.0
- });
- if (typeof enhanceFoliageMaterialShader === "function") enhanceFoliageMaterialShader(gMat);
- protectedMats.add(gMat);
- MASTERCLASS_FLORA.garjanMat = gMat;
+ // Phase 02: Use alpha-cutout multi-plane Jhau & Garjan canopies (zero solid cones/dodecahedrons!)
+ const va = (typeof ensureVegetationAssets === "function") ? ensureVegetationAssets() : null;
+ MASTERCLASS_FLORA.jhauGeo = va?.geos?.canopyJhau || new THREE.PlaneGeometry(1.4, 2.6);
+ MASTERCLASS_FLORA.jhauMat = va?.mats?.jhauNeedleMat || M.palmFrondMat;
+ MASTERCLASS_FLORA.garjanCrownGeo = va?.geos?.canopyGarjan || instCanopyGeo;
+ MASTERCLASS_FLORA.garjanMat = va?.mats?.garjanLeafMat || M.sirishTree;
 
  // Neat Tea-Garden Bush row block
  const tGeo = new THREE.DodecahedronGeometry(0.85, 0);
@@ -29908,8 +31008,8 @@ function createMasterclassBiomeFlora(parent, startM, endM, chunkCenter) {
  const isGarjanZ = (z) => (z === "chunati" || z === "ghagra_sitapahar" || z === "rangamati");
  const isTeaZ = (z) => (z === "raozan" || z === "kaptai");
 
- // 1. Cox's Bazar, Marine Drive, Inani & Patenga: Coastal Jhau (Casuarina) Pine Groves
- if (isAnyZoneInSpan(startM, endM, isCoastZ) || (endM > 3800 && startM < 4850)) {
+ // 1. Cox's Bazar, Marine Drive & Inani: Coastal Jhau (Casuarina) Pine Groves (preserving ocean view windows)
+ if (isAnyZoneInSpan(startM, endM, isCoastZ)) {
   const cap = 18;
   const trunks = new THREE.InstancedMesh(instTrunkGeo, M.trunk, cap);
   const crowns = new THREE.InstancedMesh(MASTERCLASS_FLORA.jhauGeo, MASTERCLASS_FLORA.jhauMat, cap);
@@ -29917,11 +31017,12 @@ function createMasterclassBiomeFlora(parent, startM, endM, chunkCenter) {
   for (let i = 0; i < 28 && placed < cap; i++) {
    const m = startM + 10 + seeded(startM + i * 19) * (CONFIG.CHUNK_LENGTH - 20);
    const env = resolveEnvironmentAt(m);
-   if (!isCoastZ(env.zoneId) && !(m > 3800 && m < 4850)) continue;
+   if (!isCoastZ(env.zoneId)) continue;
    const f = getRoadFrame(m);
    const fullRw = getZoneRoadWidth(m);
    const rw = fullRw * 0.5;
-   const side = -1; // ocean / beach side
+   // Place Jhau mostly on inland/landward side (+1), and only in sheltered pockets on -1 so ocean view stays open
+   const side = (i % 4 === 0 && Math.sin(m * 0.022) <= -0.15) ? -1 : 1;
    const distOut = rw + 5.5 + seeded(startM + i * 31) * 16;
    const wx = f.cx + f.rightX * (side * distOut);
    const lz = (f.z - chunkCenter) + f.rightZ * (side * distOut);
@@ -30338,6 +31439,22 @@ registerFrameTicker(updateZoneLivingSoundscape);
  const M49_RURAL_ZONES = new Set(["raozan", "patiya", "dohazari", "chakaria", "hathazari"]);
  const M49_COAST_ZONES = new Set(["coxsbazar", "marinedrive", "inani"]);
  const M49_HILL_ZONES = new Set(["kaptai", "ghagra_sitapahar", "rangamati", "chunati"]);
+ if (typeof CHUNK_OWNERSHIP_REGISTRY !== "undefined" && typeof CHUNK_OWNERSHIP_REGISTRY.registerDisposeHook === "function") {
+  CHUNK_OWNERSHIP_REGISTRY.registerDisposeHook((group) => {
+   for (let i = M49_SURF_WAVES.length - 1; i >= 0; i--) {
+    const w = M49_SURF_WAVES[i];
+    if (!w || !w.mesh || !w.mesh.parent || (typeof isDescendantOf === "function" && isDescendantOf(w.mesh, group))) {
+     M49_SURF_WAVES.splice(i, 1);
+    }
+   }
+   for (let i = M49_BOATS.length - 1; i >= 0; i--) {
+    const b = M49_BOATS[i];
+    if (!b || !b.mesh || !b.mesh.parent || (typeof isDescendantOf === "function" && isDescendantOf(b.mesh, group))) {
+     M49_BOATS.splice(i, 1);
+    }
+   }
+  });
+ }
 
  function m49Seed(n) {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
@@ -30641,6 +31758,8 @@ registerFrameTicker(updateZoneLivingSoundscape);
   const kashMats = [];
   const bananaMats = [];
   const hyacinthMats = [];
+  const juteMats = [];
+  const trellisMats = [];
 
   const numSubs = 4;
   const subSpan = (endM - startM) / numSubs;
@@ -30754,8 +31873,12 @@ registerFrameTicker(updateZoneLivingSoundscape);
       const sc = 0.95 + m49Seed(t * 11 + side) * 0.65;
       dummy.scale.set(sc * 1.15, sc, sc * 1.15);
       dummy.updateMatrix();
-      if (cropType < 0.52) greenMats.push(dummy.matrix.clone());
-      else if (cropType < 0.80) goldMats.push(dummy.matrix.clone());
+      if (cropType < 0.48) greenMats.push(dummy.matrix.clone());
+      else if (cropType < 0.72) goldMats.push(dummy.matrix.clone());
+      else if (cropType >= 0.88 && (sEnv.zoneId === "dohazari" || sEnv.zoneId === "chakaria" || sEnv.zoneId === "patiya")) {
+       if ((subIdx + t) % 5 === 0) trellisMats.push(dummy.matrix.clone());
+       else juteMats.push(dummy.matrix.clone());
+      }
       else mustardMats.push(dummy.matrix.clone());
      }
     }
@@ -30814,6 +31937,14 @@ registerFrameTicker(updateZoneLivingSoundscape);
   emitInstanced(geoKashphool, matKashphool, kashMats, 0);
   emitInstanced(geoBanana, matBanana, bananaMats, 1);
   emitInstanced(geoHyacinth, matHyacinth, hyacinthMats, 0);
+  const vaCrop = (typeof ensureVegetationAssets === "function") ? ensureVegetationAssets() : null;
+  if (juteMats.length > 0 && vaCrop?.geos?.juteStalks && vaCrop?.mats?.juteMat) {
+   emitInstanced(vaCrop.geos.juteStalks, vaCrop.mats.juteMat, juteMats, 0);
+  }
+  if (trellisMats.length > 0 && vaCrop?.geos?.vegTrellisFrame && vaCrop?.geos?.vegTrellisCanopy && vaCrop?.mats?.trellisLeafMat) {
+   emitInstanced(vaCrop.geos.vegTrellisFrame, M.wood, trellisMats, 0);
+   emitInstanced(vaCrop.geos.vegTrellisCanopy, vaCrop.mats.trellisLeafMat, trellisMats, 0);
+  }
  }
 
  // -------------------------------------------------------------------------
@@ -30928,9 +32059,789 @@ registerFrameTicker(updateZoneLivingSoundscape);
   }
  }
 
+ const P3_ASSETS = { ready: false, geos: {}, mats: {} };
+ function ensurePhase03RuralAssets() {
+  if (P3_ASSETS.ready) return P3_ASSETS;
+  P3_ASSETS.ready = true;
+  // Shared low-poly Cattle / Goat / Duck geometries (registered in protectedGeos)
+  const cowBody = new THREE.BoxGeometry(0.75, 0.72, 1.45);
+  cowBody.translate(0, 0.78, 0);
+  const cowHead = new THREE.BoxGeometry(0.42, 0.42, 0.48);
+  cowHead.translate(0, 1.05, 0.88);
+  const cowLegFL = new THREE.BoxGeometry(0.16, 0.55, 0.16); cowLegFL.translate(-0.24, 0.27, 0.52);
+  const cowLegFR = new THREE.BoxGeometry(0.16, 0.55, 0.16); cowLegFR.translate(0.24, 0.27, 0.52);
+  const cowLegBL = new THREE.BoxGeometry(0.16, 0.55, 0.16); cowLegBL.translate(-0.24, 0.27, -0.52);
+  const cowLegBR = new THREE.BoxGeometry(0.16, 0.55, 0.16); cowLegBR.translate(0.24, 0.27, -0.52);
+  const mergeGeo = (parts) => {
+   if (typeof _mergeBufferGeos === "function") return _mergeBufferGeos(parts);
+   return cowBody;
+  };
+  P3_ASSETS.geos.cow = mergeGeo([cowBody, cowHead, cowLegFL, cowLegFR, cowLegBL, cowLegBR]);
+  P3_ASSETS.geos.duck = new THREE.SphereGeometry(0.22, 6, 5);
+  P3_ASSETS.geos.duck.scale(0.85, 0.75, 1.35);
+  P3_ASSETS.geos.pole = new THREE.CylinderGeometry(0.11, 0.15, 7.2, 6);
+  P3_ASSETS.geos.pole.translate(0, 3.6, 0);
+  P3_ASSETS.geos.crossArm = new THREE.BoxGeometry(1.5, 0.10, 0.10);
+  P3_ASSETS.geos.crossArm.translate(0, 6.9, 0);
+
+  P3_ASSETS.mats.cowBrown = new THREE.MeshStandardMaterial({ color: 0x7c4828, roughness: 0.90 });
+  P3_ASSETS.mats.cowWhite = new THREE.MeshStandardMaterial({ color: 0xe6dfd3, roughness: 0.90 });
+  P3_ASSETS.mats.duckWhite = new THREE.MeshStandardMaterial({ color: 0xf4f1e6, roughness: 0.85 });
+  P3_ASSETS.mats.mudBank = new THREE.MeshStandardMaterial({ color: 0x5c4734, roughness: 0.96 });
+  if (typeof registerWeatherResponsiveMaterial === "function") registerWeatherResponsiveMaterial(P3_ASSETS.mats.mudBank, 0.96, 0.42);
+  P3_ASSETS.mats.concretePole = new THREE.MeshStandardMaterial({ color: 0x9fa4a8, roughness: 0.88 });
+
+  Object.values(P3_ASSETS.geos).forEach(g => protectedGeos.add(g));
+  Object.values(P3_ASSETS.mats).forEach(m => protectedMats.add(m));
+  return P3_ASSETS;
+ }
+
+ function buildRuralInfrastructureAndLife(parent, startM, endM, chunkCenter) {
+  const p3 = ensurePhase03RuralAssets();
+  const cowBrownMats = [];
+  const cowWhiteMats = [];
+  const duckMats = [];
+  const poleMats = [];
+  const armMats = [];
+  const dummy = new THREE.Object3D();
+
+  // 1. Concrete Rural Electricity Poles (every ~56m along shoulder)
+  for (let m = startM + 18; m < endM - 10; m += 56) {
+   const env = resolveEnvironmentAt(m);
+   if (!M49_RURAL_ZONES.has(env.zoneId)) continue;
+   const f = getRoadFrame(m);
+   const rw = getZoneRoadWidth(m);
+   const side = (Math.floor(m / 56) % 2 === 0) ? 1 : -1;
+   const lat = side * (rw * 0.5 + 3.4);
+   const px = f.cx + f.rightX * lat;
+   const pz = (f.z - chunkCenter) + f.rightZ * lat;
+   if (!isClearOfRoadCorridor(px, chunkCenter + pz, 2.2)) continue;
+   dummy.position.set(px, f.y - 0.1, pz);
+   dummy.rotation.set(0, f.angle, 0);
+   dummy.scale.set(1, 1, 1);
+   dummy.updateMatrix();
+   poleMats.push(dummy.matrix.clone());
+   armMats.push(dummy.matrix.clone());
+  }
+
+  // 2. Village Homestead Ponds, Drainage Canals, Bamboo Shako Bridges & Culverts
+  const midM = (startM + endM) * 0.5;
+  const midEnv = resolveEnvironmentAt(midM);
+  const zId = midEnv.zoneId;
+  if (M49_RURAL_ZONES.has(zId)) {
+   const mf = getRoadFrame(midM);
+   const mRw = getZoneRoadWidth(midM);
+   const roll = m49Seed(startM * 0.17 + 9);
+
+   // A. Rural Homestead Pond (pukur) with muddy banks, timber ghat & ducks (Hathazari / Raozan / Patiya)
+   if (roll < 0.42 && (zId === "hathazari" || zId === "raozan" || zId === "patiya")) {
+    const pSide = roll < 0.21 ? -1 : 1;
+    const pDist = mRw * 0.5 + 22;
+    const px = mf.cx + mf.rightX * (pSide * pDist);
+    const pz = (mf.z - chunkCenter) + mf.rightZ * (pSide * pDist);
+    if (isClearOfRoadCorridor(px, chunkCenter + pz, 12)) {
+     const py = mf.y + getContinuousTerrainOffset(px, chunkCenter + pz, midM, pSide, pDist, mRw, midEnv);
+     const pond = new THREE.Group();
+     const water = new THREE.Mesh(geoSheet, M.lake);
+     water.scale.set(16, 1, 20);
+     water.position.set(0, 0.06, 0);
+     pond.add(water);
+     addBox(pond, 18.5, 0.45, 1.6, p3.mats.mudBank, 0, 0.12, -10.4, false);
+     addBox(pond, 18.5, 0.45, 1.6, p3.mats.mudBank, 0, 0.12, 10.4, false);
+     // Small timber ghat steps
+     for (let gs = 0; gs < 3; gs++) {
+      addBox(pond, 2.2, 0.14, 0.55, M.trunk, -pSide * 6.5, 0.28 - gs * 0.10, -2 + gs * 0.5, false);
+     }
+     pond.position.set(px, py - 0.12, pz);
+     pond.rotation.y = mf.angle;
+     pond.userData.lodTier = 1;
+     parent.add(pond);
+
+     // Pond ducks
+     for (let d = 0; d < 4; d++) {
+      dummy.position.set(px + (m49Seed(d + startM) - 0.5) * 8, py - 0.04, pz + (m49Seed(d * 3 + startM) - 0.5) * 10);
+      dummy.rotation.set(0, m49Seed(d * 7) * Math.PI * 2, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      duckMats.push(dummy.matrix.clone());
+     }
+    }
+   }
+
+   // B. Narrow Roadside Canal (khal) + Aligned Bamboo Shako Footbridge or Concrete Culvert
+   if (roll >= 0.42 && roll < 0.78 && (zId === "raozan" || zId === "patiya" || zId === "dohazari" || zId === "chakaria")) {
+    const cSide = roll < 0.60 ? 1 : -1;
+    const cDist = mRw * 0.5 + 11.5;
+    const cx = mf.cx + mf.rightX * (cSide * cDist);
+    const cz = (mf.z - chunkCenter) + mf.rightZ * (cSide * cDist);
+    if (isClearOfRoadCorridor(cx, chunkCenter + cz, 6.5)) {
+     const cy = mf.y + getContinuousTerrainOffset(cx, chunkCenter + cz, midM, cSide, cDist, mRw, midEnv);
+     const canal = new THREE.Group();
+     const cWater = new THREE.Mesh(geoSheet, M.lake);
+     cWater.scale.set(5.6, 1, 48);
+     cWater.position.set(0, 0.05, 0);
+     canal.add(cWater);
+     addBox(canal, 1.1, 0.45, 48, p3.mats.mudBank, -3.2, 0.14, 0, false);
+     addBox(canal, 1.1, 0.45, 48, p3.mats.mudBank, 3.2, 0.14, 0, false);
+
+     if (zId === "chakaria" || roll > 0.68) {
+      // Concrete Box Culvert spanning the canal
+      addBox(canal, 7.6, 0.42, 3.2, M.sidewalk, 0, 0.72, 0, false);
+      addBox(canal, 7.6, 0.45, 0.25, M.sidewalk, 0, 1.05, -1.5, false);
+      addBox(canal, 7.6, 0.45, 0.25, M.sidewalk, 0, 1.05, 1.5, false);
+     } else {
+      // Traditional Bamboo Shako Footbridge aligned across the canal
+      addBox(canal, 7.4, 0.16, 1.35, M.bambooGreen, 0, 0.85, 0, false);
+      addBox(canal, 7.4, 0.08, 0.08, M.bambooGreen, 0, 1.55, 0.62, false);
+      for (const bx of [-2.4, 0, 2.4]) {
+       addCylinder(canal, 0.06, 1.65, M.bambooGreen, bx, 0.78, 0.62, false);
+      }
+     }
+     canal.position.set(cx, cy - 0.18, cz);
+     canal.rotation.y = mf.angle;
+     canal.userData.lodTier = 1;
+     parent.add(canal);
+    }
+   }
+
+   // C. Village Roadside Tea Stall + Handcart (Thelagari) at rural junction pockets
+   if (roll > 0.72 && typeof createTongTeaStall === "function") {
+    const tSide = roll > 0.86 ? 1 : -1;
+    const tDist = mRw * 0.5 + 6.4;
+    const tx = mf.cx + mf.rightX * (tSide * tDist);
+    const tz = (mf.z - chunkCenter) + mf.rightZ * (tSide * tDist);
+    if (isClearOfRoadCorridor(tx, chunkCenter + tz, 4.8)) {
+     const ty = mf.y + getContinuousTerrainOffset(tx, chunkCenter + tz, midM, tSide, tDist, mRw, midEnv);
+     createTongTeaStall(parent, tx, ty, tz, mf.angle + (tSide > 0 ? -Math.PI * 0.5 : Math.PI * 0.5), Math.floor(startM));
+    }
+   }
+
+   // D. Low-cost Grazing Cattle & Goats safely off-road near embankments/homesteads
+   const cattleCap = (graphicsQuality === "low") ? 2 : 5;
+   for (let c = 0; c < cattleCap; c++) {
+    const cm = startM + 14 + m49Seed(startM + c * 29) * (CONFIG.CHUNK_LENGTH - 28);
+    const cf = getRoadFrame(cm);
+    const cRw = getZoneRoadWidth(cm);
+    const side = (c % 2 === 0) ? 1 : -1;
+    const distOut = cRw * 0.5 + 10.5 + m49Seed(startM + c * 43) * 26;
+    const wx = cf.cx + cf.rightX * (side * distOut);
+    const wz = (cf.z - chunkCenter) + cf.rightZ * (side * distOut);
+    if (!isClearOfRoadCorridor(wx, chunkCenter + wz, 7.5)) continue;
+    const cy = cf.y + getContinuousTerrainOffset(wx, chunkCenter + wz, cm, side, distOut, cRw, midEnv);
+    dummy.position.set(wx, cy, wz);
+    dummy.rotation.set(0, m49Seed(c * 19 + startM) * Math.PI * 2, 0);
+    const isGoat = c % 3 === 2;
+    const sc = isGoat ? 0.58 : (0.92 + m49Seed(c * 7) * 0.25);
+    dummy.scale.set(sc, sc, sc);
+    dummy.updateMatrix();
+    if (c % 2 === 0) cowBrownMats.push(dummy.matrix.clone());
+    else cowWhiteMats.push(dummy.matrix.clone());
+   }
+  }
+
+  const emitP3 = (geo, mat, mats, lodTier) => {
+   if (!mats.length) return;
+   const im = new THREE.InstancedMesh(geo, mat, mats.length);
+   for (let i = 0; i < mats.length; i++) im.setMatrixAt(i, mats[i]);
+   im.instanceMatrix.needsUpdate = true;
+   im.userData.lodTier = lodTier;
+   parent.add(im);
+  };
+  emitP3(p3.geos.pole, p3.mats.concretePole, poleMats, 1);
+  emitP3(p3.geos.crossArm, p3.mats.concretePole, armMats, 1);
+  emitP3(p3.geos.cow, p3.mats.cowBrown, cowBrownMats, 0);
+  emitP3(p3.geos.cow, p3.mats.cowWhite, cowWhiteMats, 0);
+  emitP3(p3.geos.duck, p3.mats.duckWhite, duckMats, 0);
+ }
+
+ const P4_URBAN_ZONES = new Set([
+  "newmarket", "kotwali", "chawkbazar", "tigerpass", "lalkhan",
+  "wasa", "gec", "2nogate", "muradpur", "bahaddarhat", "oxygen", "cu_gate"
+ ]);
+ const P4_ASSETS = { ready: false, geos: {}, mats: {} };
+ function ensurePhase04UrbanAssets() {
+  if (P4_ASSETS.ready) return P4_ASSETS;
+  P4_ASSETS.ready = true;
+  P4_ASSETS.geos.kerb = new THREE.BoxGeometry(0.45, 0.24, 16.0);
+  P4_ASSETS.geos.drainGrate = new THREE.BoxGeometry(0.95, 0.06, 1.35);
+  P4_ASSETS.geos.pole = new THREE.CylinderGeometry(0.11, 0.16, 7.6, 6);
+  P4_ASSETS.geos.pole.translate(0, 3.8, 0);
+  P4_ASSETS.geos.crossArm = new THREE.BoxGeometry(1.75, 0.12, 0.12);
+  P4_ASSETS.geos.crossArm.translate(0, 7.2, 0);
+  P4_ASSETS.geos.wire = new THREE.BoxGeometry(0.04, 0.04, 38.0);
+  P4_ASSETS.geos.wire.translate(0, 7.1, 0);
+  P4_ASSETS.geos.moto = new THREE.BoxGeometry(0.68, 0.92, 1.85);
+  P4_ASSETS.geos.moto.translate(0, 0.46, 0);
+
+  P4_ASSETS.mats.kerb = new THREE.MeshStandardMaterial({ color: 0x8e9296, roughness: 0.90 });
+  if (typeof registerWeatherResponsiveMaterial === "function") registerWeatherResponsiveMaterial(P4_ASSETS.mats.kerb, 0.90, 0.36);
+  P4_ASSETS.mats.drainGrate = new THREE.MeshStandardMaterial({ color: 0x2a2f34, roughness: 0.78, metalness: 0.35 });
+  P4_ASSETS.mats.pole = new THREE.MeshStandardMaterial({ color: 0xa4a9ae, roughness: 0.88 });
+  P4_ASSETS.mats.wire = new THREE.MeshStandardMaterial({ color: 0x1e2226, roughness: 0.70 });
+  P4_ASSETS.mats.motoDark = new THREE.MeshStandardMaterial({ color: 0x26313d, roughness: 0.55, metalness: 0.35 });
+  P4_ASSETS.mats.motoRed = new THREE.MeshStandardMaterial({ color: 0x8f2822, roughness: 0.55, metalness: 0.35 });
+
+  Object.values(P4_ASSETS.geos).forEach(g => protectedGeos.add(g));
+  Object.values(P4_ASSETS.mats).forEach(m => protectedMats.add(m));
+  return P4_ASSETS;
+ }
+
+ function buildUrbanChattogramInfrastructure(parent, startM, endM, chunkCenter) {
+  const p4 = ensurePhase04UrbanAssets();
+  const kerbMats = [], grateMats = [], poleMats = [], armMats = [], wireMats = [], motoMats = [];
+  const dummy = new THREE.Object3D();
+  const isLow = (graphicsQuality === "low");
+
+  // 1. Continuous-aligned footpath kerbs & roadside drainage grates every 16m
+  for (let m = startM + 8; m < endM; m += 16) {
+   const env = resolveEnvironmentAt(m);
+   if (!P4_URBAN_ZONES.has(env.zoneId)) continue;
+   if (isIntersectionAt(m) || getFlyoverDeckY(m) > 0.25) continue;
+   const isTransition = (env.zoneId === "oxygen" || env.zoneId === "cu_gate");
+   if (isTransition && m49Seed(m * 0.11) > 0.55) continue;
+
+   const f = getRoadFrame(m);
+   const rw = getZoneRoadWidth(m);
+   for (const side of [-1, 1]) {
+    const kDist = rw * 0.5 + 1.45;
+    const kx = f.cx + f.rightX * (side * kDist);
+    const kz = (f.z - chunkCenter) + f.rightZ * (side * kDist);
+    dummy.position.set(kx, f.y + 0.08, kz);
+    dummy.rotation.set(0, f.angle, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    kerbMats.push(dummy.matrix.clone());
+
+    if (!isLow && (Math.floor(m / 16) % 2 === 0)) {
+     const gDist = rw * 0.5 + 0.85;
+     const gx = f.cx + f.rightX * (side * gDist);
+     const gz = (f.z - chunkCenter) + f.rightZ * (side * gDist);
+     dummy.position.set(gx, f.y + 0.03, gz);
+     dummy.rotation.set(0, f.angle, 0);
+     dummy.scale.set(1, 1, 1);
+     dummy.updateMatrix();
+     grateMats.push(dummy.matrix.clone());
+    }
+   }
+  }
+
+  // 2. Concrete utility poles + overhead cable spans along urban sidewalks (every 38m)
+  for (let m = startM + 19; m < endM; m += 38) {
+   const env = resolveEnvironmentAt(m);
+   if (!P4_URBAN_ZONES.has(env.zoneId)) continue;
+   if (isIntersectionAt(m) || getFlyoverDeckY(m) > 0.25) continue;
+   const isTransition = (env.zoneId === "oxygen" || env.zoneId === "cu_gate");
+   if (isTransition && m49Seed(m * 0.23) > 0.50) continue;
+
+   const f = getRoadFrame(m);
+   const rw = getZoneRoadWidth(m);
+   const side = (Math.floor(m / 38) % 2 === 0) ? 1 : -1;
+   const pDist = rw * 0.5 + 2.85;
+   const px = f.cx + f.rightX * (side * pDist);
+   const pz = (f.z - chunkCenter) + f.rightZ * (side * pDist);
+   if (!isClearOfRoadCorridor(px, chunkCenter + pz, 2.2)) continue;
+   dummy.position.set(px, f.y, pz);
+   dummy.rotation.set(0, f.angle, 0);
+   dummy.scale.set(1, 1, 1);
+   dummy.updateMatrix();
+   poleMats.push(dummy.matrix.clone());
+   armMats.push(dummy.matrix.clone());
+   if (!isLow) wireMats.push(dummy.matrix.clone());
+
+   // Parked motorcycles along commercial sidewalk aprons (never in road lanes)
+   if (!isTransition && !isLow && m49Seed(m * 0.37 + side) > 0.48) {
+    const mDist = rw * 0.5 + 2.25;
+    const mx = f.cx + f.rightX * (side * mDist);
+    const mz = (f.z - chunkCenter) + f.rightZ * (side * mDist);
+    if (isClearOfRoadCorridor(mx, chunkCenter + mz, 2.0)) {
+     dummy.position.set(mx, f.y + 0.06, mz);
+     dummy.rotation.set(0, f.angle + (side > 0 ? 0.35 : -0.35), 0);
+     dummy.scale.set(1, 1, 1);
+     dummy.updateMatrix();
+     motoMats.push(dummy.matrix.clone());
+    }
+   }
+  }
+
+  const emitP4 = (geo, mat, mats, lodTier) => {
+   if (!mats.length) return;
+   const im = new THREE.InstancedMesh(geo, mat, mats.length);
+   for (let i = 0; i < mats.length; i++) im.setMatrixAt(i, mats[i]);
+   im.instanceMatrix.needsUpdate = true;
+   im.userData.lodTier = lodTier;
+   parent.add(im);
+  };
+  emitP4(p4.geos.kerb, p4.mats.kerb, kerbMats, 1);
+  emitP4(p4.geos.drainGrate, p4.mats.drainGrate, grateMats, 0);
+  emitP4(p4.geos.pole, p4.mats.pole, poleMats, 1);
+  emitP4(p4.geos.crossArm, p4.mats.pole, armMats, 1);
+  emitP4(p4.geos.wire, p4.mats.wire, wireMats, 1);
+  emitP4(p4.geos.moto, p4.mats.motoDark, motoMats, 0);
+ }
+
+ const P5_ASSETS = { ready: false, geos: {}, mats: {} };
+ function ensurePhase05MountainAssets() {
+  if (P5_ASSETS.ready) return P5_ASSETS;
+  P5_ASSETS.ready = true;
+  // Irregular faceted rock outcrop (scaled dodecahedron, non-spherical)
+  const rockGeo = new THREE.DodecahedronGeometry(1.15, 0);
+  rockGeo.scale(1.45, 0.72, 1.15);
+  P5_ASSETS.geos.rock = rockGeo;
+  // Cut-slope red-earth / layered rock bank block
+  P5_ASSETS.geos.cutBank = new THREE.BoxGeometry(5.5, 4.4, 16.5);
+  // Mountain steel W-beam guardrail + post
+  P5_ASSETS.geos.guardRail = new THREE.BoxGeometry(0.14, 0.34, 16.0);
+  P5_ASSETS.geos.guardPost = new THREE.BoxGeometry(0.14, 0.95, 0.14);
+  P5_ASSETS.geos.guardPost.translate(0, 0.45, 0);
+  // Fallen forest log / branch
+  const logGeo = new THREE.CylinderGeometry(0.18, 0.24, 3.4, 5);
+  logGeo.rotateZ(Math.PI * 0.5);
+  logGeo.translate(0, 0.14, 0);
+  P5_ASSETS.geos.fallenLog = logGeo;
+
+  P5_ASSETS.mats.redEarthCut = new THREE.MeshStandardMaterial({ color: 0x8c4f33, roughness: 0.95 });
+  P5_ASSETS.mats.rockGrey = new THREE.MeshStandardMaterial({ color: 0x676b6e, roughness: 0.92 });
+  if (typeof registerWeatherResponsiveMaterial === "function") { registerWeatherResponsiveMaterial(P5_ASSETS.mats.redEarthCut, 0.95, 0.48); registerWeatherResponsiveMaterial(P5_ASSETS.mats.rockGrey, 0.92, 0.32); }
+  P5_ASSETS.mats.guardSteel = new THREE.MeshStandardMaterial({ color: 0xbac2c9, roughness: 0.48, metalness: 0.55 });
+  P5_ASSETS.mats.fallenBark = new THREE.MeshStandardMaterial({ color: 0x4b3826, roughness: 0.95 });
+
+  Object.values(P5_ASSETS.geos).forEach(g => protectedGeos.add(g));
+  Object.values(P5_ASSETS.mats).forEach(m => protectedMats.add(m));
+  return P5_ASSETS;
+ }
+
+ function buildMountainCuttingsAndForestFloor(parent, startM, endM, chunkCenter) {
+  const p5 = ensurePhase05MountainAssets();
+  const cutMats = [], railMats = [], postMats = [], rockMats = [], logMats = [];
+  const dummy = new THREE.Object3D();
+  const isLow = (graphicsQuality === "low");
+
+  // 1. Curve-following Road Cuttings (+1 uphill) & Valley Guardrails (-1 drop-off) every 16m
+  for (let m = startM + 8; m < endM; m += 16) {
+   const env = resolveEnvironmentAt(m);
+   const zId = env.zoneId;
+   const isMtn = (typeof isRegionMountain === "function" ? isRegionMountain(zId) : M49_HILL_ZONES.has(zId)) || zId === "tigerpass";
+   if (!isMtn) continue;
+   if (isIntersectionAt(m) || getFlyoverDeckY(m) > 0.25) continue;
+
+   const f = getRoadFrame(m);
+   const rw = getZoneRoadWidth(m);
+
+   // Uphill cut-slope red-earth / rock-strata bank (+1 side)
+   if (zId !== "tigerpass" || m49Seed(m * 0.13) > 0.35) {
+    const cDist = rw * 0.5 + 4.8;
+    const cx = f.cx + f.rightX * cDist;
+    const cz = (f.z - chunkCenter) + f.rightZ * cDist;
+    if (isClearOfRoadCorridor(cx, chunkCenter + cz, 3.2)) {
+     dummy.position.set(cx, f.y + 1.55, cz);
+     dummy.rotation.set(0, f.angle, -0.32);
+     dummy.scale.set(1, 1, 1);
+     dummy.updateMatrix();
+     cutMats.push(dummy.matrix.clone());
+    }
+   }
+
+   // Valley-edge steel W-beam guardrail (-1 side) on steep hill/lake drop-offs
+   if (zId === "ghagra_sitapahar" || zId === "rangamati" || zId === "kaptai") {
+    const gDist = rw * 0.5 + 0.95;
+    const gx = f.cx - f.rightX * gDist;
+    const gz = (f.z - chunkCenter) - f.rightZ * gDist;
+    if (isClearOfRoadCorridor(gx, chunkCenter + gz, 0.5)) {
+     dummy.position.set(gx, f.y + 0.62, gz);
+     dummy.rotation.set(0, f.angle, 0);
+     dummy.scale.set(1, 1, 1);
+     dummy.updateMatrix();
+     railMats.push(dummy.matrix.clone());
+
+     for (const pOff of [-6, 0, 6]) {
+      dummy.position.set(gx - f.fwdX * pOff, f.y, gz - f.fwdZ * pOff);
+      dummy.rotation.set(0, f.angle, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      postMats.push(dummy.matrix.clone());
+     }
+    }
+   }
+  }
+
+  // 2. Irregular Rocky Outcrops & Forest-Floor Fallen Logs (off-road slopes)
+  const itemCap = isLow ? 6 : 14;
+  for (let i = 0; i < itemCap; i++) {
+   const m = startM + 10 + m49Seed(startM + i * 23) * (CONFIG.CHUNK_LENGTH - 20);
+   const env = resolveEnvironmentAt(m);
+   const zId = env.zoneId;
+   if (!(typeof isRegionMountain === "function" ? isRegionMountain(zId) : M49_HILL_ZONES.has(zId)) && zId !== "tigerpass") continue;
+   const f = getRoadFrame(m);
+   const rw = getZoneRoadWidth(m);
+   const side = (i % 3 === 0) ? -1 : 1;
+   const distOut = rw * 0.5 + 7.5 + m49Seed(startM + i * 41) * 32;
+   const wx = f.cx + f.rightX * (side * distOut);
+   const wz = (f.z - chunkCenter) + f.rightZ * (side * distOut);
+   if (!isClearOfRoadCorridor(wx, chunkCenter + wz, 5.5)) continue;
+   const yOff = getContinuousTerrainOffset(wx, chunkCenter + wz, m, side, distOut, rw, env);
+   if (env.weights.lake > 0.4 && side === -1 && yOff < -4.5) continue;
+   const groundY = f.y + yOff;
+
+   dummy.position.set(wx, groundY - 0.18, wz);
+   dummy.rotation.set((m49Seed(i * 3) - 0.5) * 0.25, m49Seed(i * 11) * Math.PI * 2, (m49Seed(i * 7) - 0.5) * 0.25);
+   if (i % 3 === 2 && !isLow) {
+    const sc = 0.8 + m49Seed(i * 19) * 0.6;
+    dummy.scale.set(sc, sc, sc);
+    dummy.updateMatrix();
+    logMats.push(dummy.matrix.clone());
+   } else {
+    const rSc = 0.75 + m49Seed(i * 17) * 1.45;
+    dummy.scale.set(rSc, rSc * 0.82, rSc);
+    dummy.updateMatrix();
+    rockMats.push(dummy.matrix.clone());
+   }
+  }
+
+  // 3. Mountain Drainage Stream & Culvert Channel on cut-slope valleys (Ghagra/Sitapahar/Chunati/Kaptai)
+  const midM = (startM + endM) * 0.5;
+  const midEnv = resolveEnvironmentAt(midM);
+  if ((midEnv.zoneId === "ghagra_sitapahar" || midEnv.zoneId === "chunati" || midEnv.zoneId === "kaptai") && m49Seed(startM * 0.19) > 0.52) {
+   const mf = getRoadFrame(midM);
+   const mRw = getZoneRoadWidth(midM);
+   const sx = mf.cx + mf.rightX * (mRw * 0.5 + 9.0);
+   const sz = (mf.z - chunkCenter) + mf.rightZ * (mRw * 0.5 + 9.0);
+   if (isClearOfRoadCorridor(sx, chunkCenter + sz, 6.0)) {
+    const sy = mf.y + getContinuousTerrainOffset(sx, chunkCenter + sz, midM, 1, mRw * 0.5 + 9.0, mRw, midEnv);
+    const stream = new THREE.Group();
+    const sWater = new THREE.Mesh(geoSheet, M.lake);
+    sWater.scale.set(14, 1, 3.2);
+    sWater.position.set(0, 0.04, 0);
+    stream.add(sWater);
+    addBox(stream, 14.5, 0.35, 0.8, p5.mats.rockGrey, 0, 0.12, -1.9, false);
+    addBox(stream, 14.5, 0.35, 0.8, p5.mats.rockGrey, 0, 0.12, 1.9, false);
+    stream.position.set(sx, sy - 0.15, sz);
+    stream.rotation.y = mf.angle;
+    stream.rotation.z = -0.18;
+    stream.userData.lodTier = 1;
+    parent.add(stream);
+   }
+  }
+
+  const emitP5 = (geo, mat, mats, lodTier) => {
+   if (!mats.length) return;
+   const im = new THREE.InstancedMesh(geo, mat, mats.length);
+   for (let i = 0; i < mats.length; i++) im.setMatrixAt(i, mats[i]);
+   im.instanceMatrix.needsUpdate = true;
+   im.userData.lodTier = lodTier;
+   parent.add(im);
+  };
+  emitP5(p5.geos.cutBank, p5.mats.redEarthCut, cutMats, 1);
+  emitP5(p5.geos.guardRail, p5.mats.guardSteel, railMats, 1);
+  emitP5(p5.geos.guardPost, p5.mats.guardSteel, postMats, 1);
+  emitP5(p5.geos.rock, p5.mats.rockGrey, rockMats, 0);
+  emitP5(p5.geos.fallenLog, p5.mats.fallenBark, logMats, 0);
+ }
+
+ const P6_ASSETS = { ready: false, geos: {}, mats: {} };
+ function ensurePhase06CoastalAssets() {
+  if (P6_ASSETS.ready) return P6_ASSETS;
+  P6_ASSETS.ready = true;
+  const duneGeo = new THREE.SphereGeometry(1.0, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  duneGeo.scale(4.5, 0.72, 7.5);
+  P6_ASSETS.geos.dune = duneGeo;
+  P6_ASSETS.geos.bollard = new THREE.CylinderGeometry(0.14, 0.18, 0.85, 6);
+  P6_ASSETS.geos.bollard.translate(0, 0.425, 0);
+  P6_ASSETS.geos.umbrellaPole = new THREE.CylinderGeometry(0.04, 0.05, 2.3, 5);
+  P6_ASSETS.geos.umbrellaPole.translate(0, 1.15, 0);
+  const umbTop = new THREE.ConeGeometry(1.45, 0.65, 7);
+  umbTop.translate(0, 2.25, 0);
+  P6_ASSETS.geos.umbrellaTop = umbTop;
+  P6_ASSETS.geos.drySandStrip = new THREE.PlaneGeometry(14, 1);
+  P6_ASSETS.geos.drySandStrip.rotateX(-Math.PI * 0.5);
+
+  const drySandTex = getCachedCanvasTexture("p6-dry-sand", 256, 256, (ctx) => {
+   ctx.fillStyle = "#dec9a1"; ctx.fillRect(0, 0, 256, 256);
+   for (let i = 0; i < 650; i++) {
+    const x = (i * 47) % 256, y = (i * 73) % 256;
+    ctx.fillStyle = i % 3 === 0 ? "rgba(182, 152, 112, 0.35)" : "rgba(242, 228, 198, 0.35)";
+    ctx.fillRect(x, y, 2 + (i % 3), 2);
+   }
+  });
+  drySandTex.wrapS = THREE.RepeatWrapping; drySandTex.wrapT = THREE.RepeatWrapping;
+  drySandTex.repeat.set(3, 18);
+  sharedTextures.add(drySandTex);
+
+  P6_ASSETS.mats.drySand = new THREE.MeshStandardMaterial({ map: drySandTex, roughness: 0.96, metalness: 0.0 });
+  if (typeof registerWeatherResponsiveMaterial === "function") registerWeatherResponsiveMaterial(P6_ASSETS.mats.drySand, 0.96, 0.44);
+  P6_ASSETS.mats.bollard = new THREE.MeshStandardMaterial({ color: 0xe2dcd0, roughness: 0.85 });
+  P6_ASSETS.mats.umbrellaRed = new THREE.MeshStandardMaterial({ color: 0xc93b2b, roughness: 0.78 });
+  P6_ASSETS.mats.umbrellaBlue = new THREE.MeshStandardMaterial({ color: 0x2665a8, roughness: 0.78 });
+
+  Object.values(P6_ASSETS.geos).forEach(g => protectedGeos.add(g));
+  Object.values(P6_ASSETS.mats).forEach(m => protectedMats.add(m));
+  return P6_ASSETS;
+ }
+
+ function buildCoastalMasterclassInfrastructure(parent, startM, endM, chunkCenter) {
+  const p6 = ensurePhase06CoastalAssets();
+  const duneMats = [], bollardMats = [], umbPoleMats = [], umbRedMats = [], umbBlueMats = [];
+  const dummy = new THREE.Object3D();
+  const isLow = (graphicsQuality === "low");
+
+  // 1. Upper Dry Sand Berm connecting road shoulder to foreshore wet sand
+  const midM = (startM + endM) * 0.5;
+  const mf = getRoadFrame(midM);
+  const mRw = getZoneRoadWidth(midM);
+  const midEnv = resolveEnvironmentAt(midM);
+  if (M49_COAST_ZONES.has(midEnv.zoneId)) {
+   const dryBerm = new THREE.Mesh(p6.geos.drySandStrip, p6.mats.drySand);
+   dryBerm.scale.set(1, 1, CONFIG.CHUNK_LENGTH + 20);
+   dryBerm.rotation.y = mf.angle;
+   dryBerm.position.set(
+    mf.cx - mf.rightX * (mRw * 0.5 + 12.5),
+    mf.y - 0.58,
+    (mf.z - chunkCenter) - mf.rightZ * (mRw * 0.5 + 12.5)
+   );
+   dryBerm.receiveShadow = true;
+   dryBerm.userData.lodTier = 1;
+   parent.add(dryBerm);
+  }
+
+  // 2. Sea-facing safety bollards every 24m + subtle coastal dunes + umbrellas
+  for (let m = startM + 12; m < endM; m += 24) {
+   const env = resolveEnvironmentAt(m);
+   if (!M49_COAST_ZONES.has(env.zoneId)) continue;
+   if (isIntersectionAt(m)) continue;
+   const f = getRoadFrame(m);
+   const rw = getZoneRoadWidth(m);
+
+   // Sea-facing coastal shoulder bollards (-1 side)
+   const bDist = rw * 0.5 + 1.15;
+   const bx = f.cx - f.rightX * bDist;
+   const bz = (f.z - chunkCenter) - f.rightZ * bDist;
+   if (isClearOfRoadCorridor(bx, chunkCenter + bz, 0.5)) {
+    dummy.position.set(bx, f.y, bz);
+    dummy.rotation.set(0, f.angle, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    bollardMats.push(dummy.matrix.clone());
+   }
+
+   // Subtle low coastal dune ridges on open sandy stretches
+   if (!isLow && env.zoneId !== "coxsbazar" && m49Seed(m * 0.17) > 0.48) {
+    const dDist = rw * 0.5 + 9.5 + m49Seed(m * 0.31) * 5.0;
+    const dx = f.cx - f.rightX * dDist;
+    const dz = (f.z - chunkCenter) - f.rightZ * dDist;
+    if (isClearOfRoadCorridor(dx, chunkCenter + dz, 4.5)) {
+     dummy.position.set(dx, f.y - 0.52, dz);
+     dummy.rotation.set(0, f.angle + (m49Seed(m * 0.07) - 0.5) * 0.4, 0);
+     const dSc = 0.75 + m49Seed(m * 0.19) * 0.65;
+     dummy.scale.set(dSc, dSc * 0.85, dSc);
+     dummy.updateMatrix();
+     duneMats.push(dummy.matrix.clone());
+    }
+   }
+
+   // Beach umbrellas in Cox's Bazar & Laboni/Marine Drive entry
+   if (!isLow && (env.zoneId === "coxsbazar" || (env.zoneId === "marinedrive" && m < 138500)) && m49Seed(m * 0.29) > 0.52) {
+    const uDist = rw * 0.5 + 14.5 + m49Seed(m * 0.41) * 6.5;
+    const ux = f.cx - f.rightX * uDist;
+    const uz = (f.z - chunkCenter) - f.rightZ * uDist;
+    if (isClearOfRoadCorridor(ux, chunkCenter + uz, 3.0)) {
+     dummy.position.set(ux, f.y - 0.60, uz);
+     dummy.rotation.set(0, m49Seed(m * 0.13) * Math.PI * 2, 0);
+     dummy.scale.set(1, 1, 1);
+     dummy.updateMatrix();
+     umbPoleMats.push(dummy.matrix.clone());
+     if (Math.floor(m / 24) % 2 === 0) umbRedMats.push(dummy.matrix.clone());
+     else umbBlueMats.push(dummy.matrix.clone());
+    }
+   }
+  }
+
+  // 3. Inani wet tide-pool sheen around rocky coral shoreline
+  if (midEnv.zoneId === "inani" && !isLow) {
+   const pool = new THREE.Mesh(geoSheet, M.puddleWater || M.lake);
+   pool.scale.set(10, 1, 24);
+   pool.rotation.y = mf.angle;
+   pool.position.set(
+    mf.cx - mf.rightX * (mRw * 0.5 + 21),
+    mf.y - 0.83,
+    (mf.z - chunkCenter) - mf.rightZ * (mRw * 0.5 + 21)
+   );
+   pool.userData.lodTier = 0;
+   parent.add(pool);
+  }
+
+  const emitP6 = (geo, mat, mats, lodTier) => {
+   if (!mats.length) return;
+   const im = new THREE.InstancedMesh(geo, mat, mats.length);
+   for (let i = 0; i < mats.length; i++) im.setMatrixAt(i, mats[i]);
+   im.instanceMatrix.needsUpdate = true;
+   im.userData.lodTier = lodTier;
+   parent.add(im);
+  };
+  emitP6(p6.geos.dune, p6.mats.drySand, duneMats, 1);
+  emitP6(p6.geos.bollard, p6.mats.bollard, bollardMats, 0);
+  emitP6(p6.geos.umbrellaPole, p6.mats.bollard, umbPoleMats, 0);
+  emitP6(p6.geos.umbrellaTop, p6.mats.umbrellaRed, umbRedMats, 0);
+  emitP6(p6.geos.umbrellaTop, p6.mats.umbrellaBlue, umbBlueMats, 0);
+ }
+
+ const P7_ASSETS = { ready: false, geos: {}, mats: {} };
+ function ensurePhase07PropAssets() {
+  if (P7_ASSETS.ready) return P7_ASSETS;
+  P7_ASSETS.ready = true;
+  // Shared low-poly prop geometries (all registered in protectedGeos)
+  P7_ASSETS.geos.wasteBin = new THREE.CylinderGeometry(0.24, 0.21, 0.84, 7);
+  P7_ASSETS.geos.wasteBin.translate(0, 0.42, 0);
+  P7_ASSETS.geos.barrier = new THREE.BoxGeometry(2.2, 0.88, 0.12);
+  P7_ASSETS.geos.barrier.translate(0, 0.44, 0);
+  P7_ASSETS.geos.bench = new THREE.BoxGeometry(1.85, 0.46, 0.50);
+  P7_ASSETS.geos.bench.translate(0, 0.23, 0);
+  P7_ASSETS.geos.waterDrum = new THREE.CylinderGeometry(0.32, 0.32, 0.92, 8);
+  P7_ASSETS.geos.waterDrum.translate(0, 0.46, 0);
+  P7_ASSETS.geos.handcart = new THREE.BoxGeometry(1.15, 0.42, 1.95);
+  P7_ASSETS.geos.handcart.translate(0, 0.48, 0);
+  P7_ASSETS.geos.fishCrate = new THREE.BoxGeometry(0.85, 0.45, 0.62);
+  P7_ASSETS.geos.fishCrate.translate(0, 0.225, 0);
+  // Bamboo Net-Drying Frame (2 posts + top bar + draped net panel)
+  const np1 = new THREE.CylinderGeometry(0.05, 0.06, 2.0, 5); np1.translate(-1.3, 1.0, 0);
+  const np2 = new THREE.CylinderGeometry(0.05, 0.06, 2.0, 5); np2.translate(1.3, 1.0, 0);
+  const nBar = new THREE.CylinderGeometry(0.04, 0.04, 2.8, 5); nBar.rotateZ(Math.PI * 0.5); nBar.translate(0, 1.92, 0);
+  P7_ASSETS.geos.netFrame = (typeof _mergeBufferGeos === "function") ? _mergeBufferGeos([np1, np2, nBar]) : np1;
+  P7_ASSETS.geos.netPanel = new THREE.PlaneGeometry(2.4, 1.45);
+  P7_ASSETS.geos.netPanel.translate(0, 1.18, 0);
+  // Hillside Timber Rest Shelter Roof + Posts
+  const sp1 = new THREE.CylinderGeometry(0.07, 0.08, 2.4, 5); sp1.translate(-1.3, 1.2, -0.8);
+  const sp2 = new THREE.CylinderGeometry(0.07, 0.08, 2.4, 5); sp2.translate(1.3, 1.2, -0.8);
+  const sp3 = new THREE.CylinderGeometry(0.07, 0.08, 2.2, 5); sp3.translate(-1.3, 1.1, 0.8);
+  const sp4 = new THREE.CylinderGeometry(0.07, 0.08, 2.2, 5); sp4.translate(1.3, 1.1, 0.8);
+  const sRoof = new THREE.BoxGeometry(3.2, 0.12, 2.2); sRoof.translate(0, 2.42, 0);
+  P7_ASSETS.geos.hillShelter = (typeof _mergeBufferGeos === "function") ? _mergeBufferGeos([sp1, sp2, sp3, sp4, sRoof]) : sRoof;
+
+  P7_ASSETS.mats.wasteBin = new THREE.MeshStandardMaterial({ color: 0x266b3a, roughness: 0.72 });
+  P7_ASSETS.mats.barrier = new THREE.MeshStandardMaterial({ color: 0xd4a428, roughness: 0.65, metalness: 0.25 });
+  P7_ASSETS.mats.woodBench = new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 0.88 });
+  P7_ASSETS.mats.blueDrum = new THREE.MeshStandardMaterial({ color: 0x1d5e99, roughness: 0.55 });
+  P7_ASSETS.mats.fishNet = new THREE.MeshStandardMaterial({ color: 0x2d4a54, roughness: 0.92, side: THREE.DoubleSide });
+  P7_ASSETS.mats.shelterTimber = new THREE.MeshStandardMaterial({ color: 0x6b4b32, roughness: 0.90 });
+
+  Object.values(P7_ASSETS.geos).forEach(g => protectedGeos.add(g));
+  Object.values(P7_ASSETS.mats).forEach(m => protectedMats.add(m));
+  return P7_ASSETS;
+ }
+
+ function buildRegionalStreetLifeAndProps(parent, startM, endM, chunkCenter) {
+  const p7 = ensurePhase07PropAssets();
+  const binMats = [], barrierMats = [], benchMats = [], drumMats = [], cartMats = [], crateMats = [], netFrameMats = [], netPanelMats = [], shelterMats = [];
+  const dummy = new THREE.Object3D();
+  const isLow = (graphicsQuality === "low");
+  const stepM = isLow ? 48 : 32;
+
+  for (let m = startM + 14; m < endM - 8; m += stepM) {
+   const env = resolveEnvironmentAt(m);
+   const zId = env.zoneId;
+   if (isIntersectionAt(m) || getFlyoverDeckY(m) > 0.25) continue;
+   const f = getRoadFrame(m);
+   const rw = getZoneRoadWidth(m);
+   const side = (Math.floor(m / stepM) % 2 === 0) ? 1 : -1;
+   const roll = m49Seed(m * 0.19 + side * 7);
+
+   if (P4_URBAN_ZONES.has(zId)) {
+    // Urban: municipal waste bins, pedestrian barriers & sidewalk benches
+    const uDist = rw * 0.5 + 2.05;
+    const ux = f.cx + f.rightX * (side * uDist);
+    const uz = (f.z - chunkCenter) + f.rightZ * (side * uDist);
+    if (!isClearOfRoadCorridor(ux, chunkCenter + uz, 1.8)) continue;
+    dummy.position.set(ux, f.y + 0.04, uz);
+    dummy.rotation.set(0, f.angle + (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5), 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    if (roll < 0.36) binMats.push(dummy.matrix.clone());
+    else if (roll < 0.70) barrierMats.push(dummy.matrix.clone());
+    else benchMats.push(dummy.matrix.clone());
+   } else if (M49_RURAL_ZONES.has(zId)) {
+    // Rural: handcarts, water storage drums & wooden tea-stall benches
+    const rDist = rw * 0.5 + 4.8 + roll * 3.5;
+    const rx = f.cx + f.rightX * (side * rDist);
+    const rz = (f.z - chunkCenter) + f.rightZ * (side * rDist);
+    if (!isClearOfRoadCorridor(rx, chunkCenter + rz, 4.2)) continue;
+    const ry = f.y + getContinuousTerrainOffset(rx, chunkCenter + rz, m, side, rDist, rw, env);
+    dummy.position.set(rx, ry, rz);
+    dummy.rotation.set(0, f.angle + (roll - 0.5) * 0.6, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    if (roll < 0.34) cartMats.push(dummy.matrix.clone());
+    else if (roll < 0.68) drumMats.push(dummy.matrix.clone());
+    else benchMats.push(dummy.matrix.clone());
+   } else if (M49_HILL_ZONES.has(zId) || zId === "tigerpass") {
+    // Mountain: hillside rest shelters & scenic viewpoint benches on level shoulders
+    const hSide = (zId === "rangamati") ? -1 : 1;
+    const hDist = rw * 0.5 + 3.2;
+    const hx = f.cx + f.rightX * (hSide * hDist);
+    const hz = (f.z - chunkCenter) + f.rightZ * (hSide * hDist);
+    if (!isClearOfRoadCorridor(hx, chunkCenter + hz, 2.8)) continue;
+    dummy.position.set(hx, f.y + 0.02, hz);
+    dummy.rotation.set(0, f.angle + (hSide > 0 ? -Math.PI * 0.5 : Math.PI * 0.5), 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    if (roll > 0.68 && !isLow) shelterMats.push(dummy.matrix.clone());
+    else if (roll > 0.30) benchMats.push(dummy.matrix.clone());
+   } else if (M49_COAST_ZONES.has(zId)) {
+    // Coastal: net-drying frames, fish crates, coastal waste bins & beach benches
+    const cDist = rw * 0.5 + (roll > 0.5 ? 11.5 : 3.4);
+    const cx = f.cx - f.rightX * cDist;
+    const cz = (f.z - chunkCenter) - f.rightZ * cDist;
+    if (!isClearOfRoadCorridor(cx, chunkCenter + cz, 2.8)) continue;
+    const cy = (cDist > rw * 0.5 + 6) ? (f.y - 0.58) : (f.y + 0.02);
+    dummy.position.set(cx, cy, cz);
+    dummy.rotation.set(0, f.angle + (roll - 0.5) * 0.5, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    if (cDist > rw * 0.5 + 6) {
+     if (roll > 0.65) {
+      netFrameMats.push(dummy.matrix.clone());
+      netPanelMats.push(dummy.matrix.clone());
+     } else {
+      crateMats.push(dummy.matrix.clone());
+     }
+    } else if (roll < 0.25) {
+     binMats.push(dummy.matrix.clone());
+    } else {
+     benchMats.push(dummy.matrix.clone());
+    }
+   }
+  }
+
+  const emitP7 = (geo, mat, mats, lodTier) => {
+   if (!mats.length) return;
+   const im = new THREE.InstancedMesh(geo, mat, mats.length);
+   for (let i = 0; i < mats.length; i++) im.setMatrixAt(i, mats[i]);
+   im.instanceMatrix.needsUpdate = true;
+   im.userData.lodTier = lodTier;
+   parent.add(im);
+  };
+  emitP7(p7.geos.wasteBin, p7.mats.wasteBin, binMats, 0);
+  emitP7(p7.geos.barrier, p7.mats.barrier, barrierMats, 0);
+  emitP7(p7.geos.bench, p7.mats.woodBench, benchMats, 0);
+  emitP7(p7.geos.waterDrum, p7.mats.blueDrum, drumMats, 0);
+  emitP7(p7.geos.handcart, p7.mats.woodBench, cartMats, 0);
+  emitP7(p7.geos.fishCrate, p7.mats.woodBench, crateMats, 0);
+  emitP7(p7.geos.netFrame, p7.mats.shelterTimber, netFrameMats, 1);
+  emitP7(p7.geos.netPanel, p7.mats.fishNet, netPanelMats, 1);
+  emitP7(p7.geos.hillShelter, p7.mats.shelterTimber, shelterMats, 1);
+ }
+
  registerChunkBuilder(function(parent, startM, endM, chunkCenter) {
+  buildRegionalStreetLifeAndProps(parent, startM, endM, chunkCenter);
+  if (isAnyZoneInSpan(startM, endM, (z) => M49_COAST_ZONES.has(z))) {
+   buildCoastalMasterclassInfrastructure(parent, startM, endM, chunkCenter);
+  }
+  if (isAnyZoneInSpan(startM, endM, (z) => M49_HILL_ZONES.has(z) || z === "tigerpass")) {
+   buildMountainCuttingsAndForestFloor(parent, startM, endM, chunkCenter);
+  }
+  if (isAnyZoneInSpan(startM, endM, (z) => P4_URBAN_ZONES.has(z))) {
+   buildUrbanChattogramInfrastructure(parent, startM, endM, chunkCenter);
+  }
   if (isAnyZoneInSpan(startM, endM, (z) => M49_RURAL_ZONES.has(z))) {
    buildRuralBeelAndCrops(parent, startM, endM, chunkCenter);
+   buildRuralInfrastructureAndLife(parent, startM, endM, chunkCenter);
   }
   if (endM > 129500 && startM < 147000) {
    buildCoastalDetails(parent, startM, endM, chunkCenter);
