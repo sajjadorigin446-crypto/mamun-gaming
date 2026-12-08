@@ -526,7 +526,137 @@ input[type="range"]{min-height:32px;padding:4px 0;background:transparent;border:
  background:rgba(4,5,8,0.86);padding:15px;
  backdrop-filter:blur(6px);
 }
-#gpsOverlay .panel{width:min(94%,400px)}
+#gpsOverlay .panel{width:min(94%,420px)}
+.gps-route-box{
+ display:flex;flex-direction:column;gap:8px;margin-bottom:10px;
+}
+.gps-select-card{
+ position:relative;
+ background:linear-gradient(145deg,rgba(24,30,44,0.96),rgba(13,17,26,0.98));
+ border:1px solid rgba(212,175,55,0.34);
+ border-radius:12px;
+ padding:8px 12px 10px;
+ box-shadow:0 6px 18px rgba(0,0,0,0.45),inset 0 1px 0 rgba(255,255,255,0.06);
+ transition:border-color .18s,box-shadow .18s,transform .15s;
+}
+.gps-select-card:focus-within{
+ border-color:var(--gold2);
+ box-shadow:0 0 0 2px rgba(212,175,55,0.22),0 8px 22px rgba(0,0,0,0.6);
+}
+.gps-select-head{
+ display:flex;align-items:center;gap:7px;margin-bottom:5px;
+ font-size:9.5px;font-weight:900;letter-spacing:.9px;color:#cbd5e1;
+ text-transform:uppercase;
+}
+.gps-dot-from,.gps-dot-to{
+ width:8px;height:8px;border-radius:50%;flex-shrink:0;
+}
+.gps-dot-from{background:#34d399;box-shadow:0 0 8px rgba(52,211,153,0.7);}
+.gps-dot-to{background:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,0.7);}
+.gps-select-card select{
+ width:100%;min-height:44px;padding:9px 36px 9px 12px;
+ background:rgba(8,11,18,0.85);
+ color:#fef3c7;font-weight:700;font-size:12.5px;
+ border:1px solid rgba(255,255,255,0.10);border-radius:9px;
+ appearance:none;-webkit-appearance:none;cursor:pointer;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23f2d477' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+ background-repeat:no-repeat;background-position:right 12px center;background-size:15px;
+}
+.gps-select-card select:hover{border-color:rgba(212,175,55,0.55);}
+.gps-swap-row{display:flex;justify-content:center;margin:-4px 0;}
+.gps-swap-btn{
+ background:linear-gradient(135deg,#252d3f,#161b26);
+ color:var(--gold2);border:1px solid rgba(212,175,55,0.42);
+ border-radius:999px;padding:4px 14px;font-size:10px;font-weight:900;
+ letter-spacing:.7px;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,0.45);
+}
+.gps-swap-btn:active{transform:scale(0.95);}
+.gps-select-card select{display:none!important;}
+.gps-trigger-btn{
+ width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;
+ min-height:48px;padding:9px 12px;
+ background:linear-gradient(135deg,rgba(12,16,26,0.94),rgba(22,28,42,0.92));
+ border:1px solid rgba(212,175,55,0.28);border-radius:10px;
+ color:#fef3c7;text-align:left;cursor:pointer;
+ transition:border-color .16s,transform .12s,box-shadow .16s;
+}
+.gps-trigger-btn:active{transform:scale(0.985);}
+.gps-trigger-btn:hover{border-color:rgba(242,212,119,0.65);box-shadow:0 4px 14px rgba(212,175,55,0.16);}
+.gps-trig-main{display:flex;flex-direction:column;min-width:0;flex:1;}
+.gps-trig-title{font-size:12.5px;font-weight:800;color:#fef3c7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.gps-trig-sub{font-size:10.5px;color:#94a3b8;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.gps-trig-km{
+ flex-shrink:0;font-size:10px;font-weight:900;color:#111827;
+ background:linear-gradient(135deg,#f5d77f,#d4af37);
+ padding:3px 8px;border-radius:999px;letter-spacing:.4px;
+}
+.gps-trig-chev{flex-shrink:0;color:#f2d477;font-size:13px;font-weight:900;}
+
+#gpsPickerModal{
+ position:fixed;inset:0;z-index:65;
+ display:flex;align-items:flex-end;justify-content:center;
+ background:rgba(4,6,11,0.84);backdrop-filter:blur(8px);
+ padding:12px 10px calc(12px + var(--sab,0px));
+}
+#gpsPickerModal.hidden{display:none;}
+.gps-picker-sheet{
+ width:min(100%,440px);max-height:82vh;display:flex;flex-direction:column;
+ background:linear-gradient(180deg,#161c2a 0%,#0b0f17 100%);
+ border:1px solid rgba(212,175,55,0.42);border-radius:18px;
+ box-shadow:0 20px 50px rgba(0,0,0,0.85),inset 0 1px 0 rgba(255,255,255,0.08);
+ overflow:hidden;
+}
+.gps-picker-hdr{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;
+ padding:13px 15px 10px;border-bottom:1px solid rgba(255,255,255,0.08);
+}
+.gps-picker-title{font-size:13px;font-weight:900;letter-spacing:.9px;color:var(--gold2);}
+.gps-picker-close{
+ width:32px;height:32px;border-radius:50%;border:1px solid rgba(255,255,255,0.16);
+ background:rgba(255,255,255,0.06);color:#e2e8f0;font-size:14px;font-weight:800;cursor:pointer;
+}
+.gps-picker-search-wrap{padding:10px 14px 6px;}
+.gps-picker-search{
+ width:100%;padding:10px 12px;border-radius:10px;
+ background:#090d14;color:#f8fafc;font-size:12.5px;
+ border:1px solid rgba(212,175,55,0.28);outline:none;
+}
+.gps-picker-search:focus{border-color:var(--gold2);}
+.gps-picker-tabs{
+ display:flex;gap:6px;padding:4px 14px 10px;overflow-x:auto;scrollbar-width:none;
+}
+.gps-ptab{
+ flex-shrink:0;padding:5px 11px;border-radius:999px;font-size:10px;font-weight:800;
+ letter-spacing:.5px;border:1px solid rgba(255,255,255,0.12);
+ background:rgba(255,255,255,0.05);color:#cbd5e1;cursor:pointer;
+}
+.gps-ptab.active{
+ background:linear-gradient(135deg,#f5d77f,#c99e2c);color:#0b0f17;border-color:transparent;
+}
+.gps-picker-list{
+ flex:1;overflow-y:auto;padding:4px 12px 14px;display:flex;flex-direction:column;gap:7px;
+}
+.gps-pitem{
+ width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;
+ padding:10px 12px;border-radius:12px;text-align:left;cursor:pointer;
+ background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.08);
+ transition:background .14s,border-color .14s,transform .1s;
+}
+.gps-pitem:active{transform:scale(0.985);}
+.gps-pitem.selected{
+ background:linear-gradient(135deg,rgba(212,175,55,0.20),rgba(212,175,55,0.06));
+ border-color:var(--gold2);box-shadow:0 0 0 1px rgba(212,175,55,0.25);
+}
+.gps-pitem-left{display:flex;flex-direction:column;min-width:0;flex:1;}
+.gps-pitem-en{font-size:12px;font-weight:800;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.gps-pitem-bn{font-size:10.5px;color:#94a3b8;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.gps-pitem-right{display:flex;align-items:center;gap:7px;flex-shrink:0;}
+.gps-pitem-tag{
+ font-size:9px;font-weight:800;padding:2px 7px;border-radius:6px;
+ background:rgba(56,189,248,0.14);color:#7dd3fc;border:1px solid rgba(56,189,248,0.25);
+}
+.gps-pitem-km{font-size:10.5px;font-weight:900;color:var(--gold2);}
+.gps-pitem-check{font-size:13px;color:#34d399;font-weight:900;}
 
 /* ALERT BANNER FOR POLICE / TOLL / SPEED TRAP */
 #eventBanner{
@@ -1186,6 +1316,7 @@ input[type="range"]{min-height:32px;padding:4px 0;background:transparent;border:
   <div id="glbStatusNote" class="small-note" style="margin:6px 0;color:#f2d477"></div>
   <input type="file" id="glbFileInput" accept=".glb,.gltf" class="hidden">
   <button class="menu-btn" id="loadGlbFileBtn" style="margin-bottom:6px">LOAD CUSTOM .GLB FILE FROM DEVICE</button>
+  <button class="menu-btn secondary" id="flipGlbBtn" style="margin-bottom:6px;font-size:11px;padding:9px 12px">🔄 FLIP .GLB CAR DIRECTION 180°</button>
   <button class="menu-btn secondary" id="vehicleBack">CONFIRM & BACK</button>
  </div>
 </div>
@@ -1596,14 +1727,55 @@ input[type="range"]{min-height:32px;padding:4px 0;background:transparent;border:
   <div class="logo" style="font-size:22px">CHATTOGRAM GPS</div>
   <div class="subtitle">SELECT START PLACE & DESTINATION</div>
   <div class="line"></div>
-  <label class="setting-label" style="margin-top:2px">START LOCATION (যেখান থেকে শুরু করবেন)</label>
-  <select id="gpsStartSelect" style="margin-bottom:8px"></select>
-  <label class="setting-label" style="margin-top:2px">DESTINATION (যেখানে যাবেন)</label>
-  <select id="gpsDestSelect" style="margin-bottom:10px"></select>
+  <div class="gps-route-box">
+   <div class="gps-select-card">
+    <div class="gps-select-head"><span class="gps-dot-from"></span><span>DESTINATION FROM • শুরু স্থান</span></div>
+    <button type="button" class="gps-trigger-btn" id="gpsStartTrigger">
+     <span class="gps-trig-main"><span class="gps-trig-title" id="gpsStartTrigTitle">CURRENT POSITION</span><span class="gps-trig-sub" id="gpsStartTrigSub">বর্তমান অবস্থান</span></span>
+     <span class="gps-trig-km" id="gpsStartTrigKm">0.0 KM</span>
+     <span class="gps-trig-chev">▾</span>
+    </button>
+    <select id="gpsStartSelect"></select>
+   </div>
+   <div class="gps-swap-row">
+    <button type="button" class="gps-swap-btn" id="gpsSwapBtn">⇅ SWAP ROUTE</button>
+   </div>
+   <div class="gps-select-card">
+    <div class="gps-select-head"><span class="gps-dot-to"></span><span>DESTINATION TO • গন্তব্য</span></div>
+    <button type="button" class="gps-trigger-btn" id="gpsDestTrigger">
+     <span class="gps-trig-main"><span class="gps-trig-title" id="gpsDestTrigTitle">SELECT DESTINATION</span><span class="gps-trig-sub" id="gpsDestTrigSub">গন্তব্য নির্বাচন করুন</span></span>
+     <span class="gps-trig-km" id="gpsDestTrigKm">-- KM</span>
+     <span class="gps-trig-chev">▾</span>
+    </button>
+    <select id="gpsDestSelect"></select>
+   </div>
+  </div>
   <div id="gpsRoutePreview" class="small-note" style="margin-bottom:10px;color:#8cf0b4"></div>
   <button class="menu-btn" id="gpsSetBtn">START JOURNEY & NAVIGATE</button>
   <button class="menu-btn secondary" id="gpsClearBtn">CLEAR ROUTE</button>
   <button class="menu-btn secondary" id="gpsCloseBtn">CLOSE</button>
+ </div>
+</div>
+
+<!-- PREMIUM LOCATION PICKER MODAL -->
+<div id="gpsPickerModal" class="hidden">
+ <div class="gps-picker-sheet">
+  <div class="gps-picker-hdr">
+   <span class="gps-picker-title" id="gpsPickerTitle">SELECT LOCATION</span>
+   <button type="button" class="gps-picker-close" id="gpsPickerCloseBtn">✕</button>
+  </div>
+  <div class="gps-picker-search-wrap">
+   <input type="text" class="gps-picker-search" id="gpsPickerSearch" placeholder="🔍 Search place (e.g. GEC, Rangamati, Inani)...">
+  </div>
+  <div class="gps-picker-tabs" id="gpsPickerTabs">
+   <button type="button" class="gps-ptab active" data-cat="all">ALL</button>
+   <button type="button" class="gps-ptab" data-cat="city">CITY</button>
+   <button type="button" class="gps-ptab" data-cat="rural">RURAL</button>
+   <button type="button" class="gps-ptab" data-cat="hill">HILL</button>
+   <button type="button" class="gps-ptab" data-cat="coast">COAST</button>
+   <button type="button" class="gps-ptab" data-cat="branch">BRANCH</button>
+  </div>
+  <div class="gps-picker-list" id="gpsPickerList"></div>
  </div>
 </div>
 
@@ -4550,7 +4722,9 @@ function prepareCustomGLBModel(model){
  model.scale.setScalar(scale);
 
  if(size.x>size.z){
-  model.rotation.y=Math.PI/2;
+  model.rotation.y=-Math.PI/2;
+ }else{
+  model.rotation.y=Math.PI;
  }
 
  box.setFromObject(model);
@@ -9226,9 +9400,11 @@ function createRoadChunk(index){
    const bStart=Math.max(startM,br.entryM),bEnd=Math.min(endM,br.exitM);
    if(bEnd>bStart+4){
     const steps=Math.max(16,Math.round((bEnd-bStart)/5));
-    const bPos=[],bIdx=[],bUvs=[],apPos=[],apIdx=[],linePos=[],lineIdx=[],brCenterPos=[],brCenterIdx=[];
+    const bPos=[],bIdx=[],bUvs=[],apPos=[],apIdx=[],linePos=[],lineIdx=[],brCenterPos=[],brCenterIdx=[],kerbPos=[],kerbIdx=[];
     const baseHw=5.6;
-    const apHw=16.0;
+    const apHw=13.5;
+    const outerHw=22.5;
+    const isMtnOrCoastBr=(br.theme==="kaptai_dam"||br.theme==="bandarban"||br.theme==="sitakunda"||br.theme==="beach");
     for(let i=0;i<=steps;i++){
      const m=THREE.MathUtils.lerp(bStart,bEnd,i/steps);
      const f=getRoadFrame(m);
@@ -9236,14 +9412,31 @@ function createRoadChunk(index){
      const tEntry=THREE.MathUtils.clamp((m-br.entryM)/75,0,1);
      const tExit=THREE.MathUtils.clamp((br.exitM-m)/75,0,1);
      const mouthBlend=Math.min(tEntry,tExit);
+     const smoothMouth=THREE.MathUtils.smoothstep(mouthBlend,0,1);
      const hw=baseHw+2.4*(1-mouthBlend);
      const roadY=f.y+(0.012+0.022*mouthBlend);
      const bx=f.cx+f.rightX*effLat;
      const bz=(f.z-center)+f.rightZ*effLat;
      bPos.push(bx-f.rightX*hw,roadY,bz-f.rightZ*hw, bx+f.rightX*hw,roadY,bz+f.rightZ*hw);
      bUvs.push(0,m*0.25, 1,m*0.25);
-     const apY=mouthBlend<0.25?(f.y-0.26):(f.y-0.08);
-     apPos.push(bx-f.rightX*apHw,apY,bz-f.rightZ*apHw, bx+f.rightX*apHw,apY,bz+f.rightZ*apHw);
+     // Smooth continuous apron + outer sloped terrain skirt (prevents floating slabs & abrupt steps)
+     const apY=f.y+THREE.MathUtils.lerp(-0.26,-0.06,smoothMouth);
+     const skirtY=apY-1.85*smoothMouth-0.35;
+     apPos.push(
+      bx-f.rightX*outerHw,skirtY,bz-f.rightZ*outerHw,
+      bx-f.rightX*apHw,apY,bz-f.rightZ*apHw,
+      bx+f.rightX*apHw,apY,bz+f.rightZ*apHw,
+      bx+f.rightX*outerHw,skirtY,bz+f.rightZ*outerHw
+     );
+     // Branch roadside kerb / guardrail ribbon along outer edge (clear of junction mouth)
+     const kH=mouthBlend>0.32?(isMtnOrCoastBr?0.58:0.22):0.0;
+     const kOff=hw+0.42;
+     kerbPos.push(
+      bx-f.rightX*kOff,roadY,bz-f.rightZ*kOff,
+      bx-f.rightX*kOff,roadY+kH,bz-f.rightZ*kOff,
+      bx+f.rightX*kOff,roadY,bz+f.rightZ*kOff,
+      bx+f.rightX*kOff,roadY+kH,bz+f.rightZ*kOff
+     );
      linePos.push(
       bx-f.rightX*(hw-0.25),roadY+0.02,bz-f.rightZ*(hw-0.25),
       bx-f.rightX*(hw-0.42),roadY+0.02,bz-f.rightZ*(hw-0.42),
@@ -9253,8 +9446,9 @@ function createRoadChunk(index){
      if(i<steps){
       const b=i*2;
       bIdx.push(b,b+1,b+2, b+1,b+3,b+2);
-      apIdx.push(b,b+1,b+2, b+1,b+3,b+2);
       const b4=i*4;
+      apIdx.push(b4,b4+1,b4+4, b4+1,b4+5,b4+4, b4+1,b4+2,b4+5, b4+2,b4+6,b4+5, b4+2,b4+3,b4+6, b4+3,b4+7,b4+6);
+      kerbIdx.push(b4,b4+1,b4+4, b4+1,b4+5,b4+4, b4+2,b4+6,b4+3, b4+3,b4+6,b4+7);
       lineIdx.push(b4,b4+1,b4+4, b4+1,b4+5,b4+4, b4+2,b4+3,b4+6, b4+3,b4+7,b4+6);
      }
     }
@@ -9275,6 +9469,12 @@ function createRoadChunk(index){
     lg.setAttribute("position",new THREE.Float32BufferAttribute(linePos,3));
     lg.setIndex(lineIdx);lg.computeVertexNormals();
     group.add(new THREE.Mesh(lg,M.line));
+    if(kerbPos.length>0){
+     const kg=new THREE.BufferGeometry();
+     kg.setAttribute("position",new THREE.Float32BufferAttribute(kerbPos,3));
+     kg.setIndex(kerbIdx);kg.computeVertexNormals();
+     group.add(new THREE.Mesh(kg,isMtnOrCoastBr?M.steel:M.sidewalk));
+    }
     for(let bm=bStart+4;bm<bEnd-4;bm+=8){
      const m1=bm,m2=Math.min(bEnd-2,bm+3.8);
      const f1=getRoadFrame(m1),f2=getRoadFrame(m2);
@@ -13286,7 +13486,7 @@ function updatePlayerStep(dt,isFinalStep){
      if(prevBranch!==br&&distance>=br.entryM+15){
       const brLat=getBranchLateralOffset(br,THREE.MathUtils.clamp(distance,br.entryM,br.exitM));
       const distToBranch=Math.abs(mainOffset-brLat);
-      if((mainOffset*br.side)>(mainHalfW-2.4)&&distToBranch<6.8){
+      if((mainOffset*br.side)>(mainHalfW-4.2)&&distToBranch<8.2){
        activeBranch=br;
        roadOffset=THREE.MathUtils.clamp(mainOffset-brLat,-5.5,5.5);
        if(turnSignal===br.side){coins+=75;showToast(`✅ ENTERED ${br.name} • +75 BDT SIGNAL BONUS`);}
@@ -15546,6 +15746,19 @@ $("vehicleBtn").addEventListener("click",()=>{
  $("vehicleScreen").classList.remove("hidden");
  renderVehicles();
 });
+ if($("flipGlbBtn"))$("flipGlbBtn").onclick=()=>{
+  if(!customCarModel){showToast("NO .GLB MODEL LOADED YET");return;}
+  customCarModel.rotation.y+=Math.PI;
+  const b=new THREE.Box3().setFromObject(customCarModel);
+  const c=new THREE.Vector3();
+  b.getCenter(c);
+  customCarModel.position.set(-c.x,-b.min.y,-c.z);
+  if(initialized&&vehicles[selectedVehicle]?.type==="glb"){
+   buildPlayerVehicle();
+   renderOnce();
+  }
+  showToast("🔄 .GLB CAR ORIENTATION FLIPPED 180°");
+ };
 if($("loadGlbFileBtn")&&$("glbFileInput")){
  $("loadGlbFileBtn").addEventListener("click",()=>$("glbFileInput").click());
  $("glbFileInput").addEventListener("change",e=>{
@@ -19217,11 +19430,13 @@ function updateGpsPreview(){
   const backKm=Math.abs(deltaKm);
   const backEta=Math.max(1,Math.round(backKm/(Math.abs(speed)>=5?Math.abs(speed):55)*60));
   prev.textContent=`🔄 RETURN ROUTE: ${startName} → ${dest.name} • ${backKm.toFixed(1)} KM • ETA ~${backEta} MIN`;
+  if(typeof syncGpsCustomTriggers==="function")syncGpsCustomTriggers();
   return;
  }
  const speedKmh=Math.abs(speed);
  const etaText=speedKmh>=5?`ETA ~${Math.max(1,Math.round(deltaKm/speedKmh*60))} MIN`:"ETA ~"+Math.max(1,Math.round(deltaKm/55*60))+" MIN";
  prev.textContent=`ROUTE (${route.nodes.length} NODES): ${startName} → ${dest.name} • ${deltaKm.toFixed(1)} KM • ${etaText}`;
+ if(typeof syncGpsCustomTriggers==="function")syncGpsCustomTriggers();
 }
 
 function getTurnGuidanceText(){
@@ -19337,6 +19552,122 @@ if($("gpsStartSelect")){
 }
 if($("gpsDestSelect")){
  $("gpsDestSelect").addEventListener("change",updateGpsPreview);
+}
+let _gpsPickerTarget="dest";
+let _gpsPickerCat="all";
+
+function _getGpsCatForLoc(loc){
+ const z=loc.zone;
+ if(z==="coxsbazar"||z==="marinedrive"||z==="inani")return "coast";
+ if(z==="kaptai"||z==="ghagra_sitapahar"||z==="rangamati"||z==="chunati"||z==="tigerpass")return "hill";
+ if(z==="hathazari"||z==="raozan"||z==="patiya"||z==="dohazari"||z==="chakaria")return "rural";
+ return "city";
+}
+
+function syncGpsCustomTriggers(){
+ const sSel=$("gpsStartSelect"),dSel=$("gpsDestSelect");
+ if(sSel&&$("gpsStartTrigTitle")){
+  const sVal=Number(sSel.value);
+  if(sVal<0){
+   const cur=getArea(distance);
+   $("gpsStartTrigTitle").textContent="CURRENT POSITION";
+   $("gpsStartTrigSub").textContent=`${cur.name} (${cur.bn})`;
+   $("gpsStartTrigKm").textContent=`${(distance/1000).toFixed(1)} KM`;
+  }else{
+   const p=getPlaceByGpsValue(sVal);
+   if(p){
+    $("gpsStartTrigTitle").textContent=(p.isBranch?"↰ ":"")+p.name;
+    $("gpsStartTrigSub").textContent=p.bn||"";
+    $("gpsStartTrigKm").textContent=`${(p.meters/1000).toFixed(1)} KM`;
+   }
+  }
+ }
+ if(dSel&&$("gpsDestTrigTitle")){
+  const dVal=Number(dSel.value);
+  const p=getPlaceByGpsValue(dVal);
+  if(p){
+   $("gpsDestTrigTitle").textContent=(p.isBranch?"↰ ":"")+p.name;
+   $("gpsDestTrigSub").textContent=p.bn||"";
+   $("gpsDestTrigKm").textContent=`${(p.meters/1000).toFixed(1)} KM`;
+  }
+ }
+}
+
+function renderGpsPickerList(){
+ const list=$("gpsPickerList");
+ if(!list)return;
+ const q=($("gpsPickerSearch")?.value||"").trim().toLowerCase();
+ const targetSel=_gpsPickerTarget==="start"?$("gpsStartSelect"):$("gpsDestSelect");
+ const activeVal=targetSel?Number(targetSel.value):-99;
+ list.innerHTML="";
+
+ const addRow=(val,en,bn,kmText,tag,cat)=>{
+  if(_gpsPickerCat!=="all"&&cat!==_gpsPickerCat)return;
+  if(q&&!en.toLowerCase().includes(q)&&!(bn||"").toLowerCase().includes(q))return;
+  const btn=document.createElement("button");
+  btn.type="button";
+  btn.className="gps-pitem"+(val===activeVal?" selected":"");
+  btn.innerHTML=`<span class="gps-pitem-left"><span class="gps-pitem-en">${en}</span><span class="gps-pitem-bn">${bn||""}</span></span><span class="gps-pitem-right"><span class="gps-pitem-tag">${tag}</span><span class="gps-pitem-km">${kmText}</span>${val===activeVal?'<span class="gps-pitem-check">✓</span>':""}</span>`;
+  btn.onclick=()=>{
+   if(targetSel){
+    targetSel.value=String(val);
+    targetSel.dispatchEvent(new Event("change"));
+   }
+   $("gpsPickerModal").classList.add("hidden");
+  };
+  list.appendChild(btn);
+ };
+
+ if(_gpsPickerTarget==="start"){
+  const cur=getArea(distance);
+  addRow(-1,"CURRENT POSITION",`${cur.name} (${cur.bn})`,`${(distance/1000).toFixed(1)} KM`,"LIVE","city");
+ }
+ locations.forEach((loc,idx)=>{
+  const cat=_getGpsCatForLoc(loc);
+  addRow(idx,loc.name,loc.bn,`${loc.km} KM`,cat.toUpperCase(),cat);
+ });
+ BRANCH_ROUTES.forEach((br,bIdx)=>{
+  addRow(locations.length+bIdx,`↰ ${br.name}`,br.bn,`${(br.entryM/1000).toFixed(1)} KM`,"BRANCH","branch");
+ });
+}
+
+function openGpsPicker(target){
+ _gpsPickerTarget=target;
+ _gpsPickerCat="all";
+ if($("gpsPickerTitle"))$("gpsPickerTitle").textContent=target==="start"?"DESTINATION FROM • শুরু স্থান":"DESTINATION TO • গন্তব্য";
+ if($("gpsPickerSearch"))$("gpsPickerSearch").value="";
+ document.querySelectorAll("#gpsPickerTabs .gps-ptab").forEach(b=>b.classList.toggle("active",b.dataset.cat==="all"));
+ renderGpsPickerList();
+ $("gpsPickerModal").classList.remove("hidden");
+}
+
+if($("gpsStartTrigger"))$("gpsStartTrigger").addEventListener("click",()=>openGpsPicker("start"));
+if($("gpsDestTrigger"))$("gpsDestTrigger").addEventListener("click",()=>openGpsPicker("dest"));
+if($("gpsPickerCloseBtn"))$("gpsPickerCloseBtn").addEventListener("click",()=>$("gpsPickerModal").classList.add("hidden"));
+if($("gpsPickerModal"))$("gpsPickerModal").addEventListener("click",e=>{if(e.target===$("gpsPickerModal"))$("gpsPickerModal").classList.add("hidden");});
+if($("gpsPickerSearch"))$("gpsPickerSearch").addEventListener("input",renderGpsPickerList);
+document.querySelectorAll("#gpsPickerTabs .gps-ptab").forEach(btn=>{
+ btn.addEventListener("click",()=>{
+  _gpsPickerCat=btn.dataset.cat||"all";
+  document.querySelectorAll("#gpsPickerTabs .gps-ptab").forEach(b=>b.classList.toggle("active",b===btn));
+  renderGpsPickerList();
+ });
+});
+
+if($("gpsSwapBtn")){
+ $("gpsSwapBtn").addEventListener("click",()=>{
+  const sEl=$("gpsStartSelect"),dEl=$("gpsDestSelect");
+  if(!sEl||!dEl)return;
+  const sVal=Number(sEl.value),dVal=Number(dEl.value);
+  if(sVal>=0&&dVal>=0){
+   const hasS=Array.from(dEl.options).some(o=>Number(o.value)===sVal);
+   const hasD=Array.from(sEl.options).some(o=>Number(o.value)===dVal);
+   if(hasS&&hasD){sEl.value=String(dVal);dEl.value=String(sVal);updateGpsPreview();}
+   else showToast("SELECT A VALID START PLACE TO SWAP");
+  }else{
+   showToast("SELECT START & DESTINATION TO SWAP");
+  }
+ });
 }
 if($("menuRouteBtn")){
  $("menuRouteBtn").addEventListener("click",()=>{
