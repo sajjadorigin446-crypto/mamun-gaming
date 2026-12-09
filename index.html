@@ -2547,7 +2547,7 @@ function projectToHighway(wx,wz,hintM){
 }
 
 function isClearOfRoadCorridor(worldX,worldZ,minClearance){
- for(let dz=-60;dz<=60;dz+=10){
+ for(let dz=-60;dz<=60;dz+=5){
   const checkZ=worldZ+dz;
   const checkM=Math.max(0,-checkZ);
   const rcx=getRoadCenterX(checkZ);
@@ -2580,7 +2580,10 @@ function isClearOfRoadCorridor(worldX,worldZ,minClearance){
     const lat=getBranchLateralOffset(br,checkM);
     const bx=bf.cx+bf.rightX*lat;
     const bz=bf.z+bf.rightZ*lat;
-    if(Math.hypot(worldX-bx,worldZ-bz)<6.8+minClearance)return false;
+    const tE=THREE.MathUtils.clamp((checkM-br.entryM)/75,0,1);
+    const tX=THREE.MathUtils.clamp((br.exitM-checkM)/75,0,1);
+    const brHw=5.6+2.4*(1-Math.min(tE,tX))+1.2;
+    if(Math.hypot(worldX-bx,worldZ-bz)<brHw+minClearance)return false;
    }
   }
  }
@@ -6038,12 +6041,21 @@ function createLocalVehicleStand(parent,x,y,z,angle,seed){
  for(let k=0;k<2;k++){
   const v=new THREE.Group();
   if(isCngStand){
-   addBox(v,1.38,0.62,2.45,M.green,0,0.62,0,false);
-   addBox(v,1.30,0.68,1.75,M.yellow,0,1.25,0.12,false);
-   addBox(v,1.18,0.40,0.08,M.glass,0,1.12,-1.10,false);
+   addBox(v,1.38,0.56,2.45,M.green,0,0.48,0,false);
+   addBox(v,1.30,0.68,1.75,M.yellow,0,1.08,0.12,false);
+   addBox(v,1.18,0.40,0.08,M.glass,0,0.96,-1.10,false);
   }else{
-   addBox(v,1.28,0.52,2.25,M.green,0,0.55,0,false);
-   addBox(v,1.20,0.72,1.35,k===0?M.trainRed:M.tarpBlue,0,1.18,0.20,false);
+   addBox(v,1.28,0.48,2.25,M.green,0,0.44,0,false);
+   addBox(v,1.20,0.72,1.35,k===0?M.trainRed:M.tarpBlue,0,1.02,0.20,false);
+  }
+  for(const wz of [-0.78,0.78]){
+   for(const wx of (wz<0?[0]:[-0.58,0.58])){
+    const wh=new THREE.Mesh(cylGeo,M.black);
+    wh.scale.set(0.24,0.14,0.24);
+    wh.rotation.z=Math.PI/2;
+    wh.position.set(wx,0.24,wz);
+    v.add(wh);
+   }
   }
   v.position.set(0,0,(k-0.5)*3.4);
   group.add(v);
@@ -9417,7 +9429,7 @@ function createRoadChunk(index){
      }
     }else if(i===1&&side===1&&localArea.density>=0.8&&slotRoll>0.62){
      const standPos=placeAt(rWidth/2+2.6,0);
-     if(isClearOfRoadCorridor(standPos.x,center+standPos.z,2.2)){
+     if(isClearOfRoadCorridor(standPos.x,center+standPos.z,5.0)){
       createLocalVehicleStand(group,standPos.x,standPos.y,standPos.z,f.angle,index*29+i);
      }
     }else{
@@ -9431,7 +9443,7 @@ function createRoadChunk(index){
       const sb=aProf.setback||[11.5,16.0];
       const bOff=rWidth*0.5+THREE.MathUtils.lerp(sb[0],sb[1],seeded(index*11+i));
       const bPos=placeAt(bOff,0);
-      if(isClearOfRoadCorridor(bPos.x,center+bPos.z,6.5)){
+      if(isClearOfRoadCorridor(bPos.x,center+bPos.z,8.5)){
        const terrY=f.y+getContinuousTerrainOffset(bPos.x,center+bPos.z,worldM,side,bOff,rWidth,bEnv);
        const placeY=isRuralZone?(terrY+0.25):Math.max(f.y-0.15,terrY);
        createBuilding(group,bPos.x,placeY,bPos.z,index*40+i,localArea,f.angle,side);
@@ -9530,7 +9542,9 @@ function createRoadChunk(index){
    for(let wIdx=0;wIdx<3;wIdx++){
     const mA=startM+26+wIdx*52;
     const mB=mA+52;
-    if(isIntersectionAt((mA+mB)*0.5)||isSpecialZoneAt((mA+mB)*0.5))continue;
+    const mMidW=(mA+mB)*0.5;
+    const nearBrWire=BRANCH_ROUTES.some(br=>(mMidW>=br.entryM-15&&mMidW<=br.entryM+75)||(mMidW>=br.exitM-75&&mMidW<=br.exitM+15));
+    if(isIntersectionAt(mMidW)||isSpecialZoneAt(mMidW)||nearBrWire)continue;
     const fA=getRoadFrame(mA),fB=getRoadFrame(mB);
     const rwA=getZoneRoadWidth(mA),rwB=getZoneRoadWidth(mB);
     const xA=fA.cx+fA.rightX*(side*(rwA/2+1.2)),zA=(fA.z-center)+fA.rightZ*(side*(rwA/2+1.2));
@@ -9748,34 +9762,44 @@ function createRoadChunk(index){
      const sx=bf.cx+bf.rightX*(bLat+sideSign*distLat);
      const sz=(bf.z-center)+bf.rightZ*(bLat+sideSign*distLat);
      if(!isClearOfRoadCorridor(sx,center+sz,4.2))continue;
+     const bElev=(typeof getBranchElevationOffset==="function"?getBranchElevationOffset(br,bm):0);
      const sp=pickWeightedSpecies(bProf.species,seeded(Math.floor(bm)*17+bs));
      if(br.theme==="agrabad"&&bs%2===0){
-      createBuilding(group,bf.cx+bf.rightX*(bLat-14),bf.y,(bf.z-center)+bf.rightZ*(bLat-14),Math.floor(bm)+bs,{zone:"gec",style:"cbd"},bf.angle,-1);
+      const bOff=17.5+seeded(Math.floor(bm)+bs*7)*4.5;
+      const bWx=bf.cx+bf.rightX*(bLat+sideSign*bOff);
+      const bWz=(bf.z-center)+bf.rightZ*(bLat+sideSign*bOff);
+      if(isClearOfRoadCorridor(bWx,center+bWz,7.5)){
+       createBuilding(group,bWx,bf.y+bElev,bWz,Math.floor(bm)+bs,{zone:"gec",style:"cbd"},bf.angle,sideSign);
+      }
      }else if(sp==="coconut_palm"){
-      createPalm(group,sx,bf.y,sz,Math.floor(bm)+bs);
+      createPalm(group,sx,bf.y+bElev,sz,Math.floor(bm)+bs);
      }else if(sp==="village_shade"||sp==="lakeside"){
-      createSirishCanopyTree(group,sx,bf.y,sz,sideSign,Math.floor(bm)+bs);
+      createSirishCanopyTree(group,sx,bf.y+bElev,sz,sideSign,Math.floor(bm)+bs);
      }else if(sp==="bamboo"){
-      createBambooClump(group,sx,bf.y,sz,Math.floor(bm)+bs);
+      createBambooClump(group,sx,bf.y+bElev,sz,Math.floor(bm)+bs);
       if(bs===0&&(br.theme==="sitakunda"||br.theme==="kaptai_dam")){
-       createMountainHill(group,bf.cx+bf.rightX*(bLat-32),bf.y,(bf.z-center)+bf.rightZ*(bLat-32),Math.floor(bm)+17,{radX:18,radY:brEnv?.hillProfile?.height||32,chunkCenter:center});
+       const hWx=bf.cx+bf.rightX*(bLat-34),hWz=(bf.z-center)+bf.rightZ*(bLat-34);
+       if(isClearOfRoadCorridor(hWx,center+hWz,14)){
+        createMountainHill(group,hWx,bf.y+bElev,hWz,Math.floor(bm)+17,{radX:18,radY:brEnv?.hillProfile?.height||32,chunkCenter:center});
+       }
       }
      }else if(sp==="ornamental"){
-      createKrishnachuraTree(group,sx,bf.y,sz,Math.floor(bm)+bs);
+      createKrishnachuraTree(group,sx,bf.y+bElev,sz,Math.floor(bm)+bs);
      }else{
-      createTree(group,sx,bf.y,sz,Math.floor(bm)+bs);
+      createTree(group,sx,bf.y+bElev,sz,Math.floor(bm)+bs);
      }
     }
+    const mElev=(typeof getBranchElevationOffset==="function"?getBranchElevationOffset(br,midBr):0);
     if(br.theme==="foys"){
      const fw=new THREE.Mesh(new THREE.PlaneGeometry(42,64),M.lake);
-     fw.rotation.x=-Math.PI/2;fw.position.set(mf.cx+mf.rightX*(mLat-26),mf.y-0.8,(mf.z-center)+mf.rightZ*(mLat-26));
+     fw.rotation.x=-Math.PI/2;fw.position.set(mf.cx+mf.rightX*(mLat-34),mf.y+mElev-0.8,(mf.z-center)+mf.rightZ*(mLat-34));
      group.add(fw);
     }
     if(br.theme==="kaptai_dam"){
      const dam=new THREE.Group();
      addBox(dam,18,12,6,M.flyoverConcrete,0,5,0);
      addBox(dam,10,11,0.6,M.lake,0,5,3.2);
-     dam.position.set(mf.cx+mf.rightX*(mLat-18),mf.y-4,(mf.z-center)+mf.rightZ*(mLat-18));
+     dam.position.set(mf.cx+mf.rightX*(mLat-26),mf.y+mElev-4,(mf.z-center)+mf.rightZ*(mLat-26));
      dam.rotation.y=mf.angle;group.add(dam);
     }
     for(let bmM=bStart+35;bmM<bEnd-25;bmM+=55){
@@ -14485,7 +14509,7 @@ function updatePlayerStep(dt,isFinalStep){
  const onExpOrLoop=onExpresswayViaduct||(typeof ULTRA_ENGINE!=="undefined"&&Boolean(ULTRA_ENGINE.activeLoopRamp));
  if(!onFlyover&&!onExpOrLoop&&prevBranch){
   const bp=projectToBranch(prevBranch,worldX,worldZ,distance);
-  const nearEntryReturn=(bp.rawM<prevBranch.entryM+135)&&(bp.roadOffset*(-prevBranch.side)>4.8);
+  const nearEntryReturn=(bp.rawM<prevBranch.entryM+75)&&(bp.roadOffset*(-prevBranch.side)>7.8);
   if(bp.rawM>=prevBranch.entryM-6&&bp.rawM<=prevBranch.exitM+4.5&&Math.abs(bp.roadOffset)<8.4&&!nearEntryReturn){
    activeBranch=prevBranch;
    branchProj=bp;
@@ -18947,7 +18971,7 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
    addBox(box,9,2.6,2.45,colors[i],0,1.3,0);
    for(let rib=0;rib<8;rib++)addBox(box,.045,2.4,.05,M.trainGold,-4.1+rib*1.17,1.3,1.25);
    const cMeters=mid+(i%2?-22:22);
-   const cLat=-(cMeters>=2550&&cMeters<=3350?82:78+Math.floor(i/2)*11);
+   const cLat=-(cMeters>=2550&&cMeters<=3450?106:96+Math.floor(i/2)*11);
    placeAtRoadNormal(box,cMeters,chunkCenter,cLat);
    parent.add(box);
   }
@@ -18957,7 +18981,7 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
    addBox(crane,1.0,14,.9,M.trainRed,18,7,0);
    addBox(crane,40,.9,1.0,M.trainRed,0,14,0);
    addBox(crane,32,.45,.7,M.trainGold,0,12.7,0);
-   placeAtRoadNormal(crane,mid,chunkCenter,-78);
+   placeAtRoadNormal(crane,mid,chunkCenter,-108);
    parent.add(crane);
   }
  }
@@ -20452,7 +20476,8 @@ function relocatePlayerTo(targetMeters,options={}){
   worldX=mf.cx+roadOffset*mf.rightX;
   worldZ=mf.z+roadOffset*mf.rightZ;
  }
- const elevY=onFlyover?getFlyoverDeckY(distance):(keepExp?expDeckAtM:(lpKeep?ULTRA_ENGINE.loopDeckY:0));
+ const brElev=(activeBranch&&typeof getBranchElevationOffset==="function")?getBranchElevationOffset(activeBranch,THREE.MathUtils.clamp(distance,activeBranch.entryM,activeBranch.exitM)):0;
+ const elevY=activeBranch?brElev:(onFlyover?getFlyoverDeckY(distance):(keepExp?expDeckAtM:(lpKeep?ULTRA_ENGINE.loopDeckY:0)));
  playerY=mf.y+elevY;
  prevPlayerGroundY=playerY;
  carHeading=rt+(opts.headingOffset||0);
@@ -22509,9 +22534,9 @@ const WORLD_REGIONS = (() => {
     corridor: `branch_${br.id}`,
     geographicBoundaries: {
      startKm: br.entryM / 1000,
-     endKm: (br.entryM + br.lengthM) / 1000,
+     endKm: br.exitM / 1000,
      startM: br.entryM,
-     endM: br.entryM + br.lengthM,
+     endM: br.exitM,
      branchId: br.id
     },
     elevationProfile: {
@@ -23676,7 +23701,7 @@ function createKaptaiDamSpillwayLandmark(parent, startM, endM, chunkCenter) {
  basin.position.set(0, 0.4, 22);
  dam.add(basin);
 
- placeAtRoadNormal(dam, 57100, chunkCenter, -(rw / 2 + 48), -5.0);
+ placeAtRoadNormal(dam, 57100, chunkCenter, -(rw / 2 + 118), -5.0);
  parent.add(dam);
  createBengaliRoadsideBoard(parent, 57100, chunkCenter, "কাপ্তাই পানি বিদ্যুৎ বাঁধ ও স্পিলওয়ে", -1);
 }
@@ -24306,8 +24331,10 @@ function createKalurghatSteelTrussBridge(parent, startM, endM, chunkCenter) {
  river.position.set(0, -3.5, 0);
  g.add(river);
 
+ const kalBr = BRANCH_ROUTES.find(b => b.id === "branch_kalurghat");
+ const trussHalfW = kalBr ? 6.4 : (rw / 2 + 0.8);
  for (const side of [-1, 1]) {
-  const bx = side * (rw / 2 + 0.8);
+  const bx = side * trussHalfW;
   addBox(g, 0.55, 0.55, 110, M.steel, bx, 6.8, 0);
   addBox(g, 0.55, 0.55, 110, M.steel, bx, 0.6, 0);
   for (let z = -50; z <= 50; z += 10) {
@@ -24317,12 +24344,16 @@ function createKalurghatSteelTrussBridge(parent, startM, endM, chunkCenter) {
   }
  }
  for (let z = -50; z <= 50; z += 10) {
-  addBox(g, rw + 2.0, 0.45, 0.45, M.steel, 0, 6.8, z);
+  addBox(g, trussHalfW * 2 + 0.6, 0.45, 0.45, M.steel, 0, 6.8, z);
  }
 
- const kalBr = BRANCH_ROUTES.find(b => b.id === "branch_kalurghat");
- const kalLat = kalBr ? getBranchLateralOffset(kalBr, midM) : (rw * 0.5 + 34);
- placeAtRoadNormal(g, midM, chunkCenter, Math.max(rw * 0.5 + 22, kalLat));
+ if (kalBr) {
+  const bp = getBranchWorldPos(kalBr, midM);
+  g.position.set(bp.x, bp.y, bp.z - chunkCenter);
+  g.rotation.y = getBranchTangentAngle(kalBr, midM);
+ } else {
+  placeAtRoadNormal(g, midM, chunkCenter, rw * 0.5 + 22);
+ }
  parent.add(g);
  createBengaliRoadsideBoard(parent, 17380, chunkCenter, "কালুরঘাট ঐতিহাসিক রেল-সড়ক সেতু", 1);
 }
@@ -27424,7 +27455,7 @@ function createPatengaAirportApproach(parent, startM, endM, chunkCenter) {
  if (4550 >= startM && 4550 < endM) {
   const alsGroup = new THREE.Group();
   for (let i = 0; i < 6; i++) {
-   const px = -(rw * 0.5 + 22 + i * 11);
+   const px = -(rw * 0.5 + 106 + i * 11);
    addCylinder(alsGroup, 0.14, 4.5 + i * 0.5, M.steel, px, 2.2 + i * 0.25, 0, false);
    addBox(alsGroup, 2.2, 0.22, 0.22, M.black, px, 4.6 + i * 0.5, 0, false);
    for (let b = -0.8; b <= 0.8; b += 0.4) {
@@ -27507,9 +27538,13 @@ function createKarnaphuliShipyardCranes(parent, startM, endM, chunkCenter) {
  addBox(yard, 8.5, 5.2, 28, M.brickWall, 5, 3.2, 0);
  addBox(yard, 8.8, 0.4, 28.4, M.trainRed, 5, 5.8, 0);
 
- yard.position.set(f.cx - f.rightX * (rw * 0.5 + 56), f.y - 0.6, lz - f.rightZ * (rw * 0.5 + 56));
- yard.rotation.y = f.angle;
- parent.add(yard);
+ const yx = f.cx - f.rightX * (rw * 0.5 + 112);
+ const yz = lz - f.rightZ * (rw * 0.5 + 112);
+ if (isClearOfRoadCorridor(yx, chunkCenter + yz, 18)) {
+  yard.position.set(yx, f.y - 0.6, yz);
+  yard.rotation.y = f.angle;
+  parent.add(yard);
+ }
 }
 
 function createGECModernGlassTowers(parent, startM, endM, chunkCenter) {
@@ -30296,7 +30331,7 @@ function createAirportControlTower(parent, startM, endM, chunkCenter) {
  tower.add(radarPivot);
  rotatingRadarDishes.push(radarPivot);
 
- tower.position.set(f.cx - f.rightX * (rw * 0.5 + 48), f.y, lz - f.rightZ * (rw * 0.5 + 48));
+ tower.position.set(f.cx - f.rightX * (rw * 0.5 + 108), f.y, lz - f.rightZ * (rw * 0.5 + 108));
  tower.rotation.y = f.angle;
  parent.add(tower);
 }
@@ -30644,10 +30679,10 @@ function createPortCustomHouseArch(parent, startM, endM, chunkCenter) {
  addBox(ch, 8, 16, 4, M.white, 0, 8, 6.2);
  addCylinder(ch, 2.2, 2.8, M.policeBlue, 0, 17.4, 6.2);
 
- ch.position.set(f.cx - f.rightX * (rw * 0.5 + 22), f.y, lz - f.rightZ * (rw * 0.5 + 22));
- ch.rotation.y = f.angle + Math.PI * 0.5;
+ ch.position.set(f.cx + f.rightX * (rw * 0.5 + 24), f.y, lz + f.rightZ * (rw * 0.5 + 24));
+ ch.rotation.y = f.angle - Math.PI * 0.5;
  parent.add(ch);
- createBengaliRoadsideBoard(parent, 2700, chunkCenter, "চট্টগ্রাম কাস্টম হাউস ও পোর্ট গেট", -1);
+ createBengaliRoadsideBoard(parent, 2700, chunkCenter, "চট্টগ্রাম কাস্টম হাউস ও পোর্ট গেট", 1);
 }
 
 function createHathazariPaddyFields(parent, startM, endM, chunkCenter) {
@@ -33623,6 +33658,8 @@ registerFrameTicker(updateZoneLivingSoundscape);
    const f = getRoadFrame(m);
    const rw = getZoneRoadWidth(m);
    for (const side of [-1, 1]) {
+    const inBrMouth = BRANCH_ROUTES.some(br => br.side === side && ((m >= br.entryM - 16 && m <= br.entryM + 115) || (m >= br.exitM - 115 && m <= br.exitM + 28)));
+    if (inBrMouth) continue;
     const kDist = rw * 0.5 + 1.45;
     const kx = f.cx + f.rightX * (side * kDist);
     const kz = (f.z - chunkCenter) + f.rightZ * (side * kDist);
@@ -33673,7 +33710,7 @@ registerFrameTicker(updateZoneLivingSoundscape);
     const mDist = rw * 0.5 + 2.25;
     const mx = f.cx + f.rightX * (side * mDist);
     const mz = (f.z - chunkCenter) + f.rightZ * (side * mDist);
-    if (isClearOfRoadCorridor(mx, chunkCenter + mz, 2.0)) {
+    if (isClearOfRoadCorridor(mx, chunkCenter + mz, 3.8)) {
      dummy.position.set(mx, f.y + 0.06, mz);
      dummy.rotation.set(0, f.angle + (side > 0 ? 0.35 : -0.35), 0);
      dummy.scale.set(1, 1, 1);
@@ -33766,7 +33803,7 @@ registerFrameTicker(updateZoneLivingSoundscape);
     const gDist = rw * 0.5 + 0.95;
     const gx = f.cx - f.rightX * gDist;
     const gz = (f.z - chunkCenter) - f.rightZ * gDist;
-    if (isClearOfRoadCorridor(gx, chunkCenter + gz, 0.5)) {
+    if (isClearOfRoadCorridor(gx, chunkCenter + gz, 2.5)) {
      dummy.position.set(gx, f.y + 0.62, gz);
      dummy.rotation.set(0, f.angle, 0);
      dummy.scale.set(1, 1, 1);
@@ -33934,7 +33971,7 @@ registerFrameTicker(updateZoneLivingSoundscape);
    const bDist = rw * 0.5 + 1.15;
    const bx = f.cx - f.rightX * bDist;
    const bz = (f.z - chunkCenter) - f.rightZ * bDist;
-   if (isClearOfRoadCorridor(bx, chunkCenter + bz, 0.5)) {
+   if (isClearOfRoadCorridor(bx, chunkCenter + bz, 2.5)) {
     dummy.position.set(bx, f.y, bz);
     dummy.rotation.set(0, f.angle, 0);
     dummy.scale.set(1, 1, 1);
@@ -34068,7 +34105,7 @@ registerFrameTicker(updateZoneLivingSoundscape);
     const uDist = rw * 0.5 + 2.05;
     const ux = f.cx + f.rightX * (side * uDist);
     const uz = (f.z - chunkCenter) + f.rightZ * (side * uDist);
-    if (!isClearOfRoadCorridor(ux, chunkCenter + uz, 1.8)) continue;
+    if (!isClearOfRoadCorridor(ux, chunkCenter + uz, 3.2)) continue;
     dummy.position.set(ux, f.y + 0.04, uz);
     dummy.rotation.set(0, f.angle + (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5), 0);
     dummy.scale.set(1, 1, 1);
