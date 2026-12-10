@@ -1893,7 +1893,7 @@ const CONFIG={
  CHUNK_LENGTH:224,
  SLICE_LENGTH:8,
  CHUNKS_BEHIND:2,
- CHUNKS_AHEAD:6,
+ CHUNKS_AHEAD:9,
  MAX_SPEED:190,
  REVERSE_SPEED:38,
  ACCELERATION:24,
@@ -3443,7 +3443,7 @@ scene.background=new THREE.Color(0x8ec5ea);
 scene.fog=new THREE.FogExp2(0x8ec5ea,0.0);
 
 const camera=new THREE.PerspectiveCamera(
- 70,innerWidth/innerHeight,.15,2200
+ 70,innerWidth/innerHeight,.15,3200
 );
 
 let renderer=null;
@@ -3471,7 +3471,7 @@ try{
 
  composer=new EffectComposer(renderer);
  renderPass=new RenderPass(scene,camera);
- bloomPass=new UnrealBloomPass(new THREE.Vector2(Math.max(1,Math.floor(innerWidth*0.5)),Math.max(1,Math.floor(innerHeight*0.5))),0.0,0.34,0.88);
+ bloomPass=new UnrealBloomPass(new THREE.Vector2(Math.max(1,Math.floor(innerWidth*0.5)),Math.max(1,Math.floor(innerHeight*0.5))),0.0,0.24,0.94);
  window.ColorGradeShader={
   uniforms:{
    tDiffuse:{value:null},
@@ -3529,7 +3529,7 @@ try{
 }
 function syncRendererResolution(dprCap=1.5){
  if(!rendererReady||!renderer)return;
- const targetDpr=Math.max(0.65,Math.min(devicePixelRatio||1,dprCap));
+ const targetDpr=Math.max(1.0,Math.min(devicePixelRatio||1,dprCap));
  camera.aspect=innerWidth/innerHeight;
  camera.updateProjectionMatrix();
  renderer.setPixelRatio(targetDpr);
@@ -9469,10 +9469,47 @@ function createRoadChunk(index){
    patchMesh.rotation.y=frame.angle+(seeded(index*5+s)-0.5)*0.08;
   }
 
-  // Speed Breakers (excluded from intersections and special zones)
+  // Realistic 3D Raised Parabolic Speed Breakers with black/yellow segments & cat-eye studs
   if(s===4&&!sliceMountain&&!hasFlyover&&!isIntersectionAt(sliceMidM)&&!isSpecialZoneAt(sliceMidM)&&(sliceArea.style==="market"||sliceArea.style==="junction")){
-   const sb=addBox(group,rWidth*.88,.11,.95,M.yellow,frame.cx,frame.y+.04,localZ,false);
-   sb.rotation.y=frame.angle;
+   const sbGrp=new THREE.Group();
+   const sbSpan=rWidth*0.90;
+   const segCount=9;
+   const segW=sbSpan/segCount;
+   if(!window._p5SpeedBumpSegGeo){
+    const shape=new THREE.Shape();
+    const halfD=0.72, hMax=0.22;
+    shape.moveTo(-halfD,0);
+    for(let k=0;k<=12;k++){
+     const t=-halfD+(k/12)*(halfD*2);
+     const hy=hMax*Math.cos((t/halfD)*Math.PI*0.5);
+     shape.lineTo(t,Math.max(0,hy));
+    }
+    shape.lineTo(halfD,0);
+    shape.closePath();
+    const g=new THREE.ExtrudeGeometry(shape,{depth:1.0,bevelEnabled:false});
+    g.rotateY(Math.PI/2);
+    g.translate(-0.5,0,0);
+    window._p5SpeedBumpSegGeo=g;
+    if(typeof protectedGeos!=="undefined")protectedGeos.add(g);
+   }
+   for(let bi=0;bi<segCount;bi++){
+    const bx=-sbSpan*0.5+(bi+0.5)*segW;
+    const segMesh=new THREE.Mesh(window._p5SpeedBumpSegGeo,bi%2===0?M.yellow:M.black);
+    segMesh.scale.set(segW*0.99,1.0,1.0);
+    segMesh.position.set(bx,0,0);
+    segMesh.castShadow=true;
+    segMesh.receiveShadow=true;
+    sbGrp.add(segMesh);
+    if(bi%2===0){
+     const stud=new THREE.Mesh(boxGeo,M.amber);
+     stud.scale.set(0.11,0.035,0.09);
+     stud.position.set(bx,0.225,0);
+     sbGrp.add(stud);
+    }
+   }
+   sbGrp.position.set(frame.cx,frame.y+0.005,localZ);
+   sbGrp.rotation.y=frame.angle;
+   group.add(sbGrp);
   }
   // Visible 3D Potholes matching physics pothole positions
   if(!hasFlyover&&!isIntersectionAt(sliceMidM)&&!isSpecialZoneAt(sliceMidM)&&(getPotholeAtDistance(sliceMidM)||((sliceArea.lowLying||isWet)&&Math.abs((sliceMidM%190)-95)<4.2))){
@@ -10302,7 +10339,7 @@ function updateWorld(){
  // Immediate chunks around player (current-1 .. current+1) are always synchronous for zero road gaps;
  // far-ahead chunks stream progressively (max 2 per frame) unless bootstrapping an empty world.
  const isBootstrap=chunks.size<2;
- const farPreloadCap=(graphicsQuality==="low"||perfState.tier>=2)?1:2;
+ const farPreloadCap=(graphicsQuality==="low"||perfState.tier>=2)?2:3;
  let farBuilt=0;
  for(let i=min;i<=max;i++){
   if(!chunks.has(i)){
@@ -14528,8 +14565,8 @@ function updatePlayerStep(dt,isFinalStep){
  const wantThrottle=(accelerator&&fuel>0&&!parked&&gear!=="P")?1:0;
  const wantBrake=(braking||handbrake)?1:0;
  throttleInput=THREE.MathUtils.lerp(throttleInput,wantThrottle,Math.min(1,dt*(wantThrottle?5.8:8.5)*pedalSens));
- brakeInput=THREE.MathUtils.lerp(brakeInput,wantBrake,Math.min(1,dt*(wantBrake?9.5:12.0)*pedalSens));
- brakePressure=THREE.MathUtils.lerp(brakePressure,wantBrake,Math.min(1,dt*8.0*pedalSens));
+ brakeInput=THREE.MathUtils.lerp(brakeInput,wantBrake,Math.min(1,dt*(wantBrake?24.0:14.0)*pedalSens));
+ brakePressure=THREE.MathUtils.lerp(brakePressure,wantBrake,Math.min(1,dt*20.0*pedalSens));
 
  if(handbrake||brakeInput>0.03||parked||gear==="P"||fuel<=0){
   if(cruiseSpeed!==null){
@@ -14569,18 +14606,18 @@ function updatePlayerStep(dt,isFinalStep){
   if(Math.abs(speed)<=parkHold)speed=0;
   else speed-=Math.sign(speed)*parkHold;
  }else if(handbrake){
-  const hbDecel=(34*Math.min(1.15,gripFactor)*brakeMult*wetBrakeFactor)*dt;
+  const hbDecel=(64*Math.min(1.20,gripFactor)*brakeMult*wetBrakeFactor)*dt;
   if(Math.abs(speed)<=hbDecel)speed=0;
   else speed-=Math.sign(speed)*hbDecel;
  }else if(brakeInput>0.03){
-  // Progressive pedal curve: gentle at light press, strong at full press
-  const brakeCurve=brakeInput*(0.52+0.48*brakeInput);
-  const wheelLockRisk=(brakeInput>0.80&&Math.abs(speed)>38&&gripFactor<0.85);
+  // High-bite responsive braking curve for crisp, realistic stopping power
+  const brakeCurve=Math.pow(brakeInput,0.72)*(0.78+0.22*brakeInput);
+  const wheelLockRisk=(brakeInput>0.84&&Math.abs(speed)>44&&gripFactor<0.85);
   absActiveNow=absEnabled&&wheelLockRisk;
-  const lockPenalty=(!absEnabled&&wheelLockRisk)?0.74:1.0;
-  const absPulse=absActiveNow?(0.93+0.07*Math.sin(performance.now()*0.065)):1.0;
-  const speedBite=1.0+0.14*(1-Math.min(1,Math.abs(speed)/120));
-  const decel=(36*brakeCurve*speedBite*Math.min(1.15,gripFactor)*brakeMult*wetBrakeFactor*absPulse*lockPenalty)*dt;
+  const lockPenalty=(!absEnabled&&wheelLockRisk)?0.78:1.0;
+  const absPulse=absActiveNow?(0.94+0.06*Math.sin(performance.now()*0.065)):1.0;
+  const speedBite=1.0+0.24*(1-Math.min(1,Math.abs(speed)/130));
+  const decel=(70*brakeCurve*speedBite*Math.min(1.20,gripFactor)*brakeMult*wetBrakeFactor*absPulse*lockPenalty)*dt;
   if(Math.abs(speed)<=decel)speed=0;
   else speed-=Math.sign(speed)*decel;
  }else if(cruiseSpeed!==null&&gear==="D"&&throttleInput<=0.03){
@@ -15145,15 +15182,18 @@ function updatePlayerStep(dt,isFinalStep){
  suspensionPhase+=Math.abs(ms)*dt*2.0;
 
  // Speed breakers + realistic Dhaka/Chattogram road potholes
- const nearSpeedBump=!onElevatedSurface&&!isMountain&&!isIntersectionAt(distance)&&!isSpecialZoneAt(distance)&&(area.style==="market"||area.style==="junction")&&Math.abs((distance%CONFIG.CHUNK_LENGTH)-36)<1.6;
+ const sbDistFromCenter=Math.abs((distance%CONFIG.CHUNK_LENGTH)-36);
+ const inSpeedBumpZone=!onElevatedSurface&&!isMountain&&!isIntersectionAt(distance)&&!isSpecialZoneAt(distance)&&(area.style==="market"||area.style==="junction");
+ const nearSpeedBump=inSpeedBumpZone&&sbDistFromCenter<1.6;
+ const speedBumpLift=(inSpeedBumpZone&&sbDistFromCenter<0.85)?(0.22*Math.cos((sbDistFromCenter/0.85)*Math.PI*0.5)):0;
  const nearPothole=!onElevatedSurface&&!isIntersectionAt(distance)&&!isSpecialZoneAt(distance)&&(getPotholeAtDistance(distance)||((area.lowLying||isWet)&&Math.abs((distance%190)-95)<1.3))&&Math.abs(roadOffset)>3.5;
- if(nearSpeedBump&&Math.abs(speed)>12&&performance.now()-lastSpeedBumpTime>800){
+ if(nearSpeedBump&&Math.abs(speed)>8&&performance.now()-lastSpeedBumpTime>750){
   lastSpeedBumpTime=performance.now();
-  suspVelocity=1.25;
-  cameraShake=Math.max(cameraShake,0.24);
+  suspVelocity=1.85;
+  cameraShake=Math.max(cameraShake,0.30);
   playBumpThump();
-  if(Math.abs(speed)>40){
-   speed*=0.86;
+  if(Math.abs(speed)>38){
+   speed*=0.82;
    showToast("SPEED BREAKER • SLOW DOWN");
   }
  }else if(nearPothole&&absSpdNow>22&&performance.now()-lastSpeedBumpTime>1100){
@@ -15168,7 +15208,7 @@ function updatePlayerStep(dt,isFinalStep){
  suspVelocity+=(-suspCompression*(vehicle.suspStiff||38)*suspHealthMult-suspVelocity*(vehicle.suspDamp||7.5))*dt;
  suspCompression=THREE.MathUtils.clamp(suspCompression+suspVelocity*dt,-0.12,0.14);
  const shoulderVib=onShoulder?(Math.sin(suspensionPhase*2.6)*0.014*Math.min(1,absSpdNow/40)):0;
- const roadRipple=(onElevatedSurface?0:Math.sin(suspensionPhase)*0.005*Math.min(absSpdNow/95,1))+shoulderVib+suspCompression;
+ const roadRipple=(onElevatedSurface?0:Math.sin(suspensionPhase)*0.005*Math.min(absSpdNow/95,1))+shoulderVib+suspCompression+speedBumpLift;
  vehicleBody.rotation.x=THREE.MathUtils.lerp(vehicleBody.rotation.x,targetPitch,1-Math.pow(0.010,dt));
  vehicleBody.position.y=Math.max(-0.06,vehicle.rideHeight+roadRipple);
 
@@ -15918,7 +15958,7 @@ function applyGraphics(){
   bloomPass.enabled=allowBloom;
   const maxBloom=graphicsQuality==="ultra"?0.26:(graphicsQuality==="high"?0.19:0.10);
   bloomPass.strength=!allowBloom?0.0:(streetLightFactor*maxBloom);
-  bloomPass.threshold=0.88;
+  bloomPass.threshold=0.94;
  }
  if(window.colorGradePass){
   window.colorGradePass.enabled=(graphicsQuality==="high"||graphicsQuality==="ultra");
@@ -17475,7 +17515,7 @@ if($("shiftUpBtn"))$("shiftUpBtn").addEventListener("click",()=>shiftManualGear(
 window.addEventListener("resize",()=>{
  _mirrorRectCache=null;
  const scales=QUALITY_DPR_SCALES;
- const cap=autoResScaling&&perfState.tier>0?(perfState.tier===2?0.75:0.95):scales[graphicsQuality];
+ const cap=autoResScaling&&perfState.tier>0?(perfState.tier===2?1.0:1.15):scales[graphicsQuality];
  syncRendererResolution(cap);
  const rainCanvas=$("rainOverlay");
  rainCanvas.width=innerWidth;
@@ -17708,12 +17748,12 @@ function animate(now){
      if(avgFps<27&&perfState.tier<2){
       perfState.tier++;
       perfState.cooldown=4.0;
-      syncRendererResolution(perfState.tier===2?0.78:0.95);
+      syncRendererResolution(perfState.tier===2?1.0:1.15);
      }else if(avgFps>48&&perfState.tier>0){
       perfState.tier--;
       perfState.cooldown=5.0;
       if(perfState.tier===0)applyGraphics();
-      else syncRendererResolution(0.95);
+      else syncRendererResolution(1.15);
      }
     }
    }
@@ -18253,8 +18293,8 @@ float baseAO = mix(0.68, 1.0, smoothstep(0.0, 1.35, max(0.0, vAO_LocalPos.y)));
 diffuseColor.rgb *= baseAO;`)
     .replace("#include <fog_fragment>", `#include <fog_fragment>
 float aoDist = length(vViewPosition);
-float aerialHaze = (1.0 - exp(-max(0.0, aoDist - 65.0) * 0.0022)) * 0.42;
-gl_FragColor.rgb = mix(gl_FragColor.rgb, uValleyFogColor, clamp(aerialHaze, 0.0, 0.45));`);
+float aerialHaze = (1.0 - exp(-max(0.0, aoDist - 240.0) * 0.00055)) * 0.22;
+gl_FragColor.rgb = mix(gl_FragColor.rgb, uValleyFogColor, clamp(aerialHaze, 0.0, 0.18));`);
   };
   cm.needsUpdate = true;
  }
@@ -23224,7 +23264,7 @@ const ENVIRONMENT_ASSET_REGISTRY = Object.freeze({
   return {
    quality: q,
    perfTier: tier,
-   chunksAhead: isLow ? 4 : (isMed ? 5 : 6),
+   chunksAhead: isLow ? 6 : (isMed ? 7 : 9),
    lod0MaxDistM: isLow ? 220 : (isMed ? 280 : 340),
    lod1MaxDistM: isLow ? 560 : (isMed ? 720 : 900),
    maxVegetationInstancesPerChunk: isLow ? 68 : (isMed ? 105 : 148),
@@ -25785,7 +25825,7 @@ function applyZoneVisualAtmosphere(dt) {
    _zoneColorTmp.setHex(atm.daySky ?? zoneAtm.daySky ?? 0x74b6e8);
    scene.background.lerp(_zoneColorTmp, blend);
    const baseFog = Number.isFinite(atm.dayFogDensity) ? atm.dayFogDensity : (zoneAtm.dayFogDensity || 0.00072);
-   const targetFog = Math.min(0.0018, baseFog * fogMult);
+   const targetFog = Math.min(0.00062, baseFog * fogMult * 0.45);
    scene.fog.color.copy(scene.background);
    scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, targetFog, blend);
 
@@ -25807,10 +25847,10 @@ function applyZoneVisualAtmosphere(dt) {
 
    const wp = typeof getWeatherLightingProfile === "function" ? getWeatherLightingProfile() : { fogDensity: 0.0008 };
    let baseNonDayFog = wp.fogDensity || 0.0008;
-   if (timeOfDay === "evening" && weather === "clear") baseNonDayFog = 0.00068;
-   else if (timeOfDay === "night" && weather === "clear") baseNonDayFog = 0.00078;
+   if (timeOfDay === "evening" && weather === "clear") baseNonDayFog = 0.00038;
+   else if (timeOfDay === "night" && weather === "clear") baseNonDayFog = 0.00044;
    const valleyFogMult = (weather === "fog") ? THREE.MathUtils.clamp(1.35 - (playerY / 75), 0.48, 1.35) : 1.0;
-   const maxFogCap = (weather === "fog") ? 0.012 : 0.0042;
+   const maxFogCap = (weather === "fog") ? 0.0085 : 0.0018;
    scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, Math.min(maxFogCap, baseNonDayFog * fogMult * valleyFogMult), blend * 0.6);
   }
  }
@@ -31829,13 +31869,13 @@ function createThermoplasticRumbleStrips(parent, startM, endM, chunkCenter) {
   const bar = addBox(
    parent,
    rw * 0.86,
-   0.04,
-   0.38,
+   0.075,
+   0.42,
    M.yellow,
    rf.cx,
-   rf.y + 0.025,
+   rf.y + 0.035,
    rlz,
-   false
+   true
   );
   bar.rotation.y = rf.angle;
  }
