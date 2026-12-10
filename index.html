@@ -2910,7 +2910,7 @@ let trafficDensity="medium";
 let lightningAlpha=0;
 let nextLightningTime=8;
 let busStopTimers=new WeakMap();
-const QUALITY_DPR_SCALES={low:0.80,medium:1.05,high:1.35,ultra:1.75};
+const QUALITY_DPR_SCALES={low:0.80,medium:1.00,high:1.20,ultra:1.35};
 let perfState={frames:0,accumMs:0,tier:0,cooldown:0,lastFps:60,avgFps:60,frameTimeMs:16.7,maxFrameTimeMs:16.7,spikeCount:0};
 let steering=0;
 let touchSteering=0;
@@ -3471,7 +3471,7 @@ try{
 
  composer=new EffectComposer(renderer);
  renderPass=new RenderPass(scene,camera);
- bloomPass=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.0,0.24,0.95);
+ bloomPass=new UnrealBloomPass(new THREE.Vector2(Math.max(1,Math.floor(innerWidth*0.5)),Math.max(1,Math.floor(innerHeight*0.5))),0.0,0.34,0.88);
  window.ColorGradeShader={
   uniforms:{
    tDiffuse:{value:null},
@@ -3528,10 +3528,12 @@ function syncRendererResolution(dprCap=1.5){
  if(composer&&(graphicsQuality==="ultra"||graphicsQuality==="high")){
   composer.setPixelRatio(targetDpr);
   composer.setSize(innerWidth,innerHeight);
+  const bw=Math.max(1,Math.floor(innerWidth*0.5));
+  const bh=Math.max(1,Math.floor(innerHeight*0.5));
   if(bloomPass&&typeof bloomPass.setSize==="function"){
-   bloomPass.setSize(innerWidth,innerHeight);
+   bloomPass.setSize(bw,bh);
   }else if(bloomPass&&bloomPass.resolution){
-   bloomPass.resolution.set(innerWidth,innerHeight);
+   bloomPass.resolution.set(bw,bh);
   }
  }
 }
@@ -3625,7 +3627,7 @@ if(rendererReady&&renderer&&renderer.domElement){
 }
 
 const rearCamera=new THREE.PerspectiveCamera(65,2.8,0.2,240);
-const carCubeRT=new THREE.WebGLCubeRenderTarget(128,{generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
+const carCubeRT=new THREE.WebGLCubeRenderTarget(256,{generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
 const carCubeCamera=new THREE.CubeCamera(0.6,420,carCubeRT);
 let cubeCamTick=0;
 let mirrorRenderTick=0;
@@ -3647,7 +3649,7 @@ function renderOnce(){
   if(carCubeCamera.far!==targetCubeFar){
    carCubeCamera.far=targetCubeFar;
   }
-  if((graphicsQuality==="ultra"||graphicsQuality==="high")&&running&&!paused&&cameraMode!==0){
+  if((graphicsQuality==="ultra"||graphicsQuality==="high")&&running&&!paused&&cameraMode!==0&&timeOfDay!=="night"){
    cubeCamTick=(cubeCamTick+1)%cubeInterval;
    if(cubeCamTick===1){
     player.visible=false;
@@ -3753,7 +3755,7 @@ scene.add(bounceLight);
 
 const streetPointLightPool=[];
 for(let i=0;i<8;i++){
- const pl=new THREE.PointLight(0xffd284,0,62,1.25);
+ const pl=new THREE.PointLight(0xffd284,0,75,1.15);
  pl.castShadow=false;
  pl.visible=false;
  scene.add(pl);
@@ -4122,11 +4124,12 @@ function createHeadlightBeamTexture(){
  canvas.height=256;
  const ctx=canvas.getContext("2d");
 
- const rad=ctx.createRadialGradient(128,220,6,128,128,124);
- rad.addColorStop(0,"rgba(255,249,230,0.82)");
- rad.addColorStop(0.32,"rgba(255,244,210,0.42)");
- rad.addColorStop(0.68,"rgba(255,238,195,0.12)");
- rad.addColorStop(1,"rgba(255,232,180,0.0)");
+ const rad=ctx.createRadialGradient(128,236,10,128,136,134);
+ rad.addColorStop(0,"rgba(255,250,235,0.72)");
+ rad.addColorStop(0.26,"rgba(255,245,216,0.44)");
+ rad.addColorStop(0.56,"rgba(255,238,198,0.18)");
+ rad.addColorStop(0.82,"rgba(255,232,182,0.05)");
+ rad.addColorStop(1,"rgba(255,230,175,0.0)");
  ctx.fillStyle=rad;
  ctx.fillRect(0,0,256,256);
 
@@ -4142,10 +4145,11 @@ function createLightPoolTexture(){
  canvas.height=128;
  const ctx=canvas.getContext("2d");
 
- const grad=ctx.createRadialGradient(64,64,4,64,64,62);
- grad.addColorStop(0,"rgba(255,222,140,0.68)");
- grad.addColorStop(0.42,"rgba(255,205,110,0.28)");
- grad.addColorStop(0.75,"rgba(255,190,90,0.08)");
+ const grad=ctx.createRadialGradient(64,64,2,64,64,63);
+ grad.addColorStop(0,"rgba(255,224,148,0.50)");
+ grad.addColorStop(0.32,"rgba(255,208,118,0.26)");
+ grad.addColorStop(0.64,"rgba(255,194,96,0.10)");
+ grad.addColorStop(0.86,"rgba(255,184,84,0.03)");
  grad.addColorStop(1,"rgba(255,180,80,0.0)");
 
  ctx.fillStyle=grad;
@@ -4657,7 +4661,7 @@ const sphereGeo=new THREE.SphereGeometry(1,14,10);
 const cylGeo=new THREE.CylinderGeometry(1,1,1,12);
 const coneGeo=new THREE.ConeGeometry(1,1,9);
 const trafficGlowGeo=new THREE.PlaneGeometry(1,1);
-const streetPoolGeo=new THREE.PlaneGeometry(11.5,14);
+const streetPoolGeo=new THREE.PlaneGeometry(20,26);
 const cityBusBoardGeo=new THREE.PlaneGeometry(2.05,.34);
 const billboardPlaneGeo=new THREE.PlaneGeometry(13.5,6.6);
 const billboardRoofGeo=new THREE.PlaneGeometry(11.5,5.6);
@@ -4948,22 +4952,23 @@ function prepareCustomGLBModel(model){
  box.getCenter(center);
  model.position.set(-center.x,-box.min.y,-center.z);
 
+ const maxAniso=getMaxAniso();
  model.traverse(child=>{
   if(child.isMesh){
    child.castShadow=true;
-   child.receiveShadow=true;
+   child.receiveShadow=false;
    const mats=Array.isArray(child.material)?child.material:(child.material?[child.material]:[]);
    for(const m of mats){
     if(!m)continue;
-    if(m.map&&m.map.colorSpace!==THREE.SRGBColorSpace){m.map.colorSpace=THREE.SRGBColorSpace;m.map.needsUpdate=true;}
-    if(m.emissiveMap&&m.emissiveMap.colorSpace!==THREE.SRGBColorSpace){m.emissiveMap.colorSpace=THREE.SRGBColorSpace;m.emissiveMap.needsUpdate=true;}
+    if(m.map){if(m.map.colorSpace!==THREE.SRGBColorSpace)m.map.colorSpace=THREE.SRGBColorSpace;m.map.anisotropy=maxAniso;m.map.needsUpdate=true;}
+    if(m.emissiveMap){if(m.emissiveMap.colorSpace!==THREE.SRGBColorSpace)m.emissiveMap.colorSpace=THREE.SRGBColorSpace;m.emissiveMap.anisotropy=maxAniso;m.emissiveMap.needsUpdate=true;}
     for(const nm of [m.normalMap,m.roughnessMap,m.metalnessMap,m.aoMap]){
-     if(nm&&nm.colorSpace!==THREE.NoColorSpace){nm.colorSpace=THREE.NoColorSpace;nm.needsUpdate=true;}
+     if(nm){if(nm.colorSpace!==THREE.NoColorSpace)nm.colorSpace=THREE.NoColorSpace;nm.anisotropy=maxAniso;nm.needsUpdate=true;}
     }
     if(m.isMeshStandardMaterial||m.isMeshPhysicalMaterial){
-     m.envMapIntensity=Math.max(m.envMapIntensity||1.0,(m.metalness>0.3||m.roughness<0.45)?1.25:0.9);
+     m.envMapIntensity=Math.min(1.05,Math.max(m.envMapIntensity||0.85,(m.metalness>0.3||m.roughness<0.45)?1.0:0.75));
     }
-    if(m.transparent&&m.opacity<0.95&&!m.alphaTest){
+    if(m.transparent&&m.opacity<0.92&&!m.alphaTest){
      m.depthWrite=false;
     }
    }
@@ -5202,6 +5207,7 @@ function buildDriver(){
  }
 }
 
+let headlightSpillLight=null;
 function syncHeadlightVisuals(){
  const beamMult=highBeam?1.45:1.0;
  const darkFactor=Math.max(streetLightFactor,timeOfDay==="night"?1:(timeOfDay==="evening"?0.55:0.12));
@@ -5209,15 +5215,21 @@ function syncHeadlightVisuals(){
  const spotIntensity=headlights?((16+darkFactor*26)*beamMult*weatherBoost):0;
  const groundThrowOpacity=headlights?((0.08+darkFactor*0.24)*(highBeam?1.25:1.0)):0;
 
+ if(headlightSpillLight){
+  headlightSpillLight.visible=headlights;
+  headlightSpillLight.intensity=headlights?((8+darkFactor*14)*(highBeam?1.15:1.0)*weatherBoost):0;
+  headlightSpillLight.target.updateMatrixWorld();
+ }
+
  for(let i=0;i<headLamps.length;i++){
   const spot=headLamps[i];
   spot.visible=headlights;
   spot.intensity=spotIntensity;
-  spot.distance=highBeam?220:125;
-  spot.angle=highBeam?0.52:0.64;
-  spot.penumbra=0.92;
-  spot.decay=1.22;
-  spot.target.position.set(spot.position.x*1.12,highBeam?-0.2:-0.45,highBeam?-95:-42);
+  spot.distance=highBeam?240:145;
+  spot.angle=highBeam?0.62:0.80;
+  spot.penumbra=0.96;
+  spot.decay=1.12;
+  spot.target.position.set(spot.position.x*1.25,highBeam?0.05:-0.08,highBeam?-110:-56);
   spot.target.updateMatrixWorld();
 
   if(headlightCones[i]){
@@ -5253,6 +5265,8 @@ function setupVehicleLights(){
   const c=player.children[i];
   if(c!==vehicleBody)player.remove(c);
  }
+ if(headlightSpillLight&&headlightSpillLight.parent)headlightSpillLight.parent.remove(headlightSpillLight);
+ headlightSpillLight=null;
  headLamps=[];
  brakeLamps=[];
  reverseLamps=[];
@@ -5280,7 +5294,7 @@ function setupVehicleLights(){
   vehicleBody.add(spot.target);
   headLamps.push(spot);
 
-  const coneGeo=new THREE.PlaneGeometry(5.6,28);
+  const coneGeo=new THREE.PlaneGeometry(10.5,42);
   const coneMat=new THREE.MeshBasicMaterial({
    map:beamTexture,
    color:0xfff6d6,
@@ -5294,7 +5308,7 @@ function setupVehicleLights(){
   });
   const coneMesh=new THREE.Mesh(coneGeo,coneMat);
   coneMesh.rotation.x=-Math.PI/2;
-  coneMesh.position.set(x*0.92,0.06,-(hl+14.2));
+  coneMesh.position.set(x*1.15,0.06,-(hl+20.5));
   coneMesh.visible=false;
   vehicleBody.add(coneMesh);
   headlightCones.push(coneMesh);
@@ -5309,6 +5323,13 @@ function setupVehicleLights(){
   vehicleBody.add(gSprite);
   headlightGlows.push(gSprite);
  }
+
+ headlightSpillLight=new THREE.SpotLight(0xfff5dc,0,38,1.18,1.0,1.35);
+ headlightSpillLight.castShadow=false;
+ headlightSpillLight.position.set(0,lightY+0.35,-hl);
+ headlightSpillLight.target.position.set(0,-0.35,-14);
+ vehicleBody.add(headlightSpillLight);
+ vehicleBody.add(headlightSpillLight.target);
 
  for(const hx of [-hw*0.85,hw*0.85]){
   const hazFront=addBox(
@@ -12611,6 +12632,7 @@ function applyEnvironment(autoLights=false){
   fillLight.intensity=0.20*wp.hemiMult;
   bounceLight.color.setHex(0xffd6a3);
   bounceLight.intensity=0.14*wp.sunMult;
+  if(typeof sun!=="undefined")sun.castShadow=(graphicsQuality!=="low");
   renderer.toneMappingExposure=(weather==="clear")?0.94:0.98;
   targetStreetFactor=(weather==="heavy_rain"||weather==="thunderstorm")?0.35:0.0;
   if(autoLights)headlights=(weather==="heavy_rain"||weather==="thunderstorm"||weather==="fog");
@@ -12627,23 +12649,25 @@ function applyEnvironment(autoLights=false){
   fillLight.intensity=0.19;
   bounceLight.color.setHex(0xffa666);
   bounceLight.intensity=0.13*wp.sunMult;
+  if(typeof sun!=="undefined")sun.castShadow=(graphicsQuality!=="low");
   renderer.toneMappingExposure=0.98;
   targetStreetFactor=0.58;
   if(autoLights)headlights=true;
  }else{
   sunElev=-14;
   sunAzim=260;
+  if(typeof sun!=="undefined")sun.castShadow=false;
   scene.background.set(0x040812);
-  hemi.color.setHex(0x1e3354);
-  hemi.groundColor.setHex(0x0c0f16);
-  hemi.intensity=0.26;
+  hemi.color.setHex(0x284066);
+  hemi.groundColor.setHex(0x161b24);
+  hemi.intensity=0.44;
   sun.color.setHex(0x7fa2d8);
-  sun.intensity=0.18*(isStorm?0.55:1.0);
-  fillLight.color.setHex(0x233856);
-  fillLight.intensity=0.10;
-  bounceLight.color.setHex(0x1e2838);
-  bounceLight.intensity=0.05;
-  renderer.toneMappingExposure=1.04;
+  sun.intensity=0.22*(isStorm?0.55:1.0);
+  fillLight.color.setHex(0x2d486e);
+  fillLight.intensity=0.18;
+  bounceLight.color.setHex(0x3b2f24);
+  bounceLight.intensity=0.14;
+  renderer.toneMappingExposure=1.14;
   targetStreetFactor=1.0;
   if(autoLights)headlights=true;
  }
@@ -12699,7 +12723,7 @@ function applyEnvironment(autoLights=false){
  if(typeof updateSceneEnvironmentIBL==="function"&&iblKey!==lastIBLKey){
   lastIBLKey=iblKey;
   if(timeOfDay==="night"){
-   updateSceneEnvironmentIBL("#040914","#0c182c","#142030",0.58);
+   updateSceneEnvironmentIBL("#081224","#162844","#1e293b",0.72);
   }else if(timeOfDay==="evening"){
    updateSceneEnvironmentIBL("#2c2548","#a6534b","#d98f55",0.88);
   }else if(isStorm){
@@ -12731,7 +12755,7 @@ function applyEnvironment(autoLights=false){
  }
  if(window.colorGradePass){
   const u=window.colorGradePass.uniforms;
-  u.uContrast.value=timeOfDay==="night"?1.10:(timeOfDay==="evening"?1.08:1.06);
+  u.uContrast.value=timeOfDay==="night"?1.04:(timeOfDay==="evening"?1.08:1.06);
   u.uSaturation.value=isStorm?0.92:(timeOfDay==="evening"?1.08:(timeOfDay==="night"?0.98:1.05));
   if(timeOfDay==="evening")u.uTint.value.set(1.04,0.99,0.93);
   else if(timeOfDay==="night"||isStorm)u.uTint.value.set(0.93,0.97,1.04);
@@ -15631,7 +15655,7 @@ function applyGraphics(){
  renderer.shadowMap.autoUpdate=(graphicsQuality==="high"||graphicsQuality==="ultra");
  if(shadowsOn)renderer.shadowMap.needsUpdate=true;
  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
- sun.castShadow=shadowsOn;
+ sun.castShadow=shadowsOn&&(timeOfDay!=="night");
 
  sun.shadow.radius=graphicsQuality==="ultra"?2.0:(graphicsQuality==="high"?2.2:2.6);
  sun.shadow.bias=graphicsQuality==="ultra"?-0.00028:(graphicsQuality==="high"?-0.00035:-0.00055);
@@ -15658,7 +15682,7 @@ function applyGraphics(){
   bloomPass.enabled=allowBloom;
   const maxBloom=graphicsQuality==="ultra"?0.26:(graphicsQuality==="high"?0.19:0.10);
   bloomPass.strength=!allowBloom?0.0:(streetLightFactor*maxBloom);
-  bloomPass.threshold=0.95;
+  bloomPass.threshold=0.88;
  }
  if(window.colorGradePass){
   window.colorGradePass.enabled=(graphicsQuality==="high"||graphicsQuality==="ultra");
@@ -17644,7 +17668,11 @@ float streakX = sin(vUltraWorldPos.x * 1.45) * 0.5 + 0.5;
 float streakZ = ultraNoise2D(vec2(vUltraWorldPos.x * 0.25, vUltraWorldPos.z * 0.045 + uTime * 0.12));
 float neonGlint = smoothstep(0.66, 0.95, streakX * streakZ) * uWetness * uNightFactor;
 vec3 lampReflCol = mix(vec3(1.0, 0.72, 0.28), vec3(0.45, 0.82, 1.0), step(0.55, ultraNoise2D(vUltraWorldPos.xz * 0.08)));
-diffuseColor.rgb += lampReflCol * neonGlint * 0.48;`
+diffuseColor.rgb += lampReflCol * neonGlint * 0.48;
+float streetCycle = abs(fract(vUltraWorldPos.z / 44.0) - 0.5) * 2.0;
+float streetSpread = smoothstep(1.0, 0.08, streetCycle) * uNightFactor;
+float wetStreak = smoothstep(0.55, 0.98, 1.0 - streetCycle) * uWetness * uNightFactor;
+diffuseColor.rgb += vec3(0.11, 0.085, 0.055) * streetSpread + vec3(0.22, 0.16, 0.09) * wetStreak;`
    )
    .replace(
     "#include <roughnessmap_fragment>",
@@ -19893,7 +19921,7 @@ function updatePassengerSystem(){
 }
 
 function updatePooledStreetLights(){
- const activeLights=graphicsQuality==="low"?0:(graphicsQuality==="medium"?1:(graphicsQuality==="high"?2:3));
+ const activeLights=graphicsQuality==="low"?0:(graphicsQuality==="medium"?1:2);
  if(activeLights===0||streetLightFactor<=0.02||streetLightAnchors.length===0){
   for(const pl of streetPointLightPool){
    pl.intensity=0;
@@ -19937,7 +19965,7 @@ function updatePooledStreetLights(){
   const pl=streetPointLightPool[k];
   const a=k<activeLights?best[k]:null;
   if(a){
-   const distFade=THREE.MathUtils.clamp(1-Math.sqrt(bestD[k])/68,0,1);
+   const distFade=THREE.MathUtils.clamp(1-Math.sqrt(bestD[k])/82,0,1);
    pl.position.set(a.x,a.y,a.z);
    pl.intensity=streetLightFactor*28.0*rainBoost*distFade;
    pl.visible=pl.intensity>0.05;
@@ -20147,7 +20175,7 @@ function updateAutoEnvironment(dt){
  const iblKey=`auto_${elevBucket}_${weather}`;
  if(typeof updateSceneEnvironmentIBL==="function"&&iblKey!==lastIBLKey){
   lastIBLKey=iblKey;
-  if(elev<=-4)updateSceneEnvironmentIBL("#040914","#0c182c","#142030",0.58);
+  if(elev<=-4)updateSceneEnvironmentIBL("#081224","#162844","#1e293b",0.72);
   else if(elev<=12&&!isStorm)updateSceneEnvironmentIBL("#2c2548","#a6534b","#d98f55",0.88);
   else if(isStorm)updateSceneEnvironmentIBL("#2e3740","#4e5b66","#3a4248",0.64);
   else updateSceneEnvironmentIBL("#1d64b8","#78b5e8","#55644e",0.58);
@@ -31988,7 +32016,8 @@ registerFrameTicker(function updateTrafficNightHalos() {
   if (!c.group.userData.nightHaloAdded) attachTrafficNightHalo(c);
   if (c.nightHaloSprite) {
    const cMeters = Math.max(0, -(c.z || 0));
-   c.nightHaloSprite.visible = globalLowVis || isInKarnaphuliTunnel(cMeters);
+   const nearCam = Math.abs((c.z || 0) - player.position.z) < 130;
+   c.nightHaloSprite.visible = nearCam && (globalLowVis || isInKarnaphuliTunnel(cMeters));
   }
  }
 });
@@ -32014,6 +32043,9 @@ function applyHeadlightKelvinColor() {
   if (headLamps[i] && headLamps[i].color) {
    headLamps[i].color.setHex(preset.hex);
   }
+ }
+ if (headlightSpillLight && headlightSpillLight.color) {
+  headlightSpillLight.color.setHex(preset.hex);
  }
  for (let i = 0; i < headlightCones.length; i++) {
   if (headlightCones[i] && headlightCones[i].material && headlightCones[i].material.color) {
