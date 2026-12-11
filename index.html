@@ -12090,7 +12090,7 @@ function updateTraffic(dt){
   const beh=TRAFFIC_BEHAVIORS[car.type]||TRAFFIC_BEHAVIORS.CAR;
   const distToPlayerZ=Math.abs(car.z-player.position.z);
   const runFullAi=(distToPlayerZ<=260)||((idx+updateTraffic._aiTick)%3===0)||car.isPolice;
-  let target=car._cachedTarget??car.baseSpeed;
+  let target=car.baseSpeed;
   const carMeters=Math.max(0,-car.z);
   const fZoneCar=getFlyoverZone(carMeters);
   const deckYCar=getFlyoverDeckY(carMeters);
@@ -12406,11 +12406,12 @@ function updateTraffic(dt){
    car.indicatorRight.visible=false;
   }
 
-  // Stuck-vehicle recovery when blocked outside signals/railways/checkpoints
-  if(runFullAi&&!nearSignalZone&&!car.isPolice&&!carOnFlyover&&car.suddenStopTimer<=0){
+  // Stuck-vehicle recovery when blocked outside red signals/railways/checkpoints
+  const blockedByRedOrRail=nearSignalZone&&trafficSignals.some(s=>Math.abs(s.worldMeters-carMeters)<55&&getTrafficSignalPhase(s.worldMeters)!=="green");
+  if(runFullAi&&!blockedByRedOrRail&&!car.isPolice&&!carOnFlyover&&car.suddenStopTimer<=0){
    if(car.speed<1.2&&leadVehicle&&leadVehicle.speed<1.2&&leadAheadDist<10){
     car.stuckTimer=(car.stuckTimer||0)+dt;
-    if(car.stuckTimer>6.5){
+    if(car.stuckTimer>4.5){
      const lanes=getTrafficLanes(car.direction,false,carMeters);
      const altLane=lanes.find(l=>Math.abs(l-car.laneOffset)>1.5&&isLaneSafeForChange(car,l,false,carMeters));
      if(altLane!==undefined){
@@ -12514,7 +12515,7 @@ function updateTraffic(dt){
   car.worldZPos=car.z-car.laneOffset*Math.sin(carRoadAngle);
   car.y=baseRoadY+(newOnFlyover?getFlyoverDeckY(newCarMeters):0);
 
-  if(!car.isPolice&&Math.sign(car.laneOffset)!==Math.sign(car.direction)){
+  if(!car.isPolice&&!car.wrongWayMarket&&Math.sign(car.laneOffset)!==Math.sign(car.direction)){
    const fixedLane=pickPreferredLane(car.type,car.direction,newOnFlyover,newCarMeters);
    car.laneOffset=fixedLane;
    car.targetLaneOffset=fixedLane;
@@ -12559,19 +12560,21 @@ function updateTraffic(dt){
    const sinA=Math.sin(carRoadAngle);
    const localX=dx*cosA-dz*sinA;
    const localZ=dx*sinA+dz*cosA;
-   const minX=car.width/2+playerHalfW;
-   const minZ=car.length/2+playerHalfL;
+   // Visual/mirror clearance margin so slight-gap overtaking never triggers phantom collisions
+   const minX=Math.max(0.55,car.width/2+playerHalfW-0.22);
+   const minZ=Math.max(0.90,car.length/2+playerHalfL-0.28);
 
    if(Math.abs(localX)<minX&&Math.abs(localZ)<minZ){
     const overlapX=minX-Math.abs(localX);
     const overlapZ=minZ-Math.abs(localZ);
+    const isLightSideBrush=(overlapX<overlapZ&&overlapX<0.14);
     if(overlapX<overlapZ){
      const pushSign=localX>=0?1:-1;
-     const pushLat=Math.min(overlapX+0.08,2.2);
+     const pushLat=Math.min(overlapX+(isLightSideBrush?0.02:0.08),2.2);
      worldX+=cosA*pushSign*pushLat;
      worldZ-=sinA*pushSign*pushLat;
      roadOffset+=pushSign*pushLat;
-     lateralVel=THREE.MathUtils.clamp(lateralVel+pushSign*3.2,-6.0,6.0);
+     lateralVel=THREE.MathUtils.clamp(lateralVel+pushSign*(isLightSideBrush?1.2:3.2),-6.0,6.0);
      velocityX=lateralVel;
      player.position.x=worldX;
      player.position.z=worldZ;
@@ -12593,7 +12596,7 @@ function updateTraffic(dt){
     }
 
     const relSpeed=Math.abs(speed-car.speed*3.6*(-car.direction));
-    if(relSpeed>12&&performance.now()-lastCollision>750){
+    if(!isLightSideBrush&&relSpeed>15&&performance.now()-lastCollision>750){
      handleCollision(relSpeed,car.x,car.z);
     }
    }
@@ -12897,7 +12900,45 @@ function triggerHornReaction(){
    ========================================================= */
 
 const particlePool=[];
-const MAX_POOLED_PARTICLES=90;
+const smokeSpritePool=[];
+const MAX_POOLED_PARTICLES=120;
+let _softSmokeTex=null;
+
+function getSoftSmokeTexture(){
+ if(_softSmokeTex)return _softSmokeTex;
+ const c=document.createElement("canvas");
+ c.width=64;c.height=64;
+ const ctx=c.getContext("2d");
+ const g=ctx.createRadialGradient(32,32,2,32,32,30);
+ g.addColorStop(0,"rgba(255,255,255,0.95)");
+ g.addColorStop(0.38,"rgba(245,248,252,0.62)");
+ g.addColorStop(0.72,"rgba(220,228,238,0.22)");
+ g.addColorStop(1,"rgba(200,210,220,0)");
+ ctx.fillStyle=g;
+ ctx.fillRect(0,0,64,64);
+ _softSmokeTex=new THREE.CanvasTexture(c);
+ return _softSmokeTex;
+}
+
+function acquireSmokeSprite(colorHex=0xeef2f6,opacity=0.55){
+ let sp=smokeSpritePool.pop();
+ if(!sp){
+  const mat=new THREE.SpriteMaterial({
+   map:getSoftSmokeTexture(),
+   color:colorHex,
+   transparent:true,
+   opacity:opacity,
+   depthWrite:false
+  });
+  sp=new THREE.Sprite(mat);
+ }else{
+  sp.material.color.setHex(colorHex);
+  sp.material.opacity=opacity;
+ }
+ sp.visible=true;
+ if(!sp.parent)scene.add(sp);
+ return sp;
+}
 
 function acquireParticleMesh(mat){
  let mesh=particlePool.pop();
@@ -12914,7 +12955,16 @@ function acquireParticleMesh(mat){
 }
 
 function releaseParticleMesh(mesh){
+ if(!mesh)return;
  mesh.visible=false;
+ if(mesh.isSprite){
+  if(smokeSpritePool.length<MAX_POOLED_PARTICLES){
+   smokeSpritePool.push(mesh);
+  }else if(mesh.parent){
+   scene.remove(mesh);
+  }
+  return;
+ }
  mesh.rotation.set(0,0,0);
  if(particlePool.length<MAX_POOLED_PARTICLES){
   particlePool.push(mesh);
@@ -12926,51 +12976,69 @@ function releaseParticleMesh(mesh){
 function spawnImpactParticles(x,z,count=18,isSpark=true){
  for(let i=0;i<count;i++){
   if(particles.length>=MAX_POOLED_PARTICLES)break;
-  const mat=isSpark?M.amber:M.sidewalk;
-  const mesh=acquireParticleMesh(mat);
-  const sc=isSpark?0.12:0.18;
-  mesh.scale.set(sc,sc,sc);
-  mesh.position.set(x+(Math.random()-.5)*1.2,playerY+0.8+Math.random()*0.7,z+(Math.random()-.5)*1.2);
-  particles.push({
-   mesh,
-   vx:(Math.random()-.5)*14,
-   vy:3+Math.random()*7,
-   vz:(Math.random()-.5)*14,
-   life:0.45+Math.random()*0.35
-  });
+  if(isSpark){
+   const sp=acquireSmokeSprite(Math.random()>0.35?0xffb703:0xfb5607,0.92);
+   const sc=0.22+Math.random()*0.18;
+   sp.scale.set(sc,sc,1);
+   sp.position.set(x+(Math.random()-.5)*1.2,playerY+0.75+Math.random()*0.6,z+(Math.random()-.5)*1.2);
+   particles.push({
+    mesh:sp,isSprite:true,
+    vx:(Math.random()-.5)*13,
+    vy:2.8+Math.random()*6.5,
+    vz:(Math.random()-.5)*13,
+    gravity:16,growRate:-0.4,
+    startOpacity:0.92,life:0.32+Math.random()*0.22,maxLife:0.54
+   });
+  }else{
+   const dust=acquireSmokeSprite(0xb5a68e,0.48);
+   const sc=0.55+Math.random()*0.4;
+   dust.scale.set(sc,sc,1);
+   dust.position.set(x+(Math.random()-.5)*1.4,playerY+0.45+Math.random()*0.5,z+(Math.random()-.5)*1.4);
+   particles.push({
+    mesh:dust,isSprite:true,
+    vx:(Math.random()-.5)*5,
+    vy:1.4+Math.random()*2.2,
+    vz:(Math.random()-.5)*5,
+    gravity:-1.2,growRate:1.6,
+    startOpacity:0.48,life:0.55+Math.random()*0.25,maxLife:0.80
+   });
+  }
  }
 }
 
 function spawnWaterSplash(x,z,count=6){
- if(particles.length>75)return;
+ if(particles.length>95)return;
  for(let i=0;i<count;i++){
   const isMud=(i%2===1);
-  const mesh=acquireParticleMesh(isMud?M.hillRockCut:M.headLampOn);
-  const sc=0.14+Math.random()*0.09;
-  mesh.scale.set(sc,sc*1.4,sc);
-  mesh.position.set(x+(Math.random()-.5)*1.7,playerY+0.25,z+(Math.random()-.5)*1.7);
+  const sp=acquireSmokeSprite(isMud?0x7c6850:0xdbeafe,isMud?0.52:0.45);
+  const sc=0.45+Math.random()*0.35;
+  sp.scale.set(sc,sc*1.15,1);
+  sp.position.set(x+(Math.random()-.5)*1.7,playerY+0.25,z+(Math.random()-.5)*1.7);
+  const l=0.32+Math.random()*0.18;
   particles.push({
-   mesh,
-   vx:(Math.random()-.5)*6.2,
-   vy:2.6+Math.random()*4.2,
-   vz:(Math.random()-.5)*3.0+Math.abs(speed)*0.08,
-   life:0.28+Math.random()*0.15
+   mesh:sp,isSprite:true,
+   vx:(Math.random()-.5)*5.2,
+   vy:2.4+Math.random()*3.4,
+   vz:(Math.random()-.5)*2.6+Math.abs(speed)*0.06,
+   gravity:9.5,growRate:1.3,
+   startOpacity:isMud?0.52:0.45,life:l,maxLife:l
   });
  }
 }
 
 function updateParticles(dt){
- if(nitroActive&&Math.abs(speed)>15&&particles.length<60){
-  for(const side of [-0.65,0.65]){
-   const mesh=acquireParticleMesh(M.headLampOn);
-   mesh.scale.set(0.11,0.11,0.22);
-   mesh.position.set(player.position.x+side,playerY+0.55,player.position.z+2.45);
+ if(nitroActive&&Math.abs(speed)>15&&particles.length<90){
+  const ang=player.rotation.y;
+  const rx=Math.cos(ang),rz=-Math.sin(ang);
+  const bx=Math.sin(ang)*2.35,bz=Math.cos(ang)*2.35;
+  for(const side of [-0.55,0.55]){
+   const fl=acquireSmokeSprite(Math.random()>0.4?0x38bdf8:0x93c5fd,0.75);
+   fl.scale.set(0.38,0.38,1);
+   fl.position.set(player.position.x+bx+rx*side,playerY+0.42,player.position.z+bz+rz*side);
    particles.push({
-    mesh,
-    vx:(Math.random()-.5)*1.2,
-    vy:0.4+Math.random()*0.8,
-    vz:6+Math.random()*4,
-    life:0.18
+    mesh:fl,isSprite:true,
+    vx:(Math.random()-.5)*0.9,vy:0.3+Math.random()*0.5,vz:4.5+Math.random()*3,
+    gravity:-0.5,growRate:0.8,startOpacity:0.75,life:0.16,maxLife:0.16
    });
   }
  }
@@ -12979,63 +13047,106 @@ function updateParticles(dt){
  const absSpdP=Math.abs(speed);
  const rwHalfP=getZoneRoadWidth(distance)*0.5;
  const onShoulderP=(!onFlyover&&!onExpresswayViaduct&&Math.abs(roadOffset)>rwHalfP-0.25);
- // Weather-reactive tire spray in rain & dry-shoulder dust (Phase 06-H/I, pooled)
- if(isWetNow&&absSpdP>28&&particles.length<72&&Math.random()<0.45){
+
+ // Realistic Volumetric Water Mist Spray in Rain & Dry-Shoulder Dust
+ if(isWetNow&&absSpdP>24&&particles.length<100&&Math.random()<0.65){
   const ang=player.rotation.y;
   const rx=Math.cos(ang),rz=-Math.sin(ang);
-  for(const side of [-0.92,0.92]){
-   const spray=acquireParticleMesh(M.headLampOn);
-   spray.scale.set(0.14,0.14,0.18);
-   spray.position.set(player.position.x+rx*side,playerY+0.18,player.position.z+rz*side+1.45);
-   particles.push({mesh:spray,vx:(Math.random()-.5)*2.4,vy:1.4+Math.random()*1.6,vz:3.2,life:0.20});
-  }
- }else if(onShoulderP&&!isWetNow&&absSpdP>20&&particles.length<72&&Math.random()<0.42){
-  const ang=player.rotation.y;
-  const rx=Math.cos(ang),rz=-Math.sin(ang);
-  const dust=acquireParticleMesh(M.sand);
-  dust.scale.set(0.24,0.18,0.24);
-  dust.position.set(player.position.x+rx*(roadOffset>0?0.9:-0.9),playerY+0.20,player.position.z+rz+1.4);
-  particles.push({mesh:dust,vx:(Math.random()-.5)*2.2,vy:1.1+Math.random()*1.1,vz:2.4,life:0.32});
- }
- const isSkidding=(driveMode==="drift"&&Math.abs(smoothSteer)>0.45&&Math.abs(speed)>42)||(braking&&Math.abs(speed)>58);
- if(isSkidding&&particles.length<75){
-  const ang=player.rotation.y;
-  const rx=Math.cos(ang),rz=-Math.sin(ang);
-  for(const side of [-0.95,0.95]){
-   const smoke=acquireParticleMesh(M.white);
-   smoke.scale.set(0.22,0.16,0.22);
-   smoke.position.set(player.position.x+rx*side,playerY+0.24,player.position.z+rz*side+1.5);
+  const rearZ=Math.cos(ang)*1.55,rearX=Math.sin(ang)*1.55;
+  for(const side of [-0.90,0.90]){
+   const spray=acquireSmokeSprite(0xdbeafe,0.34);
+   const sc=0.55+Math.min(0.45,absSpdP/260);
+   spray.scale.set(sc,sc,1);
+   spray.position.set(player.position.x+rearX+rx*side,playerY+0.22,player.position.z+rearZ+rz*side);
+   const lifeS=0.30+Math.random()*0.15;
    particles.push({
-    mesh:smoke,
-    vx:(Math.random()-.5)*1.8,
-    vy:0.9+Math.random()*0.9,
-    vz:2.0,
-    life:0.24
+    mesh:spray,isSprite:true,
+    vx:rx*side*0.6+(Math.random()-.5)*1.4,vy:1.1+Math.random()*1.1,vz:Math.cos(ang)*2.6,
+    gravity:1.8,growRate:2.2,startOpacity:0.34,life:lifeS,maxLife:lifeS
    });
+  }
+ }else if(onShoulderP&&!isWetNow&&absSpdP>18&&particles.length<100&&Math.random()<0.55){
+  const ang=player.rotation.y;
+  const rx=Math.cos(ang),rz=-Math.sin(ang);
+  const rearZ=Math.cos(ang)*1.5,rearX=Math.sin(ang)*1.5;
+  const dust=acquireSmokeSprite(0xc4b092,0.42);
+  dust.scale.set(0.65,0.65,1);
+  dust.position.set(player.position.x+rearX+rx*(roadOffset>0?0.9:-0.9),playerY+0.26,player.position.z+rearZ+rz*(roadOffset>0?0.9:-0.9));
+  particles.push({
+   mesh:dust,isSprite:true,
+   vx:(Math.random()-.5)*1.8,vy:0.9+Math.random()*0.9,vz:2.2,
+   gravity:-0.8,growRate:2.1,startOpacity:0.42,life:0.48,maxLife:0.48
+  });
+ }
+
+ // 3D Volumetric Realistic Brake & Drift Tire Smoke (no BoxGeometry!)
+ const isSkidding=(driveMode==="drift"&&Math.abs(smoothSteer)>0.42&&absSpdP>36)||(braking&&absSpdP>42)||(handbrake&&absSpdP>24);
+ if(isSkidding&&particles.length<105){
+  const ang=player.rotation.y;
+  const rx=Math.cos(ang),rz=-Math.sin(ang);
+  const rearX=Math.sin(ang)*1.55,rearZ=Math.cos(ang)*1.55;
+  for(const side of [-0.92,0.92]){
+   if(!isWetNow){
+    const smokeCol=(driveMode==="drift")?0xf1f5f9:0xe2e8f0;
+    const smoke=acquireSmokeSprite(smokeCol,0.48);
+    const baseSc=0.58+Math.random()*0.25;
+    smoke.scale.set(baseSc,baseSc,1);
+    smoke.position.set(player.position.x+rearX+rx*side+(Math.random()-.5)*0.18,playerY+0.26,player.position.z+rearZ+rz*side+(Math.random()-.5)*0.18);
+    const lSmoke=0.55+Math.random()*0.28;
+    particles.push({
+     mesh:smoke,isSprite:true,
+     vx:(Math.random()-.5)*1.4+rx*side*0.4,
+     vy:0.85+Math.random()*0.75,
+     vz:Math.cos(ang)*1.8+(Math.random()-.5)*1.2,
+     gravity:-1.1,growRate:2.6,
+     startOpacity:0.48,life:lSmoke,maxLife:lSmoke
+    });
+   }
    // Persistent dark tire skidmark decal on road
    const skid=acquireParticleMesh(M.black);
-   skid.scale.set(0.26,0.02,1.1);
+   skid.scale.set(0.24,0.02,1.05);
    skid.rotation.y=ang;
-   skid.position.set(player.position.x+rx*side,playerY+0.04,player.position.z+rz*side+1.3);
+   skid.position.set(player.position.x+rearX+rx*side,playerY+0.035,player.position.z+rearZ+rz*side);
    particles.push({
-    mesh:skid,vx:0,vy:0,vz:0,life:1.8,isDecal:true
+    mesh:skid,vx:0,vy:0,vz:0,life:1.7,isDecal:true
    });
   }
  }
 
- // Engine hood smoke/steam when vehicle damage > 60% or overheating (>= 114°C)
- if((damage>60||engineTemp>=114)&&particles.length<75&&Math.random()<0.38){
+ // Realistic Engine Hood Damage Smoke, Steam & Critical Sparks (no BoxGeometry!)
+ if((damage>55||engineTemp>=112)&&particles.length<108&&Math.random()<(damage>80?0.65:0.42)){
   const ang=player.rotation.y;
-  const smoke=acquireParticleMesh(damage>82?M.black:M.sidewalk);
-  smoke.scale.set(0.28,0.24,0.28);
-  smoke.position.set(player.position.x-Math.sin(ang)*1.7+(Math.random()-.5)*0.4,playerY+1.25,player.position.z-Math.cos(ang)*1.7);
+  const hoodX=player.position.x-Math.sin(ang)*1.65+(Math.random()-.5)*0.42;
+  const hoodZ=player.position.z-Math.cos(ang)*1.65+(Math.random()-.5)*0.42;
+  const smokeHex=damage>84?0x26292e:(damage>70?0x575d66:0xd1d5db);
+  const smokeOp=damage>84?0.66:(damage>70?0.52:0.40);
+  const smoke=acquireSmokeSprite(smokeHex,smokeOp);
+  const sc=0.62+Math.random()*0.32;
+  smoke.scale.set(sc,sc,1);
+  smoke.position.set(hoodX,playerY+1.22,hoodZ);
+  const lDmg=0.75+Math.random()*0.40;
   particles.push({
-   mesh:smoke,
-   vx:(Math.random()-.5)*1.2,
-   vy:2.2+Math.random()*1.4,
-   vz:(Math.random()-.5)*1.2,
-   life:0.55
+   mesh:smoke,isSprite:true,
+   vx:(Math.random()-.5)*1.1+Math.sin(ang)*(absSpdP*0.04),
+   vy:1.6+Math.random()*1.2,
+   vz:(Math.random()-.5)*1.1+Math.cos(ang)*(absSpdP*0.04),
+   gravity:-1.6,growRate:2.2,
+   startOpacity:smokeOp,life:lDmg,maxLife:lDmg
   });
+  // Orange-yellow ember sparks when damage > 78%
+  if(damage>78&&Math.random()<(damage>88?0.45:0.20)){
+   const ember=acquireSmokeSprite(Math.random()>0.4?0xff9e00:0xff4800,0.92);
+   ember.scale.set(0.20,0.20,1);
+   ember.position.set(hoodX,playerY+1.18,hoodZ);
+   particles.push({
+    mesh:ember,isSprite:true,
+    vx:(Math.random()-.5)*3.2,
+    vy:2.2+Math.random()*2.4,
+    vz:(Math.random()-.5)*3.2,
+    gravity:11.0,growRate:-0.5,
+    startOpacity:0.92,life:0.28+Math.random()*0.16,maxLife:0.44
+   });
+  }
  }
 
  for(let i=particles.length-1;i>=0;i--){
@@ -13048,6 +13159,16 @@ function updateParticles(dt){
   }
   if(p.isDecal){
    p.mesh.scale.z*=0.985;
+  }else if(p.isSprite){
+   p.vy-=(p.gravity??0)*dt;
+   p.mesh.position.x+=p.vx*dt;
+   p.mesh.position.y=Math.max(playerY+0.06,p.mesh.position.y+p.vy*dt);
+   p.mesh.position.z+=p.vz*dt;
+   const grow=1+(p.growRate??1.6)*dt;
+   p.mesh.scale.x=Math.max(0.05,p.mesh.scale.x*grow);
+   p.mesh.scale.y=Math.max(0.05,p.mesh.scale.y*grow);
+   const ratio=THREE.MathUtils.clamp(p.life/(p.maxLife||0.5),0,1);
+   p.mesh.material.opacity=(p.startOpacity??0.5)*ratio;
   }else{
    p.vy-=22*dt;
    p.mesh.position.x+=p.vx*dt;
@@ -13369,29 +13490,37 @@ function createRain(){
  rainCanvas.style.display="block";
 
  const baseCount=
-  graphicsQuality==="low"?250:
-  graphicsQuality==="medium"?500:
-  graphicsQuality==="high"?850:1200;
+  graphicsQuality==="low"?280:
+  graphicsQuality==="medium"?540:
+  graphicsQuality==="high"?900:1300;
 
- const count=(weather==="heavy_rain"||weather==="thunderstorm")?Math.round(baseCount*1.5):baseCount;
- const positions=new Float32Array(count*3);
+ const isStormW=(weather==="heavy_rain"||weather==="thunderstorm"||weather==="kalboishakhi");
+ const count=isStormW?Math.round(baseCount*1.45):baseCount;
+ const positions=new Float32Array(count*6);
+ const streakLen=isStormW?2.1:1.35;
+ const windSkew=(weather==="kalboishakhi")?1.35:(isStormW?0.65:0.18);
 
  for(let i=0;i<count;i++){
-  positions[i*3]=(Math.random()-.5)*80;
-  positions[i*3+1]=Math.random()*42;
-  positions[i*3+2]=-Math.random()*110;
+  const rx=(Math.random()-.5)*84;
+  const ry=Math.random()*42;
+  const rz=-Math.random()*110;
+  positions[i*6]=rx;
+  positions[i*6+1]=ry;
+  positions[i*6+2]=rz;
+  positions[i*6+3]=rx-windSkew;
+  positions[i*6+4]=ry-streakLen;
+  positions[i*6+5]=rz+0.45;
  }
 
  const geo=new THREE.BufferGeometry();
  geo.setAttribute("position",new THREE.BufferAttribute(positions,3));
 
- rainPoints=new THREE.Points(
+ rainPoints=new THREE.LineSegments(
   geo,
-  new THREE.PointsMaterial({
-   color:0xb8d4f0,
-   size:weather==="heavy_rain"||weather==="thunderstorm"?.16:.12,
+  new THREE.LineBasicMaterial({
+   color:weather==="kalboishakhi"?0xcbd5e1:0xc4dff7,
    transparent:true,
-   opacity:weather==="heavy_rain"||weather==="thunderstorm"?.78:.62
+   opacity:isStormW?0.62:0.46
   })
  );
 
@@ -13448,35 +13577,51 @@ function updateRain(dt){
   nextLightningTime-=dt;
   if(nextLightningTime<=0){
    lightningAlpha=1.0;
-   nextLightningTime=7+Math.random()*12;
+   nextLightningTime=(weather==="kalboishakhi"?5:7)+Math.random()*11;
    playThunderSound();
   }
   if(lightningAlpha>0){
-   lightningAlpha=Math.max(0,lightningAlpha-dt*3.5);
+   lightningAlpha=Math.max(0,lightningAlpha-dt*3.4);
    const baseH=Number.isFinite(window._baseHemiIntensity)?window._baseHemiIntensity:0.65;
-   hemi.intensity=baseH+lightningAlpha*2.4;
+   hemi.intensity=baseH+lightningAlpha*2.6;
+   if(typeof sun!=="undefined")sun.intensity=Math.max(sun.intensity,lightningAlpha*2.1);
   }
  }
  if(!rainPoints)return;
 
  const attr=rainPoints.geometry.attributes.position;
- const fallSpeed=(weather==="heavy_rain"||weather==="thunderstorm")?44:30;
+ const isStormW=(weather==="heavy_rain"||weather==="thunderstorm"||weather==="kalboishakhi");
+ const fallSpeed=isStormW?46:32;
+ const windVx=(weather==="kalboishakhi")?16.5:(isStormW?6.5:1.5);
+ const streakLen=isStormW?2.1:1.35;
+ const windSkew=(weather==="kalboishakhi")?1.35:(isStormW?0.65:0.18);
+ const forwardStreak=0.45+Math.min(1.6,Math.abs(speed)*0.012);
+ const dropCount=Math.floor(attr.count/2);
 
- for(let i=0;i<attr.count;i++){
-  attr.array[i*3+1]-=fallSpeed*dt;
-  attr.array[i*3+2]+=10*dt;
+ for(let i=0;i<dropCount;i++){
+  const idx=i*6;
+  let x=attr.array[idx]+windVx*dt;
+  let y=attr.array[idx+1]-fallSpeed*dt;
+  let z=attr.array[idx+2]+(10+Math.abs(speed)*0.12)*dt;
 
-  if(attr.array[i*3+1]<0){
-   attr.array[i*3+1]=38;
-   attr.array[i*3+2]=-Math.random()*110;
+  if(y<0||z>14||Math.abs(x)>46){
+   x=(Math.random()-.5)*84;
+   y=36+Math.random()*8;
+   z=-Math.random()*110;
   }
+  attr.array[idx]=x;
+  attr.array[idx+1]=y;
+  attr.array[idx+2]=z;
+  attr.array[idx+3]=x-windSkew;
+  attr.array[idx+4]=y-streakLen;
+  attr.array[idx+5]=z+forwardStreak;
  }
 
  attr.needsUpdate=true;
  rainPoints.position.set(player.position.x,playerY,player.position.z);
 
  const rainCanvas=$("rainOverlay");
- if(cameraMode===0&&!photoMode){
+ if(cameraMode!==0&&!photoMode&&!isStormW){
   rainCanvas.style.display="none";
   return;
  }
@@ -15166,9 +15311,15 @@ function updatePlayerStep(dt,isFinalStep){
   if(!activeBranch){
    if(prevBranch){
     showToast(`🛣️ REJOINED MAIN HIGHWAY FROM ${prevBranch.name}`);
-    const maxSafeMain=mainHalfW-0.5;
-    if(Math.abs(mainOffset)>maxSafeMain){
-     mainOffset=THREE.MathUtils.lerp(mainOffset,THREE.MathUtils.clamp(mainOffset,-maxSafeMain,maxSafeMain),0.35);
+    if(typeof ULTRA_ENGINE!=="undefined"){
+     ULTRA_ENGINE.branchExitGrace=1.45;
+    }
+   }
+   if(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.branchExitGrace>0){
+    ULTRA_ENGINE.branchExitGrace=Math.max(0,ULTRA_ENGINE.branchExitGrace-dt);
+    const safeMain=mainHalfW-1.1;
+    if(Math.abs(mainOffset)>safeMain){
+     mainOffset=THREE.MathUtils.lerp(mainOffset,THREE.MathUtils.clamp(mainOffset,-safeMain,safeMain),Math.min(1,dt*3.0));
     }
    }
    roadOffset=mainOffset;
@@ -15227,45 +15378,23 @@ function updatePlayerStep(dt,isFinalStep){
    showToast("ASCENDING FLYOVER RAMP ▲");
   }
  }else{
-  let enteredLoop=false;
-  if(typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"&&Math.abs(roadOffset)>3.0){
-   for(let li=0;li<DRIVABLE_FLYOVER_LOOPS.length;li++){
-    const lp=DRIVABLE_FLYOVER_LOOPS[li];
-    const inFwdMouth=(distance>=lp.mStart&&distance<=lp.mStart+65);
-    const inRevMouth=(lp.rejoinFlyover&&distance<=lp.mEnd&&distance>=lp.mEnd-65);
-    if(inFwdMouth||inRevMouth){
-     const lt=THREE.MathUtils.clamp((distance-lp.mStart)/Math.max(1,lp.mEnd-lp.mStart),0,1);
-     const cLat=lp.latFn(lt);
-     if(Math.sign(roadOffset)===Math.sign(cLat)&&Math.abs(roadOffset-cLat)<lp.width*0.62){
-      onFlyover=false;
-      ULTRA_ENGINE.activeLoopRamp=lp;
-      ULTRA_ENGINE.loopDeckY=lp.yFn(lt);
-      enteredLoop=true;
-      showToast(`🛣️ ${lp.name}`);
-      break;
-     }
+  if(deckY<=0.02){
+   onFlyover=false;
+  }else{
+   let atOpenMouth=false;
+   if(typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"){
+    for(let li=0;li<DRIVABLE_FLYOVER_LOOPS.length;li++){
+     const lp=DRIVABLE_FLYOVER_LOOPS[li];
+     const inFwd=(distance>=lp.mStart-4&&distance<=lp.mStart+65);
+     const inRev=(lp.rejoinFlyover&&distance>=lp.mEnd-65&&distance<=lp.mEnd+4);
+     if((inFwd||inRev)&&Math.sign(roadOffset)===Math.sign(lp.latFn(inRev?1:0))){atOpenMouth=true;break;}
     }
    }
-  }
-  if(!enteredLoop){
-   if(deckY<=0.02){
-    onFlyover=false;
-   }else{
-    let atOpenMouth=false;
-    if(typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"){
-     for(let li=0;li<DRIVABLE_FLYOVER_LOOPS.length;li++){
-      const lp=DRIVABLE_FLYOVER_LOOPS[li];
-      const inFwd=(distance>=lp.mStart-4&&distance<=lp.mStart+52);
-      const inRev=(lp.rejoinFlyover&&distance>=lp.mEnd-52&&distance<=lp.mEnd+4);
-      if((inFwd||inRev)&&Math.sign(roadOffset)===Math.sign(lp.latFn(inRev?1:0))){atOpenMouth=true;break;}
-     }
-    }
-    if(!atOpenMouth&&Math.abs(roadOffset)>flyHalfW){
-     roadOffset=Math.sign(roadOffset)*flyHalfW;
-     lateralVel*=0.2;
-     velocityX=lateralVel;
-     speed*=.98;
-    }
+   if(!atOpenMouth&&Math.abs(roadOffset)>flyHalfW){
+    roadOffset=Math.sign(roadOffset)*flyHalfW;
+    lateralVel*=0.2;
+    velocityX=lateralVel;
+    speed*=.98;
    }
   }
  }
@@ -15305,19 +15434,20 @@ function updatePlayerStep(dt,isFinalStep){
    handleCollision(Math.abs(speed)*0.55,mainFrame.cx,mainFrame.z);
   }
  }
- // Low loop ramp side wall protection when driving on ground road
+ // Low loop ramp side wall protection when driving on ground road (smooth push)
  if(!activeBranch&&!onFlyover&&!onExpresswayViaduct&&!activeLoopNow&&typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"){
   for(let li=0;li<DRIVABLE_FLYOVER_LOOPS.length;li++){
    const lp=DRIVABLE_FLYOVER_LOOPS[li];
    if(distance>=lp.mStart&&distance<=lp.mEnd){
     const lt=THREE.MathUtils.clamp((distance-lp.mStart)/Math.max(1,lp.mEnd-lp.mStart),0,1);
     const ly=lp.yFn(lt);
-    if(ly>0.45&&ly<=2.4){
+    if(ly>0.60&&ly<=2.35){
      const cLat=lp.latFn(lt);
-     const clearW=lp.width*0.5+playerVehicleDims.halfW+0.25;
-     if(Math.abs(roadOffset-cLat)<clearW){
-      roadOffset=cLat+(roadOffset>=cLat?clearW:-clearW);
-      lateralVel*=0.2;
+     const clearW=lp.width*0.5+playerVehicleDims.halfW+0.15;
+     if(Math.abs(roadOffset-cLat)<clearW-0.12){
+      const targetClear=cLat+(roadOffset>=cLat?clearW:-clearW);
+      roadOffset=THREE.MathUtils.lerp(roadOffset,targetClear,0.45);
+      lateralVel*=0.35;
       velocityX=lateralVel;
      }
     }
@@ -15423,10 +15553,12 @@ function updatePlayerStep(dt,isFinalStep){
  const nearExpRamp=(distance>=3690&&distance<=3860)||(distance>=6940&&distance<=7110);
  const expresswayExtra=(onExpresswayViaduct||nearExpRamp)?16.5:0;
  const loopExitGrace=(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.loopExitGrace>0)?ULTRA_ENGINE.loopExitGrace:0;
- const loopExtra=activeLoopNow?26.0:(loopExitGrace*12.0);
+ const branchExitGrace=(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.branchExitGrace>0)?ULTRA_ENGINE.branchExitGrace:0;
+ const loopExtra=activeLoopNow?28.0:(loopExitGrace*12.0);
+ const branchGraceExtra=branchExitGrace*9.5;
  const vehEdgePad=Math.min(0.6,playerVehicleDims.halfW*0.35);
- const leftLimit=activeRoadW/2+0.65-vehEdgePad+leftExtra+leftBranchMouthExtra+expresswayExtra+loopExtra;
- const roadLimit=activeRoadW/2+0.65-vehEdgePad+rightBranchMouthExtra+loopExtra;
+ const leftLimit=activeRoadW/2+0.65-vehEdgePad+leftExtra+leftBranchMouthExtra+expresswayExtra+loopExtra+branchGraceExtra;
+ const roadLimit=activeRoadW/2+0.65-vehEdgePad+rightBranchMouthExtra+loopExtra+branchGraceExtra;
  if(onExpresswayViaduct){
   const vCenter=getExpresswayLateralCenter(distance,activeRoadW);
   const vMin=vCenter-4.1,vMax=vCenter+4.1;
@@ -16549,6 +16681,19 @@ function clearDynamicHazards(){
  }
  if(typeof onExpresswayViaduct!=="undefined")onExpresswayViaduct=false;
  if(typeof expresswayTollTriggered!=="undefined")expresswayTollTriggered=false;
+ if(typeof activeBranch!=="undefined")activeBranch=null;
+ if(typeof ULTRA_ENGINE!=="undefined"){
+  ULTRA_ENGINE.activeLoopRamp=null;
+  ULTRA_ENGINE.loopDeckY=0;
+  ULTRA_ENGINE.loopExitGrace=0;
+  ULTRA_ENGINE.branchExitGrace=0;
+ }
+ if(typeof policeCarLights!=="undefined"){
+  for(let i=policeCarLights.length-1;i>=0;i--){
+   const p=policeCarLights[i];
+   if(!p||!p.blue||!p.blue.parent)policeCarLights.splice(i,1);
+  }
+ }
  if(typeof cuShuttleTrain!=="undefined"&&cuShuttleTrain)cuShuttleTrain.visible=false;
  if(typeof patengaJetGroup!=="undefined"&&patengaJetGroup)patengaJetGroup.visible=false;
 }
@@ -20548,32 +20693,39 @@ function updatePolicePursuit(dt){
    triggerEchallanPopup();
   }
  }
- // Physical 3D CMP Police Roadblock at >= 75% heat
+ // Physical 3D CMP Police Roadblock at >= 75% heat (clear drivable gap + exact per-barricade collision)
  const onExpOrLoopPol=onExpresswayViaduct||(typeof ULTRA_ENGINE!=="undefined"&&Boolean(ULTRA_ENGINE.activeLoopRamp));
  if(policeHeat>=75&&!onFlyover&&!onExpOrLoopPol&&!activeBranch&&!activeRoadblock){
   const rbM=distance+240;
   const rf=getRoadFrame(rbM);
+  const halfRb=getZoneRoadWidth(rbM)*0.5;
   const rbGroup=new THREE.Group();
   const gapSide=(Math.random()>0.5?1:-1);
-  for(const lat of [-8.5,-4.5,4.5,8.5]){
-   if(Math.sign(lat)===gapSide&&Math.abs(lat)>6.0)continue; // narrow escape gap on outer shoulder
-   addBox(rbGroup,2.8,1.05,0.65,M.policeBlue,lat,0.52,0);
-   addBox(rbGroup,2.85,0.22,0.68,M.white,lat,0.75,0);
+  // Place barricades only on the blocked side + inner lane, leaving a clean >= 4m gap on gapSide outer shoulder
+  const rawBarricades=gapSide>0?[-Math.min(7.4,halfRb-2.0),-3.6,1.2]:[-1.2,3.6,Math.min(7.4,halfRb-2.0)];
+  const barricadeLats=[];
+  for(const lat of rawBarricades){
+   if(Math.abs(lat)>halfRb-1.4)continue;
+   barricadeLats.push(lat);
+   addBox(rbGroup,2.6,1.05,0.65,M.policeBlue,lat,0.52,0);
+   addBox(rbGroup,2.65,0.22,0.68,M.white,lat,0.75,0);
    addCylinder(rbGroup,0.22,0.75,M.orangeCone,lat,0.38,0.9);
   }
-  const bL=addBox(rbGroup,0.4,0.18,0.24,M.policeBeaconBlue,-3.2,1.2,0);
-  const bR=addBox(rbGroup,0.4,0.18,0.24,M.policeBeaconRed,3.2,1.2,0);
+  const bL=addBox(rbGroup,0.4,0.18,0.24,M.policeBeaconBlue,barricadeLats[0]??-3.2,1.2,0);
+  const bR=addBox(rbGroup,0.4,0.18,0.24,M.policeBeaconRed,barricadeLats[barricadeLats.length-1]??3.2,1.2,0);
   policeCarLights.push({blue:bL,red:bR});
   rbGroup.position.set(rf.cx,rf.y,rf.z);
   rbGroup.rotation.y=rf.angle;
   scene.add(rbGroup);
-  activeRoadblock={group:rbGroup,meters:rbM,gapSide,hit:false};
-  showToast("🚧 CMP POLICE ROADBLOCK AHEAD • FIND THE SHOULDER GAP!");
+  activeRoadblock={group:rbGroup,meters:rbM,gapSide,barricadeLats,hit:false};
+  showToast(`🚧 CMP POLICE ROADBLOCK AHEAD • ${gapSide>0?"ডান":"বাম"} পাশের ফাঁকা দিয়ে যান!`);
  }
  if(activeRoadblock){
-  if(Math.abs(distance-activeRoadblock.meters)<2.6&&!onFlyover&&!onExpOrLoopPol&&!activeRoadblock.hit){
-   const inGap=(Math.sign(roadOffset)===activeRoadblock.gapSide&&Math.abs(roadOffset)>6.0);
-   if(!inGap){
+  if(Math.abs(distance-activeRoadblock.meters)<2.2&&!onFlyover&&!onExpOrLoopPol&&!activeRoadblock.hit){
+   const pHalfW=(playerVehicleDims&&playerVehicleDims.halfW)?playerVehicleDims.halfW:1.07;
+   const bLats=activeRoadblock.barricadeLats||[];
+   const hitAnyBarricade=bLats.some(bLat=>Math.abs(roadOffset-bLat)<(1.22+pHalfW*0.82));
+   if(hitAnyBarricade){
     activeRoadblock.hit=true;
     handleCollision(Math.abs(speed)*0.85+22,player.position.x,player.position.z);
     showToast("🚓 SMASHED THROUGH POLICE BARRICADE!");
@@ -22292,9 +22444,10 @@ function updateWindLeavesAndMist(dt){
 
  if((isSquall||nearWaterfall)&&windLeafParticles.length<42){
   const isMist=nearWaterfall&&!isSquall;
-  const m=acquireParticleMesh(isMist?M.white:(weather==="kalboishakhi"?M.krishnachuraTree:M.tree));
-  const sz=isMist?(0.45+Math.random()*0.4):(0.14+Math.random()*0.10);
-  m.scale.set(sz,isMist?sz*0.6:0.04,sz);
+  const m=isMist?acquireSmokeSprite(0xeef6ff,0.42):acquireParticleMesh(weather==="kalboishakhi"?M.krishnachuraTree:M.tree);
+  const sz=isMist?(1.1+Math.random()*0.9):(0.16+Math.random()*0.10);
+  if(isMist)m.scale.set(sz,sz,1);
+  else m.scale.set(sz,0.015,sz*0.55);
   m.position.set(
    player.position.x+(Math.random()-0.5)*34,
    playerY+(isMist?(1.2+Math.random()*5):(0.8+Math.random()*6)),
@@ -25363,88 +25516,119 @@ function updateChattogramDynamicEvents(dt) {
   }
  }
 
- // 3. Stalled Bus/Truck Outer-Lane Hazard with Warning Triangle
- if (!activeStalledHazard && !onFlyover && !onExpresswayViaduct && !(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp) && !activeBranch && now > nextStalledHazardTime && distance > 900 && !isSpecialZoneAt(distance + 220)) {
-  nextStalledHazardTime = now + 38000 + Math.random() * 20000;
-  const hazM = distance + 210;
-  const f = getRoadFrame(hazM);
-  const rw = getZoneRoadWidth(hazM);
-  const laneLat = (rw * 0.34);
+ // (Stalled hazard removed per user request)
 
-  const g = new THREE.Group();
-  addBox(g, 2.4, 2.2, 7.6, M.brickWall, 0, 1.35, 0);
-  addBox(g, 2.2, 0.9, 6.2, M.glass, 0, 1.85, -0.2);
-  for(const wx of [-1.2,1.2])for(const wz of [-2.4,2.4]){
-   const sw=new THREE.Mesh(cylGeo,rubber);
-   sw.scale.set(0.48,0.22,0.48);sw.rotation.z=Math.PI/2;sw.position.set(wx,0.48,wz);
-   g.add(sw);
-  }
-  addBox(g, 0.9, 0.8, 0.12, M.amber, 0, 0.55, 5.8);
-  const bL = addBox(g, 0.22, 0.18, 0.12, M.amber, -0.95, 0.95, 3.85);
-  const bR = addBox(g, 0.22, 0.18, 0.12, M.amber, 0.95, 0.95, 3.85);
-
-  const wx = f.cx + f.rightX * (-laneLat);
-  const wz = f.z + f.rightZ * (-laneLat);
-  g.position.set(wx, f.y, wz);
-  g.rotation.y = f.angle;
-  scene.add(g);
-
-  activeStalledHazard = {
-   group: g,
-   meters: hazM,
-   lat: -laneLat,
-   x: wx,
-   z: wz,
-   bL,
-   bR,
-   hit: false,
-   passed: false
-  };
-  showToast("⚠️ সামনে বাম লেনে একটি বিকল বাস দাঁড়িয়ে আছে! লেন পরিবর্তন করুন");
- }
-
- if (activeStalledHazard) {
-  const blink = Math.floor(now / 320) % 2 === 0;
-  activeStalledHazard.bL.visible = blink;
-  activeStalledHazard.bR.visible = blink;
-
-  if (!activeStalledHazard.hit && !onFlyover && !onExpresswayViaduct && !(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp) && !activeBranch && Math.hypot(player.position.x - activeStalledHazard.x, player.position.z - activeStalledHazard.z) < 3.6) {
-   activeStalledHazard.hit = true;
-   handleCollision(Math.abs(speed) * 0.7 + 18, activeStalledHazard.x, activeStalledHazard.z);
-   showToast("💥 বিকল গাড়িতে ধাক্কা লেগেছে!");
-  } else if (!activeStalledHazard.hit && !activeStalledHazard.passed && distance > activeStalledHazard.meters + 16) {
-   activeStalledHazard.passed = true;
-   careerProfile.stalledHazardsPassed++;
-   coins += 90;
-   awardCareerXP(25, "সতর্ক ওভারটেক");
-   updateStats();
-  }
-
-  if (Math.abs(distance - activeStalledHazard.meters) > 290) {
-   disposeGroup(activeStalledHazard.group);
-   activeStalledHazard = null;
-  }
- }
-
- // 4. VIP / CMP Protocol Convoy Escort
+ // 4. VIP / CMP Protocol Convoy Escort (Realistic 3D Models + Player-Aware Braking)
  if (!activeVipConvoy && !onFlyover && !onExpresswayViaduct && !(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp) && !activeBranch && now > nextVipConvoyTime && distance > 1400 && distance < 130000) {
   nextVipConvoyTime = now + 52000 + Math.random() * 25000;
   const startM = Math.max(50, distance - 95);
   const f = getRoadFrame(startM);
-  const convoyLat = -5.6;
+  const rwStart = getZoneRoadWidth(startM);
+  // Pick a lane away from the player if possible so it approaches cleanly
+  const convoyLat = (Math.abs(roadOffset - (-5.6)) < 2.8 && rwStart >= 22) ? -9.0 : -5.6;
 
   const esc = new THREE.Group();
-  addBox(esc, 2.0, 0.8, 4.6, M.policeWhite, 0, 0.65, 0);
-  addBox(esc, 1.75, 0.68, 2.1, M.policeBlue, 0, 1.35, -0.1);
-  const pB = addBox(esc, 0.42, 0.18, 0.22, M.policeBeaconBlue, -0.42, 1.76, -0.1);
-  const pR = addBox(esc, 0.42, 0.18, 0.22, M.policeBeaconRed, 0.42, 1.76, -0.1);
-  addBox(esc, 2.15, 1.05, 4.9, M.black, 0, 0.85, 9.5);
-  addBox(esc, 1.90, 0.72, 2.6, M.glass, 0, 1.68, 9.4);
-  for(const wx of [-0.98,0.98])for(const wz of [-1.45,1.45,8.0,11.0]){
-   const vw=new THREE.Mesh(cylGeo,rubber);
-   vw.scale.set(0.38,0.18,0.38);vw.rotation.z=Math.PI/2;vw.position.set(wx,0.38,wz);
-   esc.add(vw);
+
+  // --- Lead Vehicle: Realistic CMP Police Escort Sedan (z = 0) ---
+  const leadCar = new THREE.Group();
+  const lw = 2.02, ll = 4.68;
+  const leadPaint = getTrafficPaintMat(0xf2f4f8, "gloss");
+  const leadStripe = getTrafficPaintMat(0x163d7a, "gloss");
+  const lBody = new THREE.Mesh(G.carBody, leadPaint);
+  lBody.scale.set(lw, 0.72, ll);
+  lBody.position.set(0, 0.22, 0);
+  lBody.castShadow = true; lBody.receiveShadow = true;
+  leadCar.add(lBody);
+  addBox(leadCar, lw * 0.66, 0.36, ll * 0.36, T.interiorMat, 0, 1.00, 0.08, false);
+  const lCabin = new THREE.Mesh(G.carCabin, T.realGlass);
+  lCabin.scale.set(lw * 0.86, 0.60, ll * 0.54);
+  lCabin.position.set(0, 0.84, 0.10);
+  leadCar.add(lCabin);
+  const lRoof = new THREE.Mesh(G.carRoof, leadStripe);
+  lRoof.scale.set(lw * 0.72, 0.07, ll * 0.30);
+  lRoof.position.set(0, 1.40, 0.12);
+  leadCar.add(lRoof);
+  for (const s of [-1, 1]) {
+   addBox(leadCar, 0.04, 0.46, 0.08, T.darkTrim, s * lw * 0.37, 1.13, 0.08, false);
+   const aPil = addBox(leadCar, 0.04, 0.54, 0.05, leadPaint, s * lw * 0.36, 1.11, -0.44, false);
+   aPil.rotation.x = -0.52;
+   const cPil = addBox(leadCar, 0.04, 0.52, 0.07, leadPaint, s * lw * 0.36, 1.11, 0.68, false);
+   cPil.rotation.x = 0.55;
+   const mir = new THREE.Mesh(G.mirror, leadStripe);
+   mir.position.set(s * lw * 0.49, 0.94, -ll * 0.14);
+   leadCar.add(mir);
+   addBox(leadCar, 0.03, 0.10, ll * 0.58, leadStripe, s * lw * 0.495, 0.62, 0, false);
+   const ex = new THREE.Mesh(G.exhaust, T.chrome);
+   ex.position.set(s * lw * 0.28, 0.24, ll * 0.49);
+   leadCar.add(ex);
+   // Headlights & Taillights
+   addBox(leadCar, 0.30, 0.16, 0.08, M.trafficHead, s * lw * 0.34, 0.54, -ll * 0.50, false);
+   addBox(leadCar, 0.30, 0.16, 0.08, M.darkRed, s * lw * 0.34, 0.54, ll * 0.50, false);
+   // Alloy Wheels
+   for (const wz of [-ll * 0.31, ll * 0.31]) {
+    const wh = createTrafficWheel(0.35, 0.22, "alloy");
+    wh.position.set(s * lw * 0.48, 0.35, wz);
+    leadCar.add(wh);
+   }
   }
+  addBox(leadCar, lw * 0.86, 0.16, 0.14, T.bumperMat, 0, 0.32, -ll * 0.47, false);
+  addBox(leadCar, lw * 0.86, 0.16, 0.14, T.bumperMat, 0, 0.32, ll * 0.47, false);
+  addBox(leadCar, lw * 0.44, 0.15, 0.05, T.grilleDark, 0, 0.48, -ll * 0.495, false);
+  addBox(leadCar, lw * 0.46, 0.03, 0.06, T.chrome, 0, 0.53, -ll * 0.50, false);
+  // Roof Police Lightbar
+  addBox(leadCar, 1.12, 0.06, 0.24, T.darkTrim, 0, 1.46, 0.05, false);
+  const pB = addBox(leadCar, 0.42, 0.14, 0.20, M.policeBeaconBlue, -0.32, 1.54, 0.05, false);
+  const pR = addBox(leadCar, 0.42, 0.14, 0.20, M.policeBeaconRed, 0.32, 1.54, 0.05, false);
+  esc.add(leadCar);
+
+  // --- Trailing Vehicle: Realistic VIP Protocol Black SUV (z = 9.5) ---
+  const vipSuv = new THREE.Group();
+  const sw = 2.18, sh = 1.78, sl = 5.05;
+  const vipPaint = getTrafficPaintMat(0x10141c, "metallic");
+  const sBody = new THREE.Mesh(G.microbusBody, vipPaint);
+  sBody.scale.set(sw, sh * 0.86, sl);
+  sBody.position.set(0, 0.26, 0);
+  sBody.castShadow = true; sBody.receiveShadow = true;
+  vipSuv.add(sBody);
+  addBox(vipSuv, sw * 0.76, 0.46, sl * 0.62, T.interiorMat, 0, 1.24, 0.16, false);
+  addBox(vipSuv, sw * 0.84, 0.50, 0.06, T.realGlass, 0, 1.32, -sl * 0.44, false);
+  addBox(vipSuv, sw * 0.82, 0.42, 0.06, T.realGlass, 0, 1.30, sl * 0.47, false);
+  for (const s of [-1, 1]) {
+   for (let wi = 0; wi < 3; wi++) {
+    addBox(vipSuv, 0.04, 0.44, sl * 0.17, T.realGlass, s * sw * 0.485, 1.30, -0.60 + wi * 1.02, false);
+   }
+   addBox(vipSuv, 0.045, 0.48, 0.09, T.darkTrim, s * sw * 0.488, 1.30, -0.08, false);
+   addBox(vipSuv, 0.045, 0.48, 0.09, T.darkTrim, s * sw * 0.488, 1.30, 0.94, false);
+   const smir = new THREE.Mesh(G.mirror, vipPaint);
+   smir.position.set(s * sw * 0.52, 1.18, -sl * 0.34);
+   vipSuv.add(smir);
+   // Chrome Roof Rails & Running Boards
+   addBox(vipSuv, 0.05, 0.05, sl * 0.58, T.chrome, s * sw * 0.36, 1.76, 0.22, false);
+   addBox(vipSuv, 0.12, 0.05, sl * 0.52, T.darkTrim, s * sw * 0.49, 0.26, 0.05, false);
+   // Dual Exhaust
+   const sex = new THREE.Mesh(G.exhaust, T.chrome);
+   sex.position.set(s * sw * 0.30, 0.25, sl * 0.50);
+   vipSuv.add(sex);
+   // Headlights & Taillights
+   addBox(vipSuv, 0.34, 0.18, 0.08, M.trafficHead, s * sw * 0.35, 0.72, -sl * 0.50, false);
+   addBox(vipSuv, 0.34, 0.18, 0.08, M.darkRed, s * sw * 0.35, 0.74, sl * 0.50, false);
+   // VIP Alloy Wheels
+   for (const wz of [-sl * 0.32, sl * 0.32]) {
+    const swh = createTrafficWheel(0.38, 0.24, "alloy");
+    swh.position.set(s * sw * 0.48, 0.38, wz);
+    vipSuv.add(swh);
+   }
+  }
+  addBox(vipSuv, sw * 0.90, 0.18, 0.14, T.bumperMat, 0, 0.32, -sl * 0.48, false);
+  addBox(vipSuv, sw * 0.90, 0.18, 0.14, T.bumperMat, 0, 0.32, sl * 0.48, false);
+  addBox(vipSuv, sw * 0.50, 0.22, 0.05, T.chrome, 0, 0.68, -sl * 0.495, false);
+  // Protocol Hood Flagpoles (Bangladesh Flag Accent)
+  for (const s of [-1, 1]) {
+   addBox(vipSuv, 0.025, 0.38, 0.025, T.chrome, s * sw * 0.38, 1.08, -sl * 0.42, false);
+   addBox(vipSuv, 0.02, 0.14, 0.22, M.green, s * sw * 0.38, 1.22, -sl * 0.38, false);
+  }
+  vipSuv.position.set(0, 0, 9.5);
+  esc.add(vipSuv);
 
   const wx = f.cx + f.rightX * convoyLat;
   const wz = f.z + f.rightZ * convoyLat;
@@ -25494,16 +25678,7 @@ function updateChattogramDynamicEvents(dt) {
     }
    }
   }
-  if (activeStalledHazard) {
-   const shGap = activeStalledHazard.meters - activeVipConvoy.meters;
-   if (shGap > -10 && shGap < 38) {
-    if (Math.abs(activeStalledHazard.lat - desiredLat) < 2.6) {
-     blockedPrimary = true;
-     if (shGap > 0 && shGap < 16) desiredSpd = Math.min(desiredSpd, 4);
-    }
-    if (Math.abs(activeStalledHazard.lat - altVipLat) < 2.6) blockedAlt = true;
-   }
-  }
+
   if (railwayActive && railwayActive.state !== "idle" && railwayActive.state !== "clearing") {
    const rcGap = railwayActive.crossing.meters - activeVipConvoy.meters;
    if (rcGap > 0 && rcGap < 38) desiredSpd = Math.min(desiredSpd, rcGap < 12 ? 0 : 8);
@@ -25516,12 +25691,35 @@ function updateChattogramDynamicEvents(dt) {
    }
   }
 
+  // Player-aware braking & overtaking so VIP convoy never rear-ends the player
+  const pGapVip = distance - activeVipConvoy.meters;
+  const pSpdMs = Math.max(0, Math.abs(speed) / 3.6);
+  const pHalfWVip = (playerVehicleDims && playerVehicleDims.halfW) ? playerVehicleDims.halfW : 1.07;
+  if (pGapVip > -14 && pGapVip < 46 && !onFlyover && !onExpresswayViaduct && !(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp) && !activeBranch) {
+   if (Math.abs(roadOffset - desiredLat) < (pHalfWVip + 1.55)) {
+    blockedPrimary = true;
+    if (pGapVip > 0) {
+     const safePlayerSpd = pGapVip < 13 ? Math.max(0, pSpdMs - 3.5) : (pSpdMs + (pGapVip - 13) * 0.45);
+     desiredSpd = Math.min(desiredSpd, safePlayerSpd);
+    }
+   }
+   if (Math.abs(roadOffset - altVipLat) < (pHalfWVip + 1.55)) {
+    blockedAlt = true;
+    if (pGapVip > 0 && pGapVip < 22) {
+     const safeAltSpd = pGapVip < 13 ? Math.max(0, pSpdMs - 3.5) : (pSpdMs + (pGapVip - 13) * 0.45);
+     desiredSpd = Math.min(desiredSpd, safeAltSpd);
+    }
+   }
+  }
+
   if (blockedPrimary && !blockedAlt) {
    desiredLat = altVipLat;
-   desiredSpd = Math.max(desiredSpd, 16);
+   if (pGapVip <= 0 || pGapVip >= 26) {
+    desiredSpd = Math.max(desiredSpd, 16);
+   }
   }
   activeVipConvoy.lat = THREE.MathUtils.lerp(activeVipConvoy.lat, desiredLat, Math.min(1, dt * 3.2));
-  activeVipConvoy.speedMs = THREE.MathUtils.lerp(activeVipConvoy.speedMs, desiredSpd, Math.min(1, dt * (desiredSpd < activeVipConvoy.speedMs ? 6.5 : 2.8)));
+  activeVipConvoy.speedMs = THREE.MathUtils.lerp(activeVipConvoy.speedMs, desiredSpd, Math.min(1, dt * (desiredSpd < activeVipConvoy.speedMs ? 8.5 : 2.8)));
   activeVipConvoy.meters += activeVipConvoy.speedMs * dt;
 
   const cf = getRoadFrame(activeVipConvoy.meters);
@@ -25541,19 +25739,20 @@ function updateChattogramDynamicEvents(dt) {
    updateStats();
   }
   const hitLat = Math.abs(roadOffset - activeVipConvoy.lat);
-  const hitHalfW = 1.08 + (playerVehicleDims.halfW || 1.07);
-  const hitHalfL = 2.45 + (playerVehicleDims.halfL || 2.38);
+  const hitHalfW = 0.96 + (playerVehicleDims.halfW || 1.07);
+  const hitHalfL = 2.25 + (playerVehicleDims.halfL || 2.38);
   const hitTargetM = dToLead <= dToVipSuv ? activeVipConvoy.meters : (activeVipConvoy.meters - 9.5);
   if (!onFlyover && !onExpresswayViaduct && !(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp) && !activeBranch && Math.abs(hitTargetM - distance) < hitHalfL && hitLat < hitHalfW) {
    const pushDir = roadOffset >= activeVipConvoy.lat ? 1 : -1;
-   roadOffset = activeVipConvoy.lat + pushDir * (hitHalfW + 0.15);
+   roadOffset = activeVipConvoy.lat + pushDir * (hitHalfW + 0.12);
    worldX = cf.cx + cf.rightX * roadOffset;
    worldZ = cf.z + cf.rightZ * roadOffset;
    player.position.x = worldX;
    player.position.z = worldZ;
-   lateralVel *= 0.2;
-   if (now - lastCollision > 850) {
-    handleCollision(Math.abs(speed - activeVipConvoy.speedMs * 3.6) + 22, cx, cz);
+   lateralVel *= 0.25;
+   const vipRelSpd = Math.abs(speed - activeVipConvoy.speedMs * 3.6);
+   if (vipRelSpd > 10 && now - lastCollision > 850) {
+    handleCollision(vipRelSpd + 16, cx, cz);
     policeHeat = Math.min(100, policeHeat + 25);
    }
   }
@@ -26277,12 +26476,12 @@ function buildFlyoverLoopGroupGeometry(parent, startM, endM, chunkCenter, loopsS
  const deckMat = (weather === "rain" || weather === "heavy_rain" || weather === "thunderstorm" || weather === "kalboishakhi") ? M.wetRoad : M.flyoverAsphalt;
  for (const lp of loopsSubset) {
   if (endM < lp.mStart || startM > lp.mEnd) continue;
-  const segCount = 32;
+  const segCount = 48;
   const runPts = [];
   for (let i = 0; i <= segCount; i++) {
    const t = i / segCount;
    const m = THREE.MathUtils.lerp(lp.mStart, lp.mEnd, t);
-   if (m < startM - 24 || m > endM + 24) {
+   if (m < startM - 32 || m > endM + 32) {
     if (runPts.length >= 2) buildMergedLoopStrip(parent, runPts, lp.width, deckMat);
     runPts.length = 0;
     continue;
@@ -27553,12 +27752,14 @@ function updateDrivableFlyoverLoops(dt, fromPlayerStep) {
    const exitingEnd = distance > lp.mEnd;
    if (exitingEnd && lp.rejoinFlyover && getFlyoverDeckY(distance) > 1.0) {
     onFlyover = true;
+    const fHalfRejoin = (typeof getFlyoverWidth === "function" ? getFlyoverWidth(distance) : CONFIG.FLYOVER_WIDTH) * 0.5 - 1.2;
+    roadOffset = THREE.MathUtils.clamp(roadOffset, -fHalfRejoin, fHalfRejoin);
     showToast("🛣️ REJOINED MAIN FLYOVER");
    } else if (distance < lp.mStart && getFlyoverDeckY(distance) > 1.0) {
     onFlyover = true;
    } else {
     onFlyover = false;
-    ULTRA_ENGINE.loopExitGrace = 1.6;
+    ULTRA_ENGINE.loopExitGrace = 2.4;
     showToast("🛣️ MERGED TO GROUND HIGHWAY");
    }
    ULTRA_ENGINE.activeLoopRamp = null;
@@ -27569,18 +27770,18 @@ function updateDrivableFlyoverLoops(dt, fromPlayerStep) {
    const deckH = lp.yFn(t);
    ULTRA_ENGINE.loopDeckY = deckH;
 
-   // Smooth wall collision with tangent heading alignment (prevents wall nose-grinding)
-   const halfW = lp.width * 0.5 - playerVehicleDims.halfW * 0.75 - 0.35;
+   // Smooth wall collision with tangent heading alignment (prevents wall nose-grinding or snaps)
+   const halfW = lp.width * 0.5 - playerVehicleDims.halfW * 0.65 - 0.15;
    if (Math.abs(relLat - centerLat) > halfW) {
     const clampedLat = centerLat + Math.sign(relLat - centerLat) * halfW;
-    roadOffset = clampedLat;
-    lateralVel *= 0.25;
+    roadOffset = THREE.MathUtils.lerp(roadOffset, clampedLat, 0.55);
+    lateralVel *= 0.3;
     velocityX = lateralVel;
     const loopTan = getLoopTangentAngle(lp, distance);
     const wallAlign = Math.cos(carHeading - loopTan) >= 0 ? loopTan : (loopTan + Math.PI);
     const angDiff = Math.atan2(Math.sin(wallAlign - carHeading), Math.cos(wallAlign - carHeading));
-    carHeading += angDiff * 0.14;
-    speed *= 0.99;
+    carHeading += angDiff * 0.10;
+    speed *= 0.992;
    }
   }
  }
@@ -27916,8 +28117,8 @@ function updateBranchAndExpresswayTraffic(dt) {
    const cosA = Math.cos(ang), sinA = Math.sin(ang);
    const localX = dx * cosA - dz * sinA;
    const localZ = dx * sinA + dz * cosA;
-   const minX = (v.width || 2.0) * 0.5 + playerHalfW;
-   const minZ = (v.length || 4.4) * 0.5 + playerHalfL;
+   const minX = Math.max(0.55, (v.width || 2.0) * 0.5 + playerHalfW - 0.20);
+   const minZ = Math.max(0.90, (v.length || 4.4) * 0.5 + playerHalfL - 0.25);
    if (Math.abs(localX) < minX && Math.abs(localZ) < minZ && now - lastCollision > 850) {
     handleCollision(Math.abs(speed) + curSpd * 3.6, wx, wz);
    }
@@ -27985,8 +28186,8 @@ function updateBranchAndExpresswayTraffic(dt) {
    const cosA = Math.cos(f2.angle), sinA = Math.sin(f2.angle);
    const localX = dx * cosA - dz * sinA;
    const localZ = dx * sinA + dz * cosA;
-   const minX = (v.width || 2.0) * 0.5 + playerHalfW;
-   const minZ = (v.length || 4.4) * 0.5 + playerHalfL;
+   const minX = Math.max(0.55, (v.width || 2.0) * 0.5 + playerHalfW - 0.20);
+   const minZ = Math.max(0.90, (v.length || 4.4) * 0.5 + playerHalfL - 0.25);
    if (Math.abs(localX) < minX && Math.abs(localZ) < minZ && now - lastCollision > 850) {
     handleCollision(Math.abs(speed) + curSpd * 3.6, wx, wz);
    }
@@ -28054,9 +28255,15 @@ function updateBranchAndExpresswayTraffic(dt) {
   if (v.nightHaloSprite) v.nightHaloSprite.visible = lowVisBeam;
 
   if (typeof ULTRA_ENGINE !== "undefined" && ULTRA_ENGINE.activeLoopRamp === lp && Math.abs(playerY - wy) < 1.6) {
-   const distSq = (player.position.x - wx) ** 2 + (player.position.z - wz) ** 2;
-   if (distSq < 9.5 && now - lastCollision > 850) {
-    handleCollision(Math.abs(speed) + v.speed * 3.6, wx, wz);
+   const dx = player.position.x - wx;
+   const dz = player.position.z - wz;
+   const cosA = Math.cos(yaw), sinA = Math.sin(yaw);
+   const localX = dx * cosA - dz * sinA;
+   const localZ = dx * sinA + dz * cosA;
+   const minX = Math.max(0.55, (v.width || 2.0) * 0.5 + playerHalfW - 0.20);
+   const minZ = Math.max(0.90, (v.length || 4.4) * 0.5 + playerHalfL - 0.25);
+   if (Math.abs(localX) < minX && Math.abs(localZ) < minZ && now - lastCollision > 850) {
+    handleCollision(Math.abs(speed) + (v.curSpeed ?? v.speed) * 3.6, wx, wz);
    }
   }
  }
@@ -29203,20 +29410,21 @@ function updateDieselExhaustParticles(dt) {
 
  const ang = player.rotation.y;
  const hl = playerVehicleDims.halfL || 3.2;
- const smoke = acquireParticleMesh(M.black);
- const sz = 0.20 + Math.random() * 0.14;
- smoke.scale.set(sz, sz, sz);
+ const smoke = acquireSmokeSprite(0x2d3138, 0.52);
+ const sz = 0.48 + Math.random() * 0.28;
+ smoke.scale.set(sz, sz, 1);
  smoke.position.set(
   player.position.x + Math.sin(ang) * (hl + 0.2) - Math.cos(ang) * 0.55,
   playerY + 0.48,
   player.position.z + Math.cos(ang) * (hl + 0.2) + Math.sin(ang) * 0.55
  );
  particles.push({
-  mesh: smoke,
+  mesh: smoke, isSprite: true,
   vx: (Math.random() - 0.5) * 0.9,
-  vy: 1.4 + Math.random() * 0.8,
+  vy: 1.2 + Math.random() * 0.8,
   vz: (Math.random() - 0.5) * 0.9,
-  life: 0.45
+  gravity: -1.4, growRate: 2.1,
+  startOpacity: 0.52, life: 0.58, maxLife: 0.58
  });
 }
 
@@ -30171,15 +30379,16 @@ function updateTripMeterAndHillAssist(dt) {
   const rw = getZoneRoadWidth(101500);
   const kx = f.cx - f.rightX * (rw * 0.5 + 34);
   const kz = f.z - f.rightZ * (rw * 0.5 + 34);
-  const puff = acquireParticleMesh(M.sidewalk);
-  puff.scale.set(1.4, 1.1, 1.4);
+  const puff = acquireSmokeSprite(0x6b7280, 0.58);
+  puff.scale.set(2.4, 2.2, 1);
   puff.position.set(kx + (Math.random() - 0.5) * 0.8, f.y + 27.5, kz + (Math.random() - 0.5) * 0.8);
   particles.push({
-   mesh: puff,
+   mesh: puff, isSprite: true,
    vx: 1.8 + Math.random() * 1.2,
-   vy: 2.8 + Math.random() * 1.4,
+   vy: 2.6 + Math.random() * 1.4,
    vz: (Math.random() - 0.5) * 1.2,
-   life: 1.4
+   gravity: -1.2, growRate: 1.4,
+   startOpacity: 0.58, life: 1.6, maxLife: 1.6
   });
  }
 
