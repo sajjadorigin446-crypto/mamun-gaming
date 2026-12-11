@@ -1147,6 +1147,28 @@ input[type="range"]{min-height:32px;padding:4px 0;background:transparent;border:
  #driftComboPill{top:calc(max(8px,var(--sat)) + 178px)!important;font-size:9px!important;padding:3px 8px!important}
  #proTelemetryPanel{top:calc(max(8px,var(--sat)) + 272px)!important;left:max(6px,var(--sal))!important;min-width:128px!important;font-size:7.5px!important}
 }
+
+/* [Step 5] Minimalist Pro Drive / Clean HUD Mode ([U] key or button) */
+#cleanHudBtn{
+ position:fixed;top:10px;right:12px;z-index:950;
+ background:rgba(12,18,28,0.72);color:#e2e8f0;
+ border:1px solid rgba(255,255,255,0.18);border-radius:999px;
+ padding:5px 11px;font-size:10px;font-weight:800;letter-spacing:0.6px;
+ cursor:pointer;backdrop-filter:blur(6px);transition:all .2s ease;
+}
+#cleanHudBtn:hover{background:rgba(30,41,59,0.9);border-color:#7ee0a3;color:#7ee0a3;}
+body.clean-hud #hudRight,
+body.clean-hud #driverHudChip,
+body.clean-hud #missionBox,
+body.clean-hud #driveModeStrip,
+body.clean-hud #extras,
+body.clean-hud #mobileHint,
+body.clean-hud #liveFpsBadge,
+body.clean-hud #statsBox{
+ opacity:0 !important;pointer-events:none !important;transform:translateY(-6px);
+ transition:opacity .22s ease, transform .22s ease;
+}
+body.clean-hud #cleanHudBtn{background:rgba(16,185,129,0.22);border-color:#7ee0a3;color:#7ee0a3;}
 </style>
 </head>
 <body>
@@ -1631,7 +1653,8 @@ input[type="range"]{min-height:32px;padding:4px 0;background:transparent;border:
    </button>
   </div>
  </div>
- <div id="mobileHint">STEER • PEDALS • [Q/E] SIGNAL • [H] HORN</div>
+ <button id="cleanHudBtn" title="Toggle Minimalist Pro HUD [U]">👁 CLEAN HUD [U]</button>
+<div id="mobileHint">STEER • PEDALS • [Q/E] SIGNAL • [H] HORN</div>
 </div>
 
 <!-- PHOTO MODE CONTROLS -->
@@ -1860,6 +1883,7 @@ input[type="range"]{min-height:32px;padding:4px 0;background:transparent;border:
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.181.2/examples/jsm/"
  }
 }
+
 </script>
 
 <script>
@@ -3654,11 +3678,9 @@ if(rendererReady&&renderer&&renderer.domElement){
 }
 
 const rearCamera=new THREE.PerspectiveCamera(62,2.8,0.2,240);
-const rearMirrorRT=new THREE.WebGLRenderTarget(512,192,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
+const rearMirrorRT=new THREE.WebGLRenderTarget(320,120,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
 const rearMirrorMat=new THREE.MeshBasicMaterial({map:rearMirrorRT.texture});
-const carCubeRT=new THREE.WebGLCubeRenderTarget(256,{generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
-const carCubeCamera=new THREE.CubeCamera(0.6,420,carCubeRT);
-let cubeCamTick=0;
+// [Step 1 Cleanup] Removed unused carCubeRT/carCubeCamera to save VRAM
 let mirrorRenderTick=0;
 let shadowUpdateTick=0;
 let _mirrorRectCache=null;
@@ -3666,20 +3688,19 @@ let _lastMirrorShown=false;
 let glbReflectiveMats=[];
 function renderOnce(){
  if(rendererReady&&!webglContextLost&&renderer&&scene&&camera){
-  if((graphicsQuality==="medium"||graphicsQuality==="high")&&renderer.shadowMap.enabled){
-   shadowUpdateTick=(shadowUpdateTick+1)%2;
-   if(shadowUpdateTick===0)renderer.shadowMap.needsUpdate=true;
+  if(renderer.shadowMap.enabled){
+   if(graphicsQuality==="high"){
+    renderer.shadowMap.needsUpdate=true;
+   }else if(graphicsQuality==="medium"){
+    shadowUpdateTick=(shadowUpdateTick+1)%2;
+    if(shadowUpdateTick===0)renderer.shadowMap.needsUpdate=true;
+   }
   }
-  // Use lightweight scene IBL instead of expensive 6-pass CubeCamera re-renders
-  if(carPaint.envMap||glbReflectiveMats.some(gm=>gm.envMap)){
-   carPaint.envMap=null;
-   M.glass.envMap=null;
-   for(const gm of glbReflectiveMats)gm.envMap=null;
-  }
+  // [Step 1 Cleanup] Removed redundant per-frame envMap reset loop
   renderer.setScissorTest(false);
   renderer.setViewport(0,0,innerWidth,innerHeight);
-  // Direct hardware-MSAA render during day/high for razor-sharp clarity & 2x FPS; composer only on ultra night/evening
-  const useComposer=composer&&graphicsQuality==="ultra"&&(timeOfDay==="night"||timeOfDay==="evening");
+  // [Step 2] Run ColorGradeShader + ACES composer on Ultra during day, evening, and night
+  const useComposer=Boolean(composer&&graphicsQuality==="ultra");
   if(useComposer){
    composer.render();
   }else{
@@ -3692,7 +3713,7 @@ function renderOnce(){
   const mFrame=$("rearviewMirrorFrame");
   if(mFrame)mFrame.style.display=show2DMirror?"block":"none";
   if(use3DMirror||show2DMirror){
-   mirrorRenderTick=(mirrorRenderTick+1)%2;
+   mirrorRenderTick=(mirrorRenderTick+1)%3;
    const ang=player.rotation.y;
    const targetRearFar=graphicsQuality==="low"?110:(graphicsQuality==="medium"?150:(graphicsQuality==="high"?190:240));
    if(use3DMirror){
@@ -4981,7 +5002,7 @@ scene.add(player);
 const vehicleBody=new THREE.Group();
 player.add(vehicleBody);
 
-let carPaint=new THREE.MeshPhysicalMaterial({color:vehicles[0].color,roughness:0.20,metalness:0.48,clearcoat:0.88,clearcoatRoughness:0.08,ior:1.5,envMapIntensity:1.25});
+let carPaint=new THREE.MeshPhysicalMaterial({color:vehicles[0].color,roughness:0.16,metalness:0.54,clearcoat:1.0,clearcoatRoughness:0.06,envMapIntensity:1.45,clearcoatRoughness:0.08,ior:1.5,envMapIntensity:1.25});
 let chrome=new THREE.MeshStandardMaterial({color:0xd0d5da,roughness:0.14,metalness:0.92,envMapIntensity:1.35});
 let rubber=material(0x1a1c1f,.84,.02);
 let interiorMat=material(0x1e2024,.86,.04);
@@ -12261,14 +12282,14 @@ function updateTraffic(dt){
 
  for(let idx=0;idx<traffic.length;idx++){
   const car=traffic[idx];
-  if(idx>=activeLimit&&!car.isPolice){
+  const distToPlayerZ=Math.abs(car.z-player.position.z);
+  if(idx>=activeLimit&&!car.isPolice&&distToPlayerZ>160){
    car.group.visible=false;
    continue;
   }
   car.group.visible=true;
 
   const beh=TRAFFIC_BEHAVIORS[car.type]||TRAFFIC_BEHAVIORS.CAR;
-  const distToPlayerZ=Math.abs(car.z-player.position.z);
   const runFullAi=(distToPlayerZ<=260)||((idx+updateTraffic._aiTick)%3===0)||car.isPolice;
   let target=car.baseSpeed;
   const carMeters=Math.max(0,-car.z);
@@ -12521,6 +12542,10 @@ function updateTraffic(dt){
      const pTravelSame=(car.direction===travelDir);
      const pEffectiveSpd=pTravelSame?playerSpdMs:0;
      target=Math.min(target,pEffectiveSpd*pRatio);
+     if(longGap<10.5&&car.speed>6.5&&(!car._lastWarnHorn||nowMs-car._lastWarnHorn>5500)){
+      car._lastWarnHorn=nowMs;
+      if(Math.abs(car.z-player.position.z)<48)playVehicleTypeHorn(car.type,car.x,car.worldZPos??car.z);
+     }
     }
    }
   }
@@ -14232,12 +14257,39 @@ function initAudio(){
   engineFilter.Q.value=2.6;
   engineGain.gain.value=0;
 
+  // [Step 4 Audio] Warm harmonic saturation + tunnel acoustic echo
+  const engineShaper=audioContext.createWaveShaper();
+  const curve=new Float32Array(256);
+  for(let i=0;i<256;i++){
+   const x=(i*2)/256-1;
+   curve[i]=((3+2.2)*x*20*(Math.PI/180))/(Math.PI+2.2*Math.abs(x));
+  }
+  engineShaper.curve=curve;
+  engineShaper.oversample="2x";
+
+  window._tunnelEchoWet=audioContext.createGain();
+  window._tunnelEchoWet.gain.value=0;
+  const tunnelDelay=audioContext.createDelay(0.5);
+  tunnelDelay.delayTime.value=0.14;
+  const tunnelFeedback=audioContext.createGain();
+  tunnelFeedback.gain.value=0.38;
+  const tunnelLowpass=audioContext.createBiquadFilter();
+  tunnelLowpass.type="lowpass";
+  tunnelLowpass.frequency.value=1200;
+
   engineOsc1.connect(engineFilter);
   engineOsc2.connect(engineFilter);
   engineOsc3.connect(g3);g3.connect(engineFilter);
   engineOscSub.connect(gSub);gSub.connect(engineFilter);
-  engineFilter.connect(engineGain);
+  engineFilter.connect(engineShaper);
+  engineShaper.connect(engineGain);
   engineGain.connect(audioBuses.engine);
+  engineGain.connect(tunnelDelay);
+  tunnelDelay.connect(tunnelLowpass);
+  tunnelLowpass.connect(tunnelFeedback);
+  tunnelFeedback.connect(tunnelDelay);
+  tunnelLowpass.connect(window._tunnelEchoWet);
+  window._tunnelEchoWet.connect(audioBuses.engine);
 
   engineOsc1.start();
   engineOsc2.start();
@@ -14641,6 +14693,9 @@ function updateEngine(){
  const loadLevel=throttleInput*(isElectric?0.016:0.022)+(rpmNorm*0.020);
  const targetVol=engineAlive?(idleLevel+loadLevel)*sfxVolume:0;
  engineGain.gain.setTargetAtTime(targetVol,now,0.09);
+ if(window._tunnelEchoWet){
+  window._tunnelEchoWet.gain.setTargetAtTime(inTunnelAudio&&engineAlive?0.42:0.0,now,0.18);
+ }
 
  // 2. Vehicle Movement, Tire Rolling, Gravel, Wet Spray, Brake/Skid & Wind Audio
  const areaNow=getArea(distance);
@@ -15131,6 +15186,22 @@ function sanitizePhysicsState(){
  }
 }
 
+// [Step 3 Physics] Pacejka-inspired lateral tire curve & 4-wheel spring-damper state
+const _wheelSusp = {
+ fl: { comp: 0, vel: 0 },
+ fr: { comp: 0, vel: 0 },
+ rl: { comp: 0, vel: 0 },
+ rr: { comp: 0, vel: 0 }
+};
+function computePacejkaSlipFactor(slipAngleRad, peakGrip, isRear, isDriftMode) {
+ const B = isDriftMode ? 6.2 : (isRear ? 8.8 : 10.2);
+ const C = 1.42;
+ const E = isDriftMode ? 0.65 : 0.45;
+ const x = B * slipAngleRad;
+ const curve = Math.sin(C * Math.atan(x - E * (x - Math.atan(x))));
+ return peakGrip * curve;
+}
+
 function updatePlayer(frameDt){
  if(!Number.isFinite(frameDt)||frameDt<=0)return;
  const clampedFrameDt=Math.min(frameDt,0.05);
@@ -15478,9 +15549,16 @@ function updatePlayerStep(dt,isFinalStep){
  if(carHeading>Math.PI)carHeading-=Math.PI*2;
  if(carHeading<-Math.PI)carHeading+=Math.PI*2;
 
- const latAuthority=(driveMode==="drift"?0.92:0.16)*(1+handbrakeSlip*0.9)/(vehicle.latStiff||1.0);
- const targetLatVel=latAuthority*ms*Math.sin(-carYawOffset*0.5);
- const latRecoverRate=handbrake?vehicle.driftSlide:Math.min(0.025,vehicle.driftSlide);
+ // [Step 3] Aerodynamic downforce + Pacejka progressive tire slip
+ const aeroDownforce=1.0+Math.min(0.28,(ms*ms)*0.00014);
+ const rearLoadBias=THREE.MathUtils.clamp(1.0-frontLoadBias,0.34,0.62);
+ const effectiveRearGrip=gripFactor*aeroDownforce*(0.85+rearLoadBias*0.30)*(1-handbrakeSlip*0.65);
+ const slipAngle=THREE.MathUtils.clamp(-carYawOffset*0.65-(lateralVel/Math.max(5.0,Math.abs(ms)+2.0))*0.35,-0.55,0.55);
+ const pacejkaForce=computePacejkaSlipFactor(slipAngle,effectiveRearGrip,true,driveMode==="drift");
+ const latAuthority=(driveMode==="drift"?0.94:0.20)*(1+handbrakeSlip*0.95)/(vehicle.latStiff||1.0);
+ const targetLatVel=latAuthority*ms*pacejkaForce;
+ const gripRecovery=THREE.MathUtils.clamp(effectiveRearGrip,0.35,1.25);
+ const latRecoverRate=handbrake?vehicle.driftSlide:Math.min(0.032,vehicle.driftSlide/Math.max(0.65,gripRecovery));
  lateralVel=THREE.MathUtils.lerp(lateralVel,targetLatVel,1-Math.pow(latRecoverRate,dt));
 
  const prevDist=distance;
@@ -15914,12 +15992,33 @@ function updatePlayerStep(dt,isFinalStep){
   carHeading+=(Math.random()-0.5)*0.035;
   if(isWet)carDirt=Math.min(100,carDirt+2.5);
  }
+ // [Step 3] 4-Corner Independent Spring-Damper Suspension (FL, FR, RL, RR)
  const suspHealthMult=0.6+0.4*(componentHealth.suspension/100);
- suspVelocity+=(-suspCompression*(vehicle.suspStiff||38)*suspHealthMult-suspVelocity*(vehicle.suspDamp||7.5))*dt;
+ const kStiff=(vehicle.suspStiff||38)*suspHealthMult;
+ const cDamp=(vehicle.suspDamp||7.5);
+ const pitchLoad=THREE.MathUtils.clamp(-smoothLongG*0.045,-0.04,0.05);
+ const rollLoad=THREE.MathUtils.clamp(lateralG*0.042,-0.045,0.045);
+ const cornerTargets={
+  fl: THREE.MathUtils.clamp((flY-targetGroundY)*0.35+pitchLoad+rollLoad,-0.09,0.09),
+  fr: THREE.MathUtils.clamp((frY-targetGroundY)*0.35+pitchLoad-rollLoad,-0.09,0.09),
+  rl: THREE.MathUtils.clamp((rlY-targetGroundY)*0.35-pitchLoad+rollLoad,-0.09,0.09),
+  rr: THREE.MathUtils.clamp((rrY-targetGroundY)*0.35-pitchLoad-rollLoad,-0.09,0.09)
+ };
+ for(const key of ["fl","fr","rl","rr"]){
+  const ws=_wheelSusp[key];
+  const err=ws.comp-cornerTargets[key];
+  ws.vel+=(-err*kStiff-ws.vel*cDamp)*dt;
+  ws.comp=THREE.MathUtils.clamp(ws.comp+ws.vel*dt,-0.11,0.11);
+ }
+ const avg4Corner=(_wheelSusp.fl.comp+_wheelSusp.fr.comp+_wheelSusp.rl.comp+_wheelSusp.rr.comp)*0.25;
+ const suspPitchDelta=((_wheelSusp.rl.comp+_wheelSusp.rr.comp)-(_wheelSusp.fl.comp+_wheelSusp.fr.comp))*0.28;
+ const suspRollDelta=((_wheelSusp.fl.comp+_wheelSusp.rl.comp)-(_wheelSusp.fr.comp+_wheelSusp.rr.comp))*0.26;
+ suspVelocity+=(-suspCompression*kStiff-suspVelocity*cDamp)*dt;
  suspCompression=THREE.MathUtils.clamp(suspCompression+suspVelocity*dt,-0.12,0.14);
  const shoulderVib=onShoulder?(Math.sin(suspensionPhase*2.6)*0.014*Math.min(1,absSpdNow/40)):0;
- const roadRipple=(onElevatedSurface?0:Math.sin(suspensionPhase)*0.005*Math.min(absSpdNow/95,1))+shoulderVib+suspCompression+speedBumpLift;
- vehicleBody.rotation.x=THREE.MathUtils.lerp(vehicleBody.rotation.x,targetPitch,1-Math.pow(0.010,dt));
+ const roadRipple=(onElevatedSurface?0:Math.sin(suspensionPhase)*0.005*Math.min(absSpdNow/95,1))+shoulderVib+(suspCompression*0.65+avg4Corner*0.35)+speedBumpLift;
+ vehicleBody.rotation.x=THREE.MathUtils.lerp(vehicleBody.rotation.x,targetPitch+suspPitchDelta,1-Math.pow(0.010,dt));
+ vehicleBody.rotation.z=THREE.MathUtils.lerp(vehicleBody.rotation.z,carRoll+bikeLean+suspRollDelta,1-Math.pow(0.015,dt));
  vehicleBody.position.y=Math.max(-0.06,vehicle.rideHeight+roadRipple);
 
  for(const wheel of wheelMeshes){
@@ -19004,6 +19103,7 @@ if (uValleyFogDensity > 0.001) {
 function applyAllUltraShaders() {
  if (ULTRA_SHADERS.patched || typeof M === "undefined") return;
  ULTRA_SHADERS.patched = true;
+ const u = ULTRA_SHADERS.uniforms;
 
  enhanceRoadMaterialShader(M.roadVertexDry, true);
  enhanceRoadMaterialShader(M.roadVertexWet, true);
@@ -19450,7 +19550,7 @@ async function boot(){
   renderOnce();
 
   if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"||location.hostname==="127.0.0.1")){
-   navigator.serviceWorker.register("./sw.js").catch(()=>{});
+   if(location.protocol==="https:"||location.protocol==="http:")navigator.serviceWorker.register("./sw.js").catch(()=>{});
   }
   bootCompleted=true;
   setTimeout(()=>{
@@ -20971,69 +21071,470 @@ let railwayLastStart=-1000;
 let railwayTrainGroup=null;
 let railwayBellClock=0;
 
-function makeRailCoach(parent,isLocomotive,index){
- const car=new THREE.Group();
- const bodyLength=isLocomotive?13.5:13.0;
- const bodyHeight=isLocomotive?3.55:3.25;
- addBox(car,2.85,bodyHeight,bodyLength,M.trainGreen,0,2.05,0);
- addBox(car,2.9,.24,bodyLength*.98,M.trainRed,0,2.15,0);
- addBox(car,2.92,.12,bodyLength*.98,M.trainGold,0,1.68,0);
- // Barrel-vaulted curved train roof
- const roofCyl=new THREE.Mesh(new THREE.CylinderGeometry(1.42,1.42,bodyLength*0.97,14,1,false,-Math.PI*0.36,Math.PI*0.72),M.trainGreen);
- roofCyl.rotation.x=Math.PI/2;roofCyl.scale.set(1.0,1.0,0.42);
- roofCyl.position.set(0,bodyHeight+0.30,0);roofCyl.castShadow=true;car.add(roofCyl);
- if(!isLocomotive){
-  for(const vz of [-3.4,3.4]){
-   const acUnit=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.65,1.6,8),M.steel);
-   acUnit.rotation.x=Math.PI/2;acUnit.scale.set(1.2,1.0,0.28);
-   acUnit.position.set(0,bodyHeight+0.78,vz);car.add(acUnit);
+// [Step 7] Zero-Occlusion Ultra-3D Bangladesh Railway Class 3001 & Subarna Express (16-Coach)
+const _brTrainCache = { built: false };
+function ensureBRTrainCache() {
+ if (_brTrainCache.built) return _brTrainCache;
+ _brTrainCache.built = true;
+
+ // 1. Extruded Beveled Coach Shell (outer X = ±(1.42 + 0.04) = ±1.46)
+ const cW = 1.42, cH = 3.10, cBase = 1.02;
+ const coachShape = new THREE.Shape();
+ coachShape.moveTo(-cW * 0.94, cBase);
+ coachShape.lineTo(-cW, cBase + 0.30);
+ coachShape.lineTo(-cW, cBase + cH - 0.50);
+ coachShape.quadraticCurveTo(-cW, cBase + cH, -cW * 0.65, cBase + cH + 0.25);
+ coachShape.quadraticCurveTo(0, cBase + cH + 0.44, cW * 0.65, cBase + cH + 0.25);
+ coachShape.quadraticCurveTo(cW, cBase + cH, cW, cBase + cH - 0.50);
+ coachShape.lineTo(cW, cBase + 0.30);
+ coachShape.lineTo(cW * 0.94, cBase);
+ coachShape.closePath();
+
+ _brTrainCache.coachBodyGeo = new THREE.ExtrudeGeometry(coachShape, {
+  depth: 14.4, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.04, bevelSegments: 2, curveSegments: 8
+ });
+ _brTrainCache.coachBodyGeo.translate(0, 0, -7.2);
+ _brTrainCache.coachBodyGeo.computeVertexNormals();
+
+ // Curved White/Cream Barrel Roof Cap
+ const roofShape = new THREE.Shape();
+ roofShape.moveTo(-cW * 0.97, cBase + cH - 0.30);
+ roofShape.quadraticCurveTo(-cW * 0.72, cBase + cH + 0.28, 0, cBase + cH + 0.48);
+ roofShape.quadraticCurveTo(cW * 0.72, cBase + cH + 0.28, cW * 0.97, cBase + cH - 0.30);
+ roofShape.quadraticCurveTo(0, cBase + cH + 0.22, -cW * 0.97, cBase + cH - 0.30);
+ _brTrainCache.roofGeo = new THREE.ExtrudeGeometry(roofShape, {
+  depth: 14.3, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.03, bevelSegments: 2, curveSegments: 10
+ });
+ _brTrainCache.roofGeo.translate(0, 0, -7.15);
+
+ // 2. BR Class 3001 Locomotive: Wide Underframe Deck + Cab + Narrower Long Engine Hood
+ const cabW = 1.42, cabH = 3.20, cabBase = 1.05;
+ const cabShape = new THREE.Shape();
+ cabShape.moveTo(-cabW, cabBase);
+ cabShape.lineTo(-cabW, cabBase + cabH - 0.45);
+ cabShape.quadraticCurveTo(-cabW, cabBase + cabH, -cabW * 0.62, cabBase + cabH + 0.28);
+ cabShape.quadraticCurveTo(0, cabBase + cabH + 0.42, cabW * 0.62, cabBase + cabH + 0.28);
+ cabShape.quadraticCurveTo(cabW, cabBase + cabH, cabW, cabBase + cabH - 0.45);
+ cabShape.lineTo(cabW, cabBase);
+ cabShape.closePath();
+
+ _brTrainCache.locoCabGeo = new THREE.ExtrudeGeometry(cabShape, {
+  depth: 3.4, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.04, bevelSegments: 2, curveSegments: 8
+ });
+ _brTrainCache.locoCabGeo.translate(0, 0, 4.15); // z = 4.07 .. 7.63
+ _brTrainCache.locoCabGeo.computeVertexNormals();
+
+ // Narrower Diesel Long Hood (leaves side catwalk ledges visible!)
+ const hoodW = 1.12, hoodH = 2.95;
+ const hoodShape = new THREE.Shape();
+ hoodShape.moveTo(-hoodW, cabBase + 0.2);
+ hoodShape.lineTo(-hoodW, cabBase + hoodH - 0.25);
+ hoodShape.quadraticCurveTo(-hoodW, cabBase + hoodH, -hoodW * 0.6, cabBase + hoodH + 0.22);
+ hoodShape.quadraticCurveTo(0, cabBase + hoodH + 0.32, hoodW * 0.6, cabBase + hoodH + 0.22);
+ hoodShape.quadraticCurveTo(hoodW, cabBase + hoodH, hoodW, cabBase + hoodH - 0.25);
+ hoodShape.lineTo(hoodW, cabBase + 0.2);
+ hoodShape.closePath();
+
+ _brTrainCache.locoHoodGeo = new THREE.ExtrudeGeometry(hoodShape, {
+  depth: 11.4, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.04, bevelSegments: 2, curveSegments: 6
+ });
+ _brTrainCache.locoHoodGeo.translate(0, 0, -7.3); // z = -7.36 .. +4.16
+ _brTrainCache.locoHoodGeo.computeVertexNormals();
+
+ // Flanged Railway Wheel (LatheGeometry)
+ const wheelPts = [
+  new THREE.Vector2(0.06, -0.07),
+  new THREE.Vector2(0.41, -0.07),
+  new THREE.Vector2(0.41, 0.04),
+  new THREE.Vector2(0.48, 0.06),
+  new THREE.Vector2(0.48, 0.09),
+  new THREE.Vector2(0.14, 0.09),
+  new THREE.Vector2(0.06, 0.09)
+ ];
+ _brTrainCache.wheelGeo = new THREE.LatheGeometry(wheelPts, 16);
+ _brTrainCache.wheelGeo.rotateZ(Math.PI / 2);
+
+ // Air Horn (LatheGeometry)
+ const hornPts = [
+  new THREE.Vector2(0.04, 0),
+  new THREE.Vector2(0.04, 0.22),
+  new THREE.Vector2(0.09, 0.34),
+  new THREE.Vector2(0.12, 0.40),
+  new THREE.Vector2(0.09, 0.40)
+ ];
+ _brTrainCache.hornGeo = new THREE.LatheGeometry(hornPts, 10);
+ _brTrainCache.hornGeo.rotateX(Math.PI / 2);
+
+ // Curved MU Air-Brake Hose (TubeGeometry)
+ const hoseCurve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, 0, 0),
+  new THREE.Vector3(0.08, -0.26, 0.16),
+  new THREE.Vector3(0.18, -0.48, 0.08),
+  new THREE.Vector3(0.24, -0.35, -0.04)
+ ]);
+ _brTrainCache.hoseGeo = new THREE.TubeGeometry(hoseCurve, 10, 0.036, 6, false);
+
+ // Rounded-Corner Aluminum Window Frame + Glass + Middle Bar
+ const winShape = new THREE.Shape();
+ const ww = 0.64, wh = 0.43, wr = 0.09;
+ winShape.moveTo(-ww + wr, -wh);
+ winShape.lineTo(ww - wr, -wh);
+ winShape.quadraticCurveTo(ww, -wh, ww, -wh + wr);
+ winShape.lineTo(ww, wh - wr);
+ winShape.quadraticCurveTo(ww, wh, ww - wr, wh);
+ winShape.lineTo(-ww + wr, wh);
+ winShape.quadraticCurveTo(-ww, wh, -ww, wh - wr);
+ winShape.lineTo(-ww, -wh + wr);
+ winShape.quadraticCurveTo(-ww, -wh, -ww + wr, -wh);
+ _brTrainCache.winGlassGeo = new THREE.ShapeGeometry(winShape, 6);
+ _brTrainCache.winGlassGeo.rotateY(Math.PI / 2);
+
+ // Window Outer Aluminum Trim Ring
+ const frameShape = new THREE.Shape();
+ const fw = 0.69, fh = 0.48, fr = 0.11;
+ frameShape.moveTo(-fw + fr, -fh);
+ frameShape.lineTo(fw - fr, -fh);
+ frameShape.quadraticCurveTo(fw, -fh, fw, -fh + fr);
+ frameShape.lineTo(fw, fh - fr);
+ frameShape.quadraticCurveTo(fw, fh, fw - fr, fh);
+ frameShape.lineTo(-fw + fr, fh);
+ frameShape.quadraticCurveTo(-fw, fh, -fw, fh - fr);
+ frameShape.lineTo(-fw, -fh + fr);
+ frameShape.quadraticCurveTo(-fw, -fh, -fw + fr, -fh);
+ _brTrainCache.winFrameGeo = new THREE.ShapeGeometry(frameShape, 6);
+ _brTrainCache.winFrameGeo.rotateY(Math.PI / 2);
+
+ // Shared Materials
+ _brTrainCache.roofMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.40, metalness: 0.14 });
+ _brTrainCache.bogieMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.70, metalness: 0.55 });
+ _brTrainCache.steelMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.26, metalness: 0.86 });
+ _brTrainCache.redSkirtMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.36, metalness: 0.24 });
+ _brTrainCache.blueCabMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.32, metalness: 0.28 });
+ _brTrainCache.creamMat = new THREE.MeshStandardMaterial({ color: 0xf3d57a, roughness: 0.40, metalness: 0.15 });
+ _brTrainCache.glassMat = new THREE.MeshPhysicalMaterial({
+  color: 0x0b1322, roughness: 0.06, metalness: 0.18, clearcoat: 1.0, clearcoatRoughness: 0.04
+ });
+ _brTrainCache.gangwayMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.88, metalness: 0.08 });
+ _brTrainCache.greenMat = new THREE.MeshStandardMaterial({ color: 0x0b5d3b, roughness: 0.34, metalness: 0.24 });
+
+ // High-Res Front Face Texture for BR Class 3001 Locomotive
+ const fTex = getCachedCanvasTexture("br-class3001-front-v2", 512, 512, (ctx) => {
+  ctx.fillStyle = "#0ea5e9";
+  ctx.fillRect(0, 0, 512, 195);
+  ctx.fillStyle = "#f3d57a";
+  ctx.fillRect(0, 195, 512, 135);
+  ctx.beginPath();
+  ctx.moveTo(0, 195); ctx.lineTo(256, 285); ctx.lineTo(512, 195);
+  ctx.lineTo(512, 170); ctx.lineTo(256, 250); ctx.lineTo(0, 170);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#dc2626";
+  ctx.fillRect(0, 330, 512, 182);
+  ctx.fillStyle = "#f59e0b";
+  ctx.fillRect(0, 324, 512, 10);
+  for (const wx of [44, 286]) {
+   ctx.fillStyle = "#0f172a";
+   ctx.fillRect(wx, 34, 182, 92);
+   ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 4;
+   ctx.strokeRect(wx, 34, 182, 92);
+   ctx.strokeStyle = "rgba(226,232,240,0.72)"; ctx.lineWidth = 2;
+   for (let gx = wx + 14; gx < wx + 180; gx += 14) {
+    ctx.beginPath(); ctx.moveTo(gx, 34); ctx.lineTo(gx, 126); ctx.stroke();
+   }
+   for (let gy = 48; gy < 126; gy += 14) {
+    ctx.beginPath(); ctx.moveTo(wx, gy); ctx.lineTo(wx + 182, gy); ctx.stroke();
+   }
   }
- }
- if(isLocomotive){
-  addBox(car,2.92,.38,2.2,M.trainRed,0,3.55,-bodyLength*.34);
-  addBox(car,2.25,1.05,2.2,M.trainGlass,0,3.05,-bodyLength*.27);
-  addBox(car,2.85,.38,.35,M.trainGold,0,1.95,bodyLength*.5);
-  addBox(car,1.6,.48,.18,M.trainGold,0,2.85,bodyLength*.5+.06);
-  const lamp=addBox(car,.28,.3,.12,M.headLampOn,0,2.55,bodyLength*.5+.12,false);
-  lamp.userData.headlamp=true;
-  const beam=new THREE.Mesh(new THREE.PlaneGeometry(3.4,14),new THREE.MeshBasicMaterial({map:beamTexture,color:0xfff3c4,transparent:true,opacity:0.45,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
-  beam.rotation.x=-Math.PI/2;
-  beam.position.set(0,0.45,bodyLength*.5+7.0);
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(54, 146, 122, 36);
+  ctx.fillRect(336, 146, 122, 36);
+  ctx.fillStyle = "#ffffff"; ctx.font = "900 24px 'Noto Sans Bengali', sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("৩০০১", 115, 165);
+  ctx.fillText("3001", 397, 165);
+  ctx.beginPath(); ctx.arc(256, 258, 44, 0, Math.PI * 2);
+  ctx.fillStyle = "#ffffff"; ctx.fill();
+  ctx.lineWidth = 5; ctx.strokeStyle = "#0284c7"; ctx.stroke();
+  ctx.beginPath(); ctx.arc(256, 258, 34, 0, Math.PI * 2);
+  ctx.fillStyle = "#dc2626"; ctx.fill();
+  ctx.fillStyle = "#ffffff"; ctx.font = "900 26px 'Noto Sans Bengali', sans-serif";
+  ctx.fillText("রেল", 256, 259);
+  ctx.fillStyle = "#ffffff"; ctx.font = "900 22px 'Noto Sans Bengali', sans-serif";
+  ctx.fillText("3001", 58, 408);
+  ctx.fillText("৩০০১", 454, 408);
+ });
+ _brTrainCache.locoFrontMat = new THREE.MeshStandardMaterial({ map: fTex, roughness: 0.32, metalness: 0.22 });
+
+ // Locomotive Side Livery Texture (Blue/Cream/Red + Louvers + BANGLADESH RAILWAY)
+ const lSideTex = getCachedCanvasTexture("br-class3001-side-v2", 1024, 512, (ctx) => {
+  ctx.fillStyle = "#0284c7";
+  ctx.fillRect(0, 0, 1024, 240);
+  ctx.fillStyle = "#f3d57a";
+  ctx.fillRect(0, 240, 1024, 120);
+  ctx.fillStyle = "#dc2626";
+  ctx.fillRect(0, 360, 1024, 152);
+  ctx.fillStyle = "#0f172a";
+  for (let lx = 80; lx < 760; lx += 32) {
+   ctx.fillRect(lx, 75, 16, 130);
+  }
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "900 32px serif";
+  ctx.textAlign = "center";
+  ctx.fillText("BANGLADESH RAILWAY  •  3001", 512, 312);
+ });
+ _brTrainCache.locoSideMat = new THREE.MeshStandardMaterial({ map: lSideTex, roughness: 0.36, metalness: 0.25 });
+
+ // High-Res Subarna Express Intercity Coach Livery Texture (1024x512)
+ _brTrainCache.getCoachSideMat = (coachNum, isAC) => {
+  const key = `br-subarna-v2-${coachNum}`;
+  const tex = getCachedCanvasTexture(key, 1024, 512, (ctx) => {
+   ctx.fillStyle = "#0b5d3b";
+   ctx.fillRect(0, 0, 1024, 512);
+   // Top Crimson-Red Pinstripe under Roof
+   ctx.fillStyle = "#c81d25";
+   ctx.fillRect(0, 10, 1024, 34);
+   // Lower White Band bordered by Crimson Red
+   ctx.fillStyle = "#c81d25";
+   ctx.fillRect(0, 344, 1024, 110);
+   ctx.fillStyle = "#f8fafc";
+   ctx.fillRect(0, 358, 1024, 82);
+   // Top Branding
+   ctx.fillStyle = "#ffffff";
+   ctx.font = "900 22px serif";
+   ctx.textAlign = "center";
+   ctx.fillText("BANGLADESH RAILWAY", 550, 34);
+   // Destination Board
+   ctx.fillStyle = "#ffffff";
+   ctx.fillRect(432, 46, 236, 28);
+   ctx.fillStyle = "#c81d25";
+   ctx.font = "900 17px 'Noto Sans Bengali', sans-serif";
+   ctx.fillText("চট্টগ্রাম  ◄▬▬►  ঢাকা", 550, 66);
+   // Coach Number & Class
+   ctx.fillStyle = "#ffffff";
+   ctx.font = "900 24px serif";
+   ctx.textAlign = "right";
+   ctx.fillText(String(coachNum), 945, 34);
+   ctx.font = "italic 800 21px serif";
+   ctx.fillText(isAC ? "Snigdha AC" : "Shovan Chair", 945, 74);
+   // INTERCITY on white band
+   ctx.fillStyle = "#0f172a";
+   ctx.font = "900 56px serif";
+   ctx.textAlign = "right";
+   ctx.fillText("INTERCITY", 880, 418);
+   // Left-side small destination LED board
+   ctx.fillStyle = "#0f172a";
+   ctx.fillRect(110, 50, 140, 36);
+   ctx.fillStyle = "#fbbf24";
+   ctx.font = "700 13px monospace";
+   ctx.textAlign = "center";
+   ctx.fillText("701 SUBARNA EXP", 180, 73);
+  });
+  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.34, metalness: 0.24 });
+ };
+
+ return _brTrainCache;
+}
+
+function makeRailCoach(parent, isLocomotive, index) {
+ const cache = ensureBRTrainCache();
+ const car = new THREE.Group();
+
+ if (isLocomotive) {
+  // Underframe Red Buffer Skirt + Side Catwalk Platform
+  const deck = new THREE.Mesh(new THREE.CylinderGeometry(1.48, 1.44, 15.4, 8), cache.redSkirtMat);
+  deck.rotation.x = Math.PI / 2;
+  deck.scale.set(1.0, 1.0, 0.24);
+  deck.position.set(0, 1.24, 0);
+  car.add(deck);
+
+  // Front Cab (z = 4.07 .. 7.63) + Narrower Long Engine Hood (z = -7.36 .. +4.16)
+  const cab = new THREE.Mesh(cache.locoCabGeo, cache.blueCabMat);
+  cab.castShadow = true; cab.receiveShadow = true;
+  car.add(cab);
+
+  const hood = new THREE.Mesh(cache.locoHoodGeo, cache.blueCabMat);
+  hood.castShadow = true; hood.receiveShadow = true;
+  car.add(hood);
+
+  // Side Livery Panels cleanly OUTSIDE Long Hood (±1.168m)
+  for (const side of [-1, 1]) {
+   const lPanel = new THREE.Mesh(new THREE.PlaneGeometry(11.1, 2.75), cache.locoSideMat);
+   lPanel.position.set(side * 1.168, 2.55, -1.6);
+   lPanel.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+   car.add(lPanel);
+
+   // Cab Side Window
+   const cabWin = new THREE.Mesh(cache.winGlassGeo, cache.glassMat);
+   cabWin.scale.set(0.85, 0.85, 1);
+   cabWin.position.set(side * 1.468, 3.25, 5.8);
+   car.add(cabWin);
+
+   // Walkway Steel Safety Handrail along Long Hood
+   const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 11.2, 6), cache.steelMat);
+   rail.rotation.x = Math.PI / 2;
+   rail.position.set(side * 1.40, 2.15, -1.6);
+   car.add(rail);
+  }
+
+  // Front & Rear Textured Facade Planes cleanly OUTSIDE Cab bevel (z = ±7.74)
+  const frontFace = new THREE.Mesh(new THREE.PlaneGeometry(2.86, 3.30), cache.locoFrontMat);
+  frontFace.position.set(0, 2.72, 7.74);
+  car.add(frontFace);
+  const rearFace = frontFace.clone();
+  rearFace.rotation.y = Math.PI;
+  rearFace.position.set(0, 2.72, -7.45);
+  car.add(rearFace);
+
+  // Roof Beacon, Twin Red Marker Lights, Dual Lathe Air-Horns, Headlight & Ground Beam
+  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.24, 10), M.amber);
+  beacon.position.set(0, 4.78, 6.7);
+  car.add(beacon);
+  for (const sx of [-0.48, 0.48]) {
+   const marker = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), M.red);
+   marker.position.set(sx, 4.66, 7.2);
+   car.add(marker);
+   const horn = new THREE.Mesh(cache.hornGeo, cache.steelMat);
+   horn.position.set(sx * 0.45, 4.72, 6.4);
+   car.add(horn);
+  }
+  const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.14, 12), M.headLampOn);
+  lamp.rotation.x = Math.PI / 2;
+  lamp.position.set(0, 4.48, 7.72);
+  lamp.userData.headlamp = true;
+  car.add(lamp);
+  const beam = new THREE.Mesh(
+   new THREE.PlaneGeometry(3.8, 16),
+   new THREE.MeshBasicMaterial({ map: beamTexture, color: 0xfff3c4, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+  );
+  beam.rotation.x = -Math.PI / 2;
+  beam.position.set(0, 0.45, 15.8);
   car.add(beam);
-  addBox(car,.24,.24,.18,M.black,0,1.1,bodyLength*.5+.12);
-  for(const side of [-1,1]){
-   addBox(car,.08,.72,1.25,M.trainGlass,side*1.44,3.12,-3.3);
-   addBox(car,.08,.55,1.0,M.trainGlass,side*1.44,3.12,1.0);
+
+  // MU Air-Brake Hoses (TubeGeometry) & Central Coupler cleanly outside Front Skirt (z = 7.78)
+  for (const hx of [-0.55, -0.35, 0.35, 0.55]) {
+   const hose = new THREE.Mesh(cache.hoseGeo, cache.bogieMat);
+   hose.position.set(hx, 1.52, 7.78);
+   car.add(hose);
   }
-  for(let k=0;k<3;k++)addCylinder(car,.16,.42,M.black,-.65+k*.65,4.18,-2.8+k*1.7);
- }else{
-  for(const side of [-1,1]){
-   for(let k=0;k<6;k++){
-    addBox(car,.075,.82,1.18,M.trainGlass,side*1.445,2.85,-5.0+k*2.0);
-    addBox(car,.085,.08,1.24,M.trainGold,side*1.45,2.39,-5.0+k*2.0);
+  const coupler = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.55, 8), cache.bogieMat);
+  coupler.rotation.x = Math.PI / 2;
+  coupler.position.set(0, 1.15, 7.90);
+  car.add(coupler);
+
+  // Radiator Cooling Fan Turrets along Long Hood
+  for (let k = 0; k < 3; k++) {
+   const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.48, 0.18, 12), cache.bogieMat);
+   fan.position.set(0, 4.35, 1.6 - k * 3.2);
+   car.add(fan);
+  }
+ } else {
+  // Extruded Intercity Coach Shell (outer X = ±1.46) + Curved White Barrel Roof
+  const body = new THREE.Mesh(cache.coachBodyGeo, cache.greenMat);
+  body.castShadow = true; body.receiveShadow = true;
+  car.add(body);
+
+  const roof = new THREE.Mesh(cache.roofGeo, cache.roofMat);
+  roof.castShadow = true;
+  car.add(roof);
+
+  // Side Livery Panels cleanly OUTSIDE Beveled Shell (±1.468m)
+  const coachNum = 2449 + (index || 1);
+  const isAC = (index >= 11);
+  const sideMat = cache.getCoachSideMat(coachNum, isAC);
+  for (const side of [-1, 1]) {
+   const panel = new THREE.Mesh(new THREE.PlaneGeometry(14.2, 2.86), sideMat);
+   panel.position.set(side * 1.468, 2.48, 0);
+   panel.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+   car.add(panel);
+
+   // 6 Rounded-Corner Aluminum-Framed Windows with Middle Bar + 2 End Passenger Doors
+   for (let k = 0; k < 6; k++) {
+    const wz = -4.25 + k * 1.70;
+    const frame = new THREE.Mesh(cache.winFrameGeo, cache.steelMat);
+    frame.position.set(side * 1.474, 2.70, wz);
+    car.add(frame);
+
+    const win = new THREE.Mesh(cache.winGlassGeo, cache.glassMat);
+    win.position.set(side * 1.478, 2.70, wz);
+    car.add(win);
+
+    // Horizontal Sliding Window Bar (matches real Subarna Express photo)
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.24, 6), cache.steelMat);
+    bar.rotation.x = Math.PI / 2;
+    bar.position.set(side * 1.484, 2.66, wz);
+    car.add(bar);
    }
-   addBox(car,.09,1.75,.62,M.trainRed,side*1.45,2.2,5.55);
-   addBox(car,.10,.08,.7,M.trainGold,side*1.46,1.32,5.55);
+
+   // Passenger Entry Doors at both ends (z = -6.25 and +6.25) + Grab Rails + Footboard Steps
+   for (const dz of [-6.25, 6.25]) {
+    const door = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 2.08), cache.redSkirtMat);
+    door.position.set(side * 1.473, 2.26, dz);
+    door.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    car.add(door);
+
+    const doorWin = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.62), cache.glassMat);
+    doorWin.position.set(side * 1.478, 2.72, dz);
+    doorWin.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    car.add(doorWin);
+
+    const grab = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.25, 6), cache.steelMat);
+    grab.position.set(side * 1.50, 2.15, dz + (dz > 0 ? -0.52 : 0.52));
+    car.add(grab);
+
+    // Steel Entrance Footboard Step under Door
+    const step = new THREE.Mesh(new THREE.CylinderGeometry(0.50, 0.50, 0.96, 6), cache.steelMat);
+    step.rotation.x = Math.PI / 2;
+    step.scale.set(0.28, 1, 0.14);
+    step.position.set(side * 1.45, 0.88, dz);
+    car.add(step);
+   }
+  }
+
+  // Roof AC / Ventilation Pods (4 per coach)
+  for (const vz of [-4.6, -1.6, 1.6, 4.6]) {
+   const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.68, 1.35, 8), cache.roofMat);
+   pod.rotation.x = Math.PI / 2;
+   pod.scale.set(1.25, 1.0, 0.24);
+   pod.position.set(0, 4.48, vz);
+   car.add(pod);
+  }
+
+  // Accordion Gangway Vestibule Bellows at front & rear ends
+  for (const gz of [-7.42, 7.42]) {
+   const gangway = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.62, 8), cache.gangwayMat);
+   gangway.rotation.x = Math.PI / 2;
+   gangway.scale.set(1.1, 1, 1.65);
+   gangway.position.set(0, 2.40, gz);
+   car.add(gangway);
+  }
+
+  // Underframe Air-Brake Tanks & Battery Cylinders
+  for (const tz of [-1.2, 1.2]) {
+   const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 2.2, 10), cache.bogieMat);
+   tank.rotation.z = Math.PI / 2;
+   tank.position.set(0, 0.90, tz);
+   car.add(tank);
   }
  }
- for(const z of [-bodyLength*.32,bodyLength*.32]){
-  addBox(car,2.35,.42,2.65,M.black,0,.88,z);
-  for(const wz of [-0.72,0.72]){
-   for(const side of [-1,1]){
-    const wheel=new THREE.Mesh(cylGeo,M.steel);
-    wheel.scale.set(.46,.16,.46);
-    wheel.rotation.z=Math.PI/2;
-    wheel.position.set(side*1.36,.84,z+wz);
+
+ // Bogies & LatheGeometry Flanged Wheels (3-axle Co-Co for Loco, 2-axle for Coaches)
+ const bogieZ = isLocomotive ? [-4.8, 4.8] : [-4.7, 4.7];
+ const axleOffsets = isLocomotive ? [-1.05, 0, 1.05] : [-0.82, 0.82];
+ for (const bz of bogieZ) {
+  const frame = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, isLocomotive ? 3.1 : 2.6, 8), cache.bogieMat);
+  frame.rotation.x = Math.PI / 2;
+  frame.scale.set(1.0, 1.0, 0.20);
+  frame.position.set(0, 0.85, bz);
+  car.add(frame);
+
+  for (const az of axleOffsets) {
+   for (const side of [-1, 1]) {
+    const wheel = new THREE.Mesh(cache.wheelGeo, cache.steelMat);
+    wheel.position.set(side * 1.18, 0.68, bz + az);
     car.add(wheel);
-    const hub=new THREE.Mesh(cylGeo,M.trainGold);
-    hub.scale.set(.16,.18,.16);
-    hub.rotation.z=Math.PI/2;
-    hub.position.set(side*1.45,.84,z+wz);
-    car.add(hub);
    }
   }
  }
- addBox(car,.35,.3,.45,M.black,0,1.15,isLocomotive?bodyLength*.5:-bodyLength*.5);
+
  parent.add(car);
  return car;
 }
@@ -21071,13 +21572,22 @@ function createRailwaySystem(){
   crossing.barriers=[];
   crossing.signals=[];
 
-  addBox(crossingGroup,470,.20,4.2,M.rockFace,0,.02,0);
-  for(let x=-230;x<=230;x+=2.2){
-   addBox(crossingGroup,1.85,.16,2.0,M.railSleeper,x,.18,0,false);
+  addBox(crossingGroup,820,.20,4.2,M.rockFace,0,.02,0);
+  const _slpDummy=new THREE.Object3D();
+  const _slpCount=Math.floor(800/2.2)+1;
+  const _slpGeo=new THREE.BoxGeometry(1.85,.16,2.0);
+  const _slpInst=new THREE.InstancedMesh(_slpGeo,M.railSleeper,_slpCount);
+  let _si=0;
+  for(let x=-400;x<=400&&_si<_slpCount;x+=2.2){
+   _slpDummy.position.set(x,.18,0);
+   _slpDummy.updateMatrix();
+   _slpInst.setMatrixAt(_si++,_slpDummy.matrix);
   }
+  _slpInst.count=_si;_slpInst.instanceMatrix.needsUpdate=true;
+  crossingGroup.add(_slpInst);
   for(const railZ of [-.72,.72]){
-   addBox(crossingGroup,470,.20,.17,M.railSteel,0,.34,railZ);
-   addBox(crossingGroup,470,.07,.28,M.railSteel,0,.45,railZ);
+   addBox(crossingGroup,820,.20,.17,M.railSteel,0,.34,railZ);
+   addBox(crossingGroup,820,.07,.28,M.railSteel,0,.45,railZ);
   }
   addBox(crossingGroup,roadWidth+5,.12,5.1,M.flyoverConcrete,0,.17,0);
   for(let x=-roadWidth/2-1;x<=roadWidth/2+1;x+=2.2){
@@ -21130,9 +21640,9 @@ function createRailwaySystem(){
  railwayTrainGroup=new THREE.Group();
  railwayTrainGroup.name="LAL_SABUJ_PASSENGER_TRAIN";
  makeRailCoach(railwayTrainGroup,true,0);
- for(let i=1;i<=4;i++){
+ for(let i=1;i<=16;i++){
   const coach=makeRailCoach(railwayTrainGroup,false,i);
-  coach.position.z=-i*14.2;
+  coach.position.z=-i*15.3;
  }
  railwayTrainGroup.visible=false;
  worldRailGroup.add(railwayTrainGroup);
@@ -21161,15 +21671,38 @@ function playRailwayHorn(){
  try{
   if(!audioContext){playTickSound(true);return;}
   const bus=audioBuses.traffic||audioContext.destination;
-  const gain=audioContext.createGain();
-  gain.gain.setValueAtTime(Math.max(.001,sfxVolume*.16),audioContext.currentTime);
-  gain.gain.exponentialRampToValueAtTime(.001,audioContext.currentTime+1.25);
-  gain.connect(bus);
-  for(const freq of [110,146.8]){
-   const osc=audioContext.createOscillator();
-   osc.type="sawtooth";osc.frequency.value=freq;
-   osc.connect(gain);osc.start();
-   osc.stop(audioContext.currentTime+1.25);
+  const now=audioContext.currentTime;
+  const blasts=[
+   {start:0.0, dur:1.35, vol:0.22},
+   {start:1.58, dur:0.65, vol:0.18}
+  ];
+  const chimeFreqs=[277.18, 349.23, 440.00]; // Authentic 3-tone BR Class 3000 brass air-horn chord
+  for(const b of blasts){
+   const blastGain=audioContext.createGain();
+   blastGain.gain.setValueAtTime(0.0001, now+b.start);
+   blastGain.gain.exponentialRampToValueAtTime(Math.max(0.01, sfxVolume*b.vol), now+b.start+0.09);
+   blastGain.gain.setValueAtTime(Math.max(0.01, sfxVolume*b.vol*0.92), now+b.start+b.dur-0.18);
+   blastGain.gain.exponentialRampToValueAtTime(0.0001, now+b.start+b.dur);
+
+   const brassFilter=audioContext.createBiquadFilter();
+   brassFilter.type="lowpass";
+   brassFilter.frequency.setValueAtTime(920, now+b.start);
+   brassFilter.frequency.linearRampToValueAtTime(1480, now+b.start+0.14);
+   brassFilter.Q.value=2.4;
+
+   blastGain.connect(brassFilter);
+   brassFilter.connect(bus);
+
+   for(const f of chimeFreqs){
+    for(const detune of [-2.2, 2.2]){
+     const osc=audioContext.createOscillator();
+     osc.type="sawtooth";
+     osc.frequency.setValueAtTime(f+detune, now+b.start);
+     osc.connect(blastGain);
+     osc.start(now+b.start);
+     osc.stop(now+b.start+b.dur+0.04);
+    }
+   }
   }
  }catch(e){playTickSound(true);}
 }
@@ -21185,11 +21718,11 @@ function syncTrainWorldTransform(crossing,localX){
 
 function startRailwayApproach(crossing){
  if(railwayActive||performance.now()-railwayLastStart<45000)return;
- railwayActive={crossing,state:"warning",timer:0,blockedToast:false,trainLocalX:-164};
+ railwayActive={crossing,state:"warning",timer:0,blockedToast:false,trainLocalX:-260};
  railwayLastStart=performance.now();
  crossing.train=railwayTrainGroup;
  railwayTrainGroup.visible=true;
- syncTrainWorldTransform(crossing,-164);
+ syncTrainWorldTransform(crossing,-260);
  showToast("🚆 সামনে বাংলাদেশ রেলওয়ে ট্রেন • রেলক্রসিংয়ে থামুন");
  playRailwayHorn();
 }
@@ -21234,9 +21767,11 @@ function updateRailwaySystem(dt){
  }
  if(a.state==="passing"){
   barrierTarget=1;
+  const prevX=a.trainLocalX;
   a.trainLocalX+=dt*18.5;
+  if(prevX<-30&&a.trainLocalX>=-30)playRailwayHorn();
   syncTrainWorldTransform(c,a.trainLocalX);
-  if(a.trainLocalX>=180){a.state="clearing";a.timer=0;}
+  if(a.trainLocalX>=360){a.state="clearing";a.timer=0;}
  }
  if(a.state==="clearing"){
   barrierTarget=1;
@@ -28169,6 +28704,21 @@ function getZoneSpeedRecommendation() {
    - Live Zone Speed Limit HUD, BRTA E-Challan Alerts & FPS Monitor
    ========================================================================= */
 
+const GAME_BUS = {
+ _listeners: new Map(),
+ on(evt, fn) {
+  if (!this._listeners.has(evt)) this._listeners.set(evt, []);
+  this._listeners.get(evt).push(fn);
+ },
+ emit(evt, payload) {
+  const list = this._listeners.get(evt);
+  if (!list) return;
+  for (let i = 0; i < list.length; i++) {
+   try { list[i](payload); } catch (e) { console.warn("GAME_BUS error:", evt, e); }
+  }
+ }
+};
+
 const ULTRA_ENGINE = {
  version: "5.0-ULTRA",
  chunkBuilders: [],
@@ -33096,16 +33646,17 @@ openFullMap = function() {
    ========================================================================= */
 
 let cuShuttleTrain = null;
+let cuShuttleUnits = [];
 let cuShuttleMeters = 25900;
 let cuShuttleDir = 1;
 
 function ensureCUShuttleTrain() {
  if (cuShuttleTrain) return;
  cuShuttleTrain = new THREE.Group();
- makeRailCoach(cuShuttleTrain, true, 0);
- for (let i = 1; i <= 3; i++) {
-  const c = makeRailCoach(cuShuttleTrain, false, i);
-  c.position.z = -i * 14.2;
+ cuShuttleUnits = [];
+ cuShuttleUnits.push(makeRailCoach(cuShuttleTrain, true, 0));
+ for (let i = 1; i <= 16; i++) {
+  cuShuttleUnits.push(makeRailCoach(cuShuttleTrain, false, i));
  }
  cuShuttleTrain.visible = false;
  scene.add(cuShuttleTrain);
@@ -33123,15 +33674,20 @@ function updateCUShuttleTrain(dt) {
  if (cuShuttleMeters > 27150) cuShuttleDir = -1;
  if (cuShuttleMeters < 25850) cuShuttleDir = 1;
 
- const f = getRoadFrame(cuShuttleMeters);
- const rw = getZoneRoadWidth(cuShuttleMeters);
- const lat = -(rw * 0.5 + 24);
- cuShuttleTrain.position.set(
-  f.cx + f.rightX * lat,
-  f.y + 0.15,
-  f.z + f.rightZ * lat
- );
- cuShuttleTrain.rotation.y = f.angle + (cuShuttleDir > 0 ? 0 : Math.PI);
+ // [Step 6] Per-unit spline articulation so all 16 coaches bend smoothly along curves
+ for (let i = 0; i < cuShuttleUnits.length; i++) {
+  const unitM = cuShuttleMeters - cuShuttleDir * (i * 15.3);
+  const f = getRoadFrame(unitM);
+  const rw = getZoneRoadWidth(unitM);
+  const lat = -(rw * 0.5 + 24);
+  const unit = cuShuttleUnits[i];
+  unit.position.set(
+   f.cx + f.rightX * lat,
+   f.y + 0.15,
+   f.z + f.rightZ * lat
+  );
+  unit.rotation.y = f.angle + (cuShuttleDir > 0 ? 0 : Math.PI);
+ }
 }
 
 registerFrameTicker(updateCUShuttleTrain);
@@ -36433,14 +36989,25 @@ registerFrameTicker(updateZoneLivingSoundscape);
   return false;
  }
 
+ const _guardPostGeo = new THREE.BoxGeometry(0.12, 0.78, 0.12);
+ const _guardRailGeo = new THREE.BoxGeometry(0.09, 0.28, 1.0);
+ const _guardRefGeo = new THREE.BoxGeometry(0.11, 0.08, 0.16);
+ if (typeof protectedGeos !== "undefined") {
+  protectedGeos.add(_guardPostGeo);
+  protectedGeos.add(_guardRailGeo);
+  protectedGeos.add(_guardRefGeo);
+ }
+ const _guardDummy = new THREE.Object3D();
+
  function buildWBeamGuardrailRun(parent, startM, endM, chunkCenter, side) {
   const step = 4.0;
+  const posts = [], rails = [], refs = [];
   for (let m = startM; m < endM - 1.5; m += step) {
    const m2 = Math.min(endM, m + step);
    const mid = (m + m2) * 0.5;
    if (isIntersectionAt(mid) || isSpecialZoneAt(mid) || getFlyoverDeckY(mid) > 0.05) continue;
    if (side < 0 && isBranchMouthNear(mid)) continue;
-   const f1 = getRoadFrame(m), f2 = getRoadFrame(m2), fm = getRoadFrame(mid);
+   const f1 = getRoadFrame(m), f2 = getRoadFrame(m2);
    const rw = getZoneRoadWidth(mid);
    const off = side * (rw * 0.5 + 0.72);
    const p1x = f1.cx + f1.rightX * off, p1z = (f1.z - chunkCenter) + f1.rightZ * off;
@@ -36448,17 +37015,56 @@ registerFrameTicker(updateZoneLivingSoundscape);
    const segLen = Math.hypot(p2x - p1x, p2z - p1z);
    if (segLen < 0.5) continue;
 
-   // Galvanized steel post
-   const post = addBox(parent, 0.12, 0.78, 0.12, M.steel, p1x, f1.y + 0.39, p1z, false);
-   post.rotation.y = f1.angle;
-   // Continuous W-beam rail + amber reflector strip
-   const mx = (p1x + p2x) * 0.5, mz = (p1z + p2z) * 0.5, my = (f1.y + f2.y) * 0.5 + 0.62;
-   const rail = addBox(parent, 0.09, 0.28, segLen + 0.08, M.steel, mx, my, mz, false);
-   rail.rotation.y = Math.atan2(p2x - p1x, p2z - p1z);
+   posts.push({ x: p1x, y: f1.y + 0.39, z: p1z, ry: f1.angle });
+   rails.push({
+    x: (p1x + p2x) * 0.5,
+    y: (f1.y + f2.y) * 0.5 + 0.62,
+    z: (p1z + p2z) * 0.5,
+    ry: Math.atan2(p2x - p1x, p2z - p1z),
+    sz: segLen + 0.08
+   });
    if (Math.round(m) % 16 === 0) {
-    const ref = addBox(parent, 0.11, 0.08, 0.16, M.amber, p1x, f1.y + 0.66, p1z, false);
-    ref.rotation.y = f1.angle;
+    refs.push({ x: p1x, y: f1.y + 0.66, z: p1z, ry: f1.angle });
    }
+  }
+  if (posts.length > 0) {
+   const postInst = new THREE.InstancedMesh(_guardPostGeo, M.steel, posts.length);
+   for (let i = 0; i < posts.length; i++) {
+    const p = posts[i];
+    _guardDummy.position.set(p.x, p.y, p.z);
+    _guardDummy.rotation.set(0, p.ry, 0);
+    _guardDummy.scale.set(1, 1, 1);
+    _guardDummy.updateMatrix();
+    postInst.setMatrixAt(i, _guardDummy.matrix);
+   }
+   postInst.instanceMatrix.needsUpdate = true;
+   parent.add(postInst);
+  }
+  if (rails.length > 0) {
+   const railInst = new THREE.InstancedMesh(_guardRailGeo, M.steel, rails.length);
+   for (let i = 0; i < rails.length; i++) {
+    const r = rails[i];
+    _guardDummy.position.set(r.x, r.y, r.z);
+    _guardDummy.rotation.set(0, r.ry, 0);
+    _guardDummy.scale.set(1, 1, r.sz);
+    _guardDummy.updateMatrix();
+    railInst.setMatrixAt(i, _guardDummy.matrix);
+   }
+   railInst.instanceMatrix.needsUpdate = true;
+   parent.add(railInst);
+  }
+  if (refs.length > 0) {
+   const refInst = new THREE.InstancedMesh(_guardRefGeo, M.amber, refs.length);
+   for (let i = 0; i < refs.length; i++) {
+    const rf = refs[i];
+    _guardDummy.position.set(rf.x, rf.y, rf.z);
+    _guardDummy.rotation.set(0, rf.ry, 0);
+    _guardDummy.scale.set(1, 1, 1);
+    _guardDummy.updateMatrix();
+    refInst.setMatrixAt(i, _guardDummy.matrix);
+   }
+   refInst.instanceMatrix.needsUpdate = true;
+   parent.add(refInst);
   }
  }
 
@@ -36734,6 +37340,25 @@ registerFrameTicker(updateZoneLivingSoundscape);
 })();
 
 boot();
+
+// [Step 5] Minimalist Clean HUD Toggle ([U] key & button)
+(function initCleanHudToggle() {
+ const btn = document.getElementById("cleanHudBtn");
+ function toggleCleanHud() {
+  const active = document.body.classList.toggle("clean-hud");
+  if (btn) btn.textContent = active ? "👁 FULL HUD [U]" : "👁 CLEAN HUD [U]";
+  if (typeof showToast === "function") {
+   showToast(active ? "CLEAN PRO HUD ENABLED [U]" : "FULL HUD RESTORED [U]");
+  }
+ }
+ if (btn) btn.addEventListener("click", toggleCleanHud);
+ window.addEventListener("keydown", (e) => {
+  if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.target.tagName === "TEXTAREA")) return;
+  if ((e.key === "u" || e.key === "U") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+   toggleCleanHud();
+  }
+ });
+})();
 </script>
 </body>
  </html>
