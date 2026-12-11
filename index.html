@@ -2092,10 +2092,10 @@ const locations=[
 ];
 
 const flyovers=[
- {name:"KADAMTALI - NEW MARKET OVERPASS",bn:"কদমতলী - নিউ মার্কেট ওভারপাস",startM:350,endM:1350},
- {name:"LALKHAN - WASA FLYOVER",bn:"লালখান - ওয়াসা ফ্লাইওভার",startM:7050,endM:8650},
- {name:"AKHTARUZZAMAN FLYOVER (GEC-2 NO GATE)",bn:"আখতারুজ্জামান ফ্লাইওভার",startM:10200,endM:13100},
- {name:"MURADPUR - BAHADDARHAT FLYOVER",bn:"মুরাদপুর - বহদ্দারহাট ফ্লাইওভার",startM:14250,endM:17100}
+ {name:"KADAMTALI - NEW MARKET OVERPASS",bn:"কদমতলী - নিউ মার্কেট ওভারপাস",startM:350,endM:1350,height:6.4,width:12.6,style:"kadamtali"},
+ {name:"LALKHAN - WASA FLYOVER",bn:"লালখান - ওয়াসা ফ্লাইওভার",startM:7050,endM:8650,height:7.4,width:13.2,style:"akhtaruzzaman_west"},
+ {name:"AKHTARUZZAMAN FLYOVER (GEC-2 NO GATE)",bn:"আখতারুজ্জামান ফ্লাইওভার",startM:10200,endM:13100,height:8.2,width:13.6,style:"akhtaruzzaman"},
+ {name:"MURADPUR - BAHADDARHAT FLYOVER",bn:"মুরাদপুর - বহদ্দারহাট ফ্লাইওভার",startM:14250,endM:17100,height:7.8,width:13.4,style:"bahaddarhat"}
 ];
 
 /* TRAFFIC POLICE CHECKPOINTS WITH AUTHENTIC BENGALI SIGNAGE */
@@ -2103,7 +2103,7 @@ const policeCheckpoints=[
  {id:"cp_1",name:"কোতোয়ালী সিএমপি চেকপোস্ট",en:"KOTWALI CMP CHECKPOINT",meters:1850,limitKmh:45},
  {id:"cp_2",name:"টাইগারপাস সিএমপি তল্লাশি চৌকি",en:"TIGERPASS CMP CHECKPOST",meters:5200,limitKmh:50},
  {id:"cp_3",name:"ওয়াসা মোড় নিরাপত্তা চেকপোস্ট",en:"WASA CIRCLE POLICE BARRICADE",meters:8650,limitKmh:40},
- {id:"cp_4",name:"২ নং গেট হাইওয়ে পুলিশ চেকপোস্ট",en:"2 NO. GATE HIGHWAY PATROL",meters:12300,limitKmh:45},
+ {id:"cp_4",name:"২ নং গেট হাইওয়ে পুলিশ চেকপোস্ট",en:"2 NO. GATE HIGHWAY PATROL",meters:12080,limitKmh:45},
  {id:"cp_5",name:"অক্সিজেন মোড় হাইওয়ে চেকপোস্ট",en:"OXYGEN MORE HIGHWAY CHECKPOST",meters:20700,limitKmh:50},
  {id:"cp_6",name:"হাটহাজারী সড়ক নিরাপত্তা চৌকি",en:"HATHAZARI HIGHWAY CHECKPOST",meters:30600,limitKmh:45},
  {id:"cp_7",name:"ঘাগড়া পাহাড়ি নিরাপত্তা চৌকি",en:"GHAGRA HILL SECURITY CHECK",meters:67500,limitKmh:35},
@@ -2692,11 +2692,16 @@ function smoothRampT(x){
  return t*t*t*(t*(t*6-15)+10);
 }
 
+function getFlyoverWidth(meters){
+ const f=getFlyoverZone(meters);
+ return (f&&f.width)?f.width:CONFIG.FLYOVER_WIDTH;
+}
+
 function getFlyoverDeckY(meters){
  const f=getFlyoverZone(meters);
  if(!f)return 0;
  const ramp=Math.min(CONFIG.FLYOVER_RAMP_LEN,(f.endM-f.startM)*0.45);
- const h=CONFIG.FLYOVER_HEIGHT;
+ const h=f.height||CONFIG.FLYOVER_HEIGHT;
  if(meters<f.startM+ramp){
   return h*smoothRampT((meters-f.startM)/ramp);
  }
@@ -2709,9 +2714,10 @@ function getFlyoverDeckY(meters){
 function getExpresswayDeckY(meters){
  if(meters<3700||meters>7100)return 0;
  const rampLen=140;
- if(meters<3700+rampLen)return 8.6*smoothRampT((meters-3700)/rampLen);
- if(meters>7100-rampLen)return 8.6*smoothRampT((7100-meters)/rampLen);
- return 8.6;
+ const expH=9.6;
+ if(meters<3700+rampLen)return expH*smoothRampT((meters-3700)/rampLen);
+ if(meters>7100-rampLen)return expH*smoothRampT((7100-meters)/rampLen);
+ return expH;
 }
 function getExpresswayLateralCenter(meters,rw){
  const baseLat=-(rw*0.5+11.5);
@@ -2745,6 +2751,18 @@ function getLoopRampSlope(lp,meters){
  const y1=getBaseRoadY(m1)+lp.yFn(t1);
  const y2=getBaseRoadY(m2)+lp.yFn(t2);
  return Math.atan2(y2-y1,Math.max(eps,m2-m1));
+}
+
+function getLoopTangentAngle(lp,meters){
+ const f1=getRoadFrame(Math.max(0,meters-1.0));
+ const f2=getRoadFrame(meters+1.0);
+ const span=Math.max(1,lp.mEnd-lp.mStart);
+ const t1=THREE.MathUtils.clamp((meters-1.0-lp.mStart)/span,0,1);
+ const t2=THREE.MathUtils.clamp((meters+1.0-lp.mStart)/span,0,1);
+ const lat1=lp.latFn(t1),lat2=lp.latFn(t2);
+ const x1=f1.cx+f1.rightX*lat1,z1=f1.z+f1.rightZ*lat1;
+ const x2=f2.cx+f2.rightX*lat2,z2=f2.z+f2.rightZ*lat2;
+ return Math.atan2(-(x2-x1),-(z2-z1));
 }
 
 function getFlyoverSlope(meters){
@@ -2910,7 +2928,7 @@ let trafficDensity="medium";
 let lightningAlpha=0;
 let nextLightningTime=8;
 let busStopTimers=new WeakMap();
-const QUALITY_DPR_SCALES={low:0.80,medium:1.00,high:1.20,ultra:1.35};
+const QUALITY_DPR_SCALES={low:0.90,medium:1.00,high:1.25,ultra:1.50};
 let perfState={frames:0,accumMs:0,tier:0,cooldown:0,lastFps:60,avgFps:60,frameTimeMs:16.7,maxFrameTimeMs:16.7,spikeCount:0};
 let steering=0;
 let touchSteering=0;
@@ -2966,7 +2984,7 @@ let lastBusBoardTime=0;
 let timeOfDay="day";
 let timeMode="manual";
 let autoCycleClock=0.25;
-let graphicsQuality="ultra";
+let graphicsQuality="high";
 
 let fuel=100;
 let damage=0;
@@ -3471,7 +3489,7 @@ try{
 
  composer=new EffectComposer(renderer);
  renderPass=new RenderPass(scene,camera);
- bloomPass=new UnrealBloomPass(new THREE.Vector2(Math.max(1,Math.floor(innerWidth*0.5)),Math.max(1,Math.floor(innerHeight*0.5))),0.0,0.24,0.94);
+ bloomPass=new UnrealBloomPass(new THREE.Vector2(Math.max(1,Math.floor(innerWidth*0.5)),Math.max(1,Math.floor(innerHeight*0.5))),0.0,0.12,0.96);
  window.ColorGradeShader={
   uniforms:{
    tDiffuse:{value:null},
@@ -3529,7 +3547,7 @@ try{
 }
 function syncRendererResolution(dprCap=1.5){
  if(!rendererReady||!renderer)return;
- const targetDpr=Math.max(1.0,Math.min(devicePixelRatio||1,dprCap));
+ const targetDpr=Math.max(0.85,Math.min(devicePixelRatio||1,dprCap));
  camera.aspect=innerWidth/innerHeight;
  camera.updateProjectionMatrix();
  renderer.setPixelRatio(targetDpr);
@@ -3646,37 +3664,21 @@ let _lastMirrorShown=false;
 let glbReflectiveMats=[];
 function renderOnce(){
  if(rendererReady&&!webglContextLost&&renderer&&scene&&camera){
-  if(graphicsQuality==="medium"&&renderer.shadowMap.enabled){
+  if((graphicsQuality==="medium"||graphicsQuality==="high")&&renderer.shadowMap.enabled){
    shadowUpdateTick=(shadowUpdateTick+1)%2;
    if(shadowUpdateTick===0)renderer.shadowMap.needsUpdate=true;
   }
-  const isMovingFast=Math.abs(speed)>8;
-  const baseCubeInterval=graphicsQuality==="ultra"?(isMovingFast?18:60):(isMovingFast?32:90);
-  const nightCubeMult=(timeOfDay==="night")?2.5:1.0;
-  const cubeInterval=Math.round((window._mobilePerfTrim?baseCubeInterval*2:baseCubeInterval)*nightCubeMult);
-  const targetCubeFar=graphicsQuality==="ultra"?220:160;
-  if(carCubeCamera.far!==targetCubeFar){
-   carCubeCamera.far=targetCubeFar;
-  }
-  if((graphicsQuality==="ultra"||graphicsQuality==="high")&&running&&!paused&&cameraMode!==0&&timeOfDay!=="night"){
-   cubeCamTick=(cubeCamTick+1)%cubeInterval;
-   if(cubeCamTick===1){
-    player.visible=false;
-    carCubeCamera.position.set(player.position.x,playerY+1.1,player.position.z);
-    carCubeCamera.update(renderer,scene);
-    player.visible=true;
-    carPaint.envMap=carCubeRT.texture;
-    M.glass.envMap=carCubeRT.texture;
-    for(const gm of glbReflectiveMats)gm.envMap=carCubeRT.texture;
-   }
-  }else if(carPaint.envMap||glbReflectiveMats.some(gm=>gm.envMap)){
+  // Use lightweight scene IBL instead of expensive 6-pass CubeCamera re-renders
+  if(carPaint.envMap||glbReflectiveMats.some(gm=>gm.envMap)){
    carPaint.envMap=null;
    M.glass.envMap=null;
    for(const gm of glbReflectiveMats)gm.envMap=null;
   }
   renderer.setScissorTest(false);
   renderer.setViewport(0,0,innerWidth,innerHeight);
-  if(composer&&(graphicsQuality==="ultra"||graphicsQuality==="high")){
+  // Direct hardware-MSAA render during day/high for razor-sharp clarity & 2x FPS; composer only on ultra night/evening
+  const useComposer=composer&&graphicsQuality==="ultra"&&(timeOfDay==="night"||timeOfDay==="evening");
+  if(useComposer){
    composer.render();
   }else{
    renderer.render(scene,camera);
@@ -7419,39 +7421,100 @@ function createSign(loc,parent,worldMeters,chunkCenter){
  parent.add(group);
 }
 
+function createTrussGantry(parent, spanW, clearH, signW, signH, texKey, drawFn, matTower, matTrim, baseY=0){
+ const g=new THREE.Group();
+ const halfSpan=spanW*0.5;
+ const colDepth=0.45;
+ const colTopY=baseY+clearH+signH*0.5+0.4;
+ const towerH=colTopY-baseY;
+
+ for(const s of [-1,1]){
+  const tx=s*halfSpan;
+  const plinth=new THREE.Mesh(new THREE.CylinderGeometry(0.46,0.54,0.45,8),M.flyoverConcrete);
+  plinth.position.set(tx,baseY+0.22,0);
+  g.add(plinth);
+  for(const dz of [-colDepth*0.5,colDepth*0.5]){
+   const chord=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.13,towerH,10),matTower);
+   chord.position.set(tx,baseY+towerH*0.5,dz);
+   g.add(chord);
+  }
+  const diagLen=Math.hypot(colDepth,1.25);
+  const diagAng=Math.atan2(colDepth,1.25);
+  for(let y=baseY+0.7;y<colTopY-0.5;y+=1.25){
+   const dMesh=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.045,diagLen,6),matTower);
+   dMesh.position.set(tx,y+0.6,0);
+   dMesh.rotation.x=(((Math.round(y/1.25))%2===0)?1:-1)*diagAng;
+   g.add(dMesh);
+  }
+ }
+
+ const beamYTop=baseY+clearH+signH*0.5+0.22;
+ const beamYBot=baseY+clearH-signH*0.5-0.22;
+ for(const by of [beamYBot,beamYTop]){
+  for(const bz of [-0.26,0.26]){
+   const hChord=new THREE.Mesh(new THREE.CylinderGeometry(0.085,0.085,spanW+0.4,8),matTower);
+   hChord.rotation.z=Math.PI*0.5;
+   hChord.position.set(0,by,bz);
+   g.add(hChord);
+  }
+ }
+ const trussStep=1.8;
+ const trussSpan=beamYTop-beamYBot;
+ for(let bx=-halfSpan+0.6;bx<halfSpan-0.6;bx+=trussStep){
+  const vStrut=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,trussSpan,6),matTower);
+  vStrut.position.set(bx,(beamYTop+beamYBot)*0.5,-0.26);
+  g.add(vStrut);
+  const dStrut=new THREE.Mesh(new THREE.CylinderGeometry(0.038,0.038,Math.hypot(trussStep,trussSpan),6),matTower);
+  dStrut.position.set(bx+trussStep*0.5,(beamYTop+beamYBot)*0.5,-0.26);
+  dStrut.rotation.z=Math.atan2(trussStep,trussSpan);
+  g.add(dStrut);
+ }
+
+ const frameShape=new THREE.Shape();
+ const fw=signW*0.5+0.18,fh=signH*0.5+0.18;
+ frameShape.moveTo(-fw,-fh);frameShape.lineTo(fw,-fh);frameShape.lineTo(fw,fh);frameShape.lineTo(-fw,fh);frameShape.closePath();
+ const frameGeo=new THREE.ExtrudeGeometry(frameShape,{depth:0.18,bevelEnabled:true,bevelThickness:0.04,bevelSize:0.04,bevelSegments:2});
+ const frameMesh=new THREE.Mesh(frameGeo,matTrim);
+ frameMesh.position.set(0,baseY+clearH,-0.02);
+ g.add(frameMesh);
+
+ const tex=getCachedCanvasTexture(texKey,1280,240,drawFn);
+ const mat=getCachedCanvasMaterial(texKey,tex);
+ const frontFace=new THREE.Mesh(new THREE.PlaneGeometry(signW,signH),mat);
+ frontFace.position.set(0,baseY+clearH,0.21);
+ g.add(frontFace);
+ const backFace=new THREE.Mesh(new THREE.PlaneGeometry(signW,signH),mat);
+ backFace.position.set(0,baseY+clearH,-0.03);
+ backFace.rotation.y=Math.PI;
+ g.add(backFace);
+
+ parent.add(g);
+ return g;
+}
+
 function createFlyoverPortalSign(flyoverObj,parent,chunkCenter){
- const group=new THREE.Group();
  const worldMeters=flyoverObj.startM-15;
  const worldZ=-worldMeters;
  const roadX=getRoadCenterX(worldZ);
  const roadAngle=getRoadTangentAngle(worldZ);
  const baseRoadY=getBaseRoadY(worldMeters);
+ const spanW=(flyoverObj.width||13.2)+2.2;
 
- addBox(group,15.5,2.4,.3,M.black,0,baseRoadY+7.2,0);
- addBox(group,15.7,.14,.34,M.gold,0,baseRoadY+8.45,0);
- addBox(group,15.7,.14,.34,M.gold,0,baseRoadY+5.95,0);
- addBox(group,.34,6.0,.34,M.black,-7.4,baseRoadY+3.0,0);
- addBox(group,.34,6.0,.34,M.black,7.4,baseRoadY+3.0,0);
-
- const tex=getCachedCanvasTexture("flyover-portal:"+flyoverObj.name,1280,240,(ctx)=>{
-  ctx.fillStyle="#0e0e0e";ctx.fillRect(0,0,1280,240);
-  ctx.strokeStyle="#d4af37";ctx.lineWidth=10;ctx.strokeRect(8,8,1264,224);
-  ctx.fillStyle="#f2d477";ctx.font="900 46px 'Noto Sans Bengali',sans-serif";ctx.textAlign="center";
-  ctx.fillText(`${flyoverObj.bn || flyoverObj.name} • ${flyoverObj.name}`,640,85);
-  ctx.fillStyle="#7ee0a3";ctx.font="bold 36px 'Noto Sans Bengali',sans-serif";
-  ctx.fillText("▲ মাঝের লেন: ফ্লাইওভার   |   ◀ ▶ পাশের লেন: নিচের সড়ক",640,168);
- });
-
- const face=new THREE.Mesh(
-  new THREE.PlaneGeometry(15.2,2.2),
-  getCachedCanvasMaterial("flyover-portal:"+flyoverObj.name,tex)
+ const g=createTrussGantry(
+  parent,spanW,6.8,spanW-0.8,2.2,
+  "flyover-portal:"+flyoverObj.name,
+  (ctx)=>{
+   ctx.fillStyle="#0a2e1f";ctx.fillRect(0,0,1280,240);
+   ctx.strokeStyle="#d4af37";ctx.lineWidth=10;ctx.strokeRect(8,8,1264,224);
+   ctx.fillStyle="#f2d477";ctx.font="900 44px 'Noto Sans Bengali',sans-serif";ctx.textAlign="center";
+   ctx.fillText(`${flyoverObj.bn || flyoverObj.name} • ${flyoverObj.name}`,640,85);
+   ctx.fillStyle="#7ee0a3";ctx.font="bold 34px 'Noto Sans Bengali',sans-serif";
+   ctx.fillText("▲ মাঝের লেন: ফ্লাইওভার   |   ◀ ▶ পাশের লেন: নিচের সড়ক",640,168);
+  },
+  M.steel,M.gold,baseRoadY
  );
- face.position.set(0,baseRoadY+7.2,.18);
- group.add(face);
-
- group.position.set(roadX,0,worldZ-chunkCenter);
- group.rotation.y=roadAngle;
- parent.add(group);
+ g.position.set(roadX,0,worldZ-chunkCenter);
+ g.rotation.y=roadAngle;
 }
 
 /* =========================================================
@@ -7542,270 +7605,359 @@ function createRealisticIntersection(parent,worldMeters,chunkCenter){
    CONTINUOUS SMOOTH BUFFERGEOMETRY FLYOVER RAMP BUILDER
    ========================================================= */
 
+function getHammerheadCapGeo(width, depth){
+ if(!window._capGeoCache)window._capGeoCache={};
+ const key=width.toFixed(2)+"_"+depth.toFixed(2);
+ if(window._capGeoCache[key])return window._capGeoCache[key];
+ const hw=width*0.5;
+ const s=new THREE.Shape();
+ s.moveTo(-1.15,-0.55);
+ s.lineTo(1.15,-0.55);
+ s.lineTo(hw,0.18);
+ s.lineTo(hw,0.52);
+ s.lineTo(-hw,0.52);
+ s.lineTo(-hw,0.18);
+ s.closePath();
+ const g=new THREE.ExtrudeGeometry(s,{depth:depth,bevelEnabled:true,bevelThickness:0.06,bevelSize:0.05,bevelSegments:2});
+ g.translate(0,0,-depth*0.5);
+ protectedGeos.add(g);
+ window._capGeoCache[key]=g;
+ return g;
+}
+
+function createRealisticFlyoverPier(parent, x, baseY, z, deckH, deckWidth, angle, style, withAlpona, withUnderLamp){
+ const isWide=(deckWidth>=12.0);
+ const colR=isWide?0.74:(deckWidth>=9.5?0.82:0.56);
+ const girderDepth=isWide?1.32:(deckWidth>=9.5?1.45:1.05);
+ const capTopY=baseY+deckH-girderDepth-0.14;
+ const colH=Math.max(1.2,capTopY-baseY-0.52);
+ if(colH<0.8)return;
+
+ const pierGrp=new THREE.Group();
+ pierGrp.position.set(x,0,z);
+ pierGrp.rotation.y=angle;
+
+ // Octagonal Pile Cap / Plinth Footing
+ const plinth=new THREE.Mesh(new THREE.CylinderGeometry(colR*1.38,colR*1.52,0.44,8),M.flyoverConcrete);
+ plinth.position.y=baseY+0.22;
+ plinth.castShadow=false;plinth.receiveShadow=true;
+ pierGrp.add(plinth);
+
+ // Chamfered Octagonal Pier Column
+ const col=new THREE.Mesh(new THREE.CylinderGeometry(colR*1.04,colR*0.98,colH,8),M.flyoverPillar);
+ col.position.y=baseY+0.44+colH*0.5;
+ col.castShadow=(graphicsQuality==="ultra");col.receiveShadow=true;
+ pierGrp.add(col);
+
+ // Flared Column Capital transition
+ const flare=new THREE.Mesh(new THREE.CylinderGeometry(colR*1.35,colR*1.04,0.65,8),M.flyoverPillar);
+ flare.position.y=baseY+0.44+colH-0.25;
+ pierGrp.add(flare);
+
+ // Yellow-Black Reflective Safety Band at base
+ const bandB=new THREE.Mesh(new THREE.CylinderGeometry(colR*1.03,colR*1.03,0.75,8),M.black);
+ bandB.position.y=baseY+0.88;
+ pierGrp.add(bandB);
+ const bandY=new THREE.Mesh(new THREE.CylinderGeometry(colR*1.045,colR*1.045,0.26,8),M.amber);
+ bandY.position.y=baseY+1.12;
+ pierGrp.add(bandY);
+
+ // Synced Chattogram Alpona Mural directly on the pier column
+ if(withAlpona&&typeof getFlyoverAlponaMaterial==="function"&&colH>2.6&&graphicsQuality!=="low"){
+  const wrap=new THREE.Mesh(new THREE.CylinderGeometry(colR*1.05,colR*1.05,Math.min(2.1,colH*0.42),12),getFlyoverAlponaMaterial());
+  wrap.position.y=baseY+2.55;
+  pierGrp.add(wrap);
+ }
+
+ // Sculpted Tapered Hammerhead Pier Cap (rotated perpendicular to road)
+ const capW=isWide?deckWidth*0.76:(deckWidth>=9.5?deckWidth*0.74:deckWidth*0.72);
+ const capMesh=new THREE.Mesh(getHammerheadCapGeo(capW,1.65),M.flyoverConcrete);
+ capMesh.position.y=capTopY-0.52;
+ capMesh.castShadow=false;capMesh.receiveShadow=true;
+ pierGrp.add(capMesh);
+
+ // Elastomeric Bearing Pads between Pier Cap and Box-Girder Soffit
+ const bearOff=capW*0.28;
+ for(const bx of [-bearOff,bearOff]){
+  const pad=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.46,0.16,8),M.black);
+  pad.position.set(bx,capTopY+0.07,0);
+  pierGrp.add(pad);
+ }
+
+ // Recessed Underpass LED Luminaire
+ if(withUnderLamp){
+  const housing=new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.32,0.12,10),M.steel);
+  housing.position.set(0,baseY+deckH-girderDepth-0.06,0);
+  pierGrp.add(housing);
+  const bulb=new THREE.Mesh(new THREE.CylinderGeometry(0.20,0.20,0.06,10),M.streetLampBulb);
+  bulb.position.set(0,baseY+deckH-girderDepth-0.11,0);
+  pierGrp.add(bulb);
+  const underPool=new THREE.Mesh(streetPoolGeo,M.streetPool);
+  underPool.rotation.x=-Math.PI/2;
+  underPool.position.set(0,baseY+0.03,0);
+  underPool.visible=streetLightFactor>0.02;
+  pierGrp.add(underPool);
+  streetLightPools.push(underPool);
+ }
+
+ parent.add(pierGrp);
+}
+
+function createCurvedLightPole(parent, x, y, z, angle, sideSign, poleH=5.4, reach=1.85){
+ if(!window._poleGeoCache)window._poleGeoCache={};
+ const key=`${poleH}_${reach}_${sideSign}`;
+ let cg=window._poleGeoCache[key];
+ if(!cg){
+  const mastGeo=new THREE.CylinderGeometry(0.075,0.12,poleH*0.78,8);
+  const curve=new THREE.CatmullRomCurve3([
+   new THREE.Vector3(0,poleH*0.76,0),
+   new THREE.Vector3(-sideSign*reach*0.25,poleH*0.95,0),
+   new THREE.Vector3(-sideSign*reach*0.72,poleH*1.01,0),
+   new THREE.Vector3(-sideSign*reach,poleH*0.97,0)
+  ]);
+  const armGeo=new THREE.TubeGeometry(curve,6,0.055,6,false);
+  const headGeo=new THREE.CylinderGeometry(0.18,0.24,0.11,8);
+  const lensGeo=new THREE.CylinderGeometry(0.14,0.16,0.05,8);
+  protectedGeos.add(mastGeo);protectedGeos.add(armGeo);protectedGeos.add(headGeo);protectedGeos.add(lensGeo);
+  cg=window._poleGeoCache[key]={mastGeo,armGeo,headGeo,lensGeo};
+ }
+ const pole=new THREE.Group();
+ const mast=new THREE.Mesh(cg.mastGeo,M.steel);
+ mast.position.y=poleH*0.39;
+ pole.add(mast);
+
+ const arm=new THREE.Mesh(cg.armGeo,M.steel);
+ pole.add(arm);
+
+ const head=new THREE.Mesh(cg.headGeo,M.steel);
+ head.scale.set(1.6,1.0,0.85);
+ head.position.set(-sideSign*reach,poleH*0.96,0);
+ pole.add(head);
+
+ const lens=new THREE.Mesh(cg.lensGeo,M.streetLampBulb);
+ lens.scale.set(1.5,1.0,0.8);
+ lens.position.set(-sideSign*reach,poleH*0.94,0);
+ pole.add(lens);
+
+ const fPool=new THREE.Mesh(streetPoolGeo,M.streetPool);
+ fPool.rotation.x=-Math.PI/2;
+ fPool.position.set(-sideSign*(reach+1.1),0.035,0);
+ fPool.visible=streetLightFactor>0.02;
+ pole.add(fPool);
+ streetLightPools.push(fPool);
+
+ pole.position.set(x,y,z);
+ pole.rotation.y=angle;
+ parent.add(pole);
+ return pole;
+}
+
+function buildProfiledViaductRibbon(parent, samples, width, deckMat, opts={}){
+ if(samples.length<2)return;
+ const hw=width*0.5;
+ const girderDepth=opts.girderDepth||1.32;
+ const botHalfW=hw*(opts.botRatio||0.54);
+ const wingThick=0.22;
+ const njToe=hw-0.44;
+ const njKnee=hw-0.30;
+ const njTopIn=hw-0.20;
+ const njH=0.92;
+ const railY=njH+0.16;
+
+ const deckPos=[],deckUv=[],deckIdx=[];
+ const girderPos=[],girderIdx=[];
+ const lWallPos=[],lWallIdx=[],rWallPos=[],rWallIdx=[];
+ const lRailPos=[],lRailIdx=[],rRailPos=[],rRailIdx=[];
+ const cLinePos=[],cLineIdx=[],eLinePos=[],eLineIdx=[];
+
+ for(let i=0;i<samples.length;i++){
+  const s=samples[i];
+  const {cx,y,lz,rx,rz}=s;
+  const vCoord=(s.v!==undefined)?s.v:i*1.2;
+
+  // 1. Driving Deck Surface
+  deckPos.push(cx-rx*njToe,y,lz-rz*njToe, cx+rx*njToe,y,lz+rz*njToe);
+  deckUv.push(0,vCoord, 2,vCoord);
+
+  // 2. Trapezoidal Box-Girder + Cantilever Wings (8-point cross section)
+  const wingUnderY=y-wingThick;
+  const soffitY=y-girderDepth;
+  const neckHalfW=hw*0.72;
+  girderPos.push(
+   cx-rx*hw,y,lz-rz*hw,
+   cx-rx*hw,wingUnderY,lz-rz*hw,
+   cx-rx*neckHalfW,wingUnderY-0.14,lz-rz*neckHalfW,
+   cx-rx*botHalfW,soffitY,lz-rz*botHalfW,
+   cx+rx*botHalfW,soffitY,lz+rz*botHalfW,
+   cx+rx*neckHalfW,wingUnderY-0.14,lz+rz*neckHalfW,
+   cx+rx*hw,wingUnderY,lz+rz*hw,
+   cx+rx*hw,y,lz+rz*hw
+  );
+
+  // 3. New Jersey Concrete Crash Barriers (5-point profile each side)
+  lWallPos.push(
+   cx-rx*hw,y-0.02,lz-rz*hw,
+   cx-rx*hw,y+njH,lz-rz*hw,
+   cx-rx*njTopIn,y+njH,lz-rz*njTopIn,
+   cx-rx*njKnee,y+0.28,lz-rz*njKnee,
+   cx-rx*njToe,y,lz-rz*njToe
+  );
+  rWallPos.push(
+   cx+rx*njToe,y,lz+rz*njToe,
+   cx+rx*njKnee,y+0.28,lz+rz*njKnee,
+   cx+rx*njTopIn,y+njH,lz+rz*njTopIn,
+   cx+rx*hw,y+njH,lz+rz*hw,
+   cx+rx*hw,y-0.02,lz+rz*hw
+  );
+
+  // 4. Galvanized Steel Top Tubular Crash Rail (ribbon strip)
+  const railCenter=hw-0.10;
+  lRailPos.push(
+   cx-rx*(railCenter+0.05),y+railY,lz-rz*(railCenter+0.05),
+   cx-rx*(railCenter-0.05),y+railY,lz-rz*(railCenter-0.05),
+   cx-rx*(railCenter-0.05),y+railY+0.08,lz-rz*(railCenter-0.05),
+   cx-rx*(railCenter+0.05),y+railY+0.08,lz-rz*(railCenter+0.05)
+  );
+  rRailPos.push(
+   cx+rx*(railCenter-0.05),y+railY,lz+rz*(railCenter-0.05),
+   cx+rx*(railCenter+0.05),y+railY,lz+rz*(railCenter+0.05),
+   cx+rx*(railCenter+0.05),y+railY+0.08,lz+rz*(railCenter+0.05),
+   cx+rx*(railCenter-0.05),y+railY+0.08,lz+rz*(railCenter-0.05)
+  );
+
+  // 5. Double Yellow Center Line & White Edge Lines
+  const dy=y+0.028;
+  cLinePos.push(
+   cx-rx*0.22,dy,lz-rz*0.22, cx-rx*0.06,dy,lz-rz*0.06,
+   cx+rx*0.06,dy,lz+rz*0.06, cx+rx*0.22,dy,lz+rz*0.22
+  );
+  const edgeOff=njToe-0.22;
+  eLinePos.push(
+   cx-rx*(edgeOff+0.12),dy,lz-rz*(edgeOff+0.12), cx-rx*(edgeOff-0.12),dy,lz-rz*(edgeOff-0.12),
+   cx+rx*(edgeOff-0.12),dy,lz+rz*(edgeOff-0.12), cx+rx*(edgeOff+0.12),dy,lz+rz*(edgeOff+0.12)
+  );
+
+  if(i<samples.length-1){
+   const b2=i*2;
+   deckIdx.push(b2,b2+1,b2+2, b2+1,b2+3,b2+2);
+
+   const b8=i*8;
+   for(let k=0;k<7;k++){
+    girderIdx.push(b8+k,b8+8+k,b8+k+1, b8+k+1,b8+8+k,b8+8+k+1);
+   }
+
+   const sNext=samples[i+1];
+   const b5=i*5;
+   if(!s.noLWall&&!sNext.noLWall){
+    for(let k=0;k<4;k++)lWallIdx.push(b5+k,b5+k+1,b5+5+k, b5+k+1,b5+5+k+1,b5+5+k);
+   }
+   if(!s.noRWall&&!sNext.noRWall){
+    for(let k=0;k<4;k++)rWallIdx.push(b5+k,b5+k+1,b5+5+k, b5+k+1,b5+5+k+1,b5+5+k);
+   }
+
+   const b4=i*4;
+   if(!s.noLWall&&!sNext.noLWall){
+    lRailIdx.push(
+     b4+0,b4+1,b4+4, b4+1,b4+5,b4+4,
+     b4+1,b4+2,b4+5, b4+2,b4+6,b4+5,
+     b4+2,b4+3,b4+6, b4+3,b4+7,b4+6,
+     b4+3,b4+0,b4+7, b4+0,b4+4,b4+7
+    );
+   }
+   if(!s.noRWall&&!sNext.noRWall){
+    rRailIdx.push(
+     b4+0,b4+1,b4+4, b4+1,b4+5,b4+4,
+     b4+1,b4+2,b4+5, b4+2,b4+6,b4+5,
+     b4+2,b4+3,b4+6, b4+3,b4+7,b4+6,
+     b4+3,b4+0,b4+7, b4+0,b4+4,b4+7
+    );
+   }
+   cLineIdx.push(b4+0,b4+1,b4+4, b4+1,b4+5,b4+4, b4+2,b4+3,b4+6, b4+3,b4+7,b4+6);
+   eLineIdx.push(b4+0,b4+1,b4+4, b4+1,b4+5,b4+4, b4+2,b4+3,b4+6, b4+3,b4+7,b4+6);
+  }
+ }
+
+ const mk=(pos,idx,mat,uv,castS=false,recvS=false)=>{
+  const g=new THREE.BufferGeometry();
+  g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+  if(uv)g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const m=new THREE.Mesh(g,mat);
+  m.castShadow=castS;m.receiveShadow=recvS;
+  parent.add(m);
+  return m;
+ };
+
+ const dMesh=mk(deckPos,deckIdx,deckMat,deckUv,false,true);
+ dMesh.userData.roadSurfaceRole="flyover";
+ mk(girderPos,girderIdx,M.flyoverPillar,null,false,true);
+ mk(lWallPos,lWallIdx,M.flyoverConcrete,null,false,true);
+ mk(rWallPos,rWallIdx,M.flyoverConcrete,null,false,true);
+ mk(lRailPos,lRailIdx,M.steel,null,false,false);
+ mk(rRailPos,rRailIdx,M.steel,null,false,false);
+ mk(cLinePos,cLineIdx,M.yellow);
+ mk(eLinePos,eLineIdx,M.line);
+
+ // Steel rail stanchion posts every ~3 samples
+ const stanchionGeo=new THREE.CylinderGeometry(0.04,0.04,0.18,6);
+ for(let i=0;i<samples.length;i+=3){
+  const s=samples[i];
+  const rc=hw-0.10;
+  for(const side of [-1,1]){
+   if((side===-1&&s.noLWall)||(side===1&&s.noRWall))continue;
+   const st=new THREE.Mesh(stanchionGeo,M.steel);
+   st.position.set(s.cx+s.rx*side*rc,s.y+njH+0.09,s.lz+s.rz*side*rc);
+   parent.add(st);
+  }
+ }
+}
+
 function buildContinuousFlyoverStrip(startM,endM,chunkCenter,steps,deckMat){
  const group=new THREE.Group();
- const halfW=CONFIG.FLYOVER_WIDTH*0.5;
- const girderDepth=0.58;
- const barrierH=0.88;
- const barrierW=0.38;
-
- const topPositions=[];
- const topUvs=[];
- const topIndices=[];
-
- const botPositions=[];
- const botIndices=[];
-
- const leftWallPos=[];
- const leftWallIdx=[];
- const rightWallPos=[];
- const rightWallIdx=[];
+ const midM=(startM+endM)*0.5;
+ const fz=getFlyoverZone(midM);
+ const flyW=(fz&&fz.width)?fz.width:CONFIG.FLYOVER_WIDTH;
+ const halfW=flyW*0.5;
+ const samples=[];
 
  for(let i=0;i<=steps;i++){
-  const t=i/steps;
-  const m=THREE.MathUtils.lerp(startM,endM,t);
+  const m=THREE.MathUtils.lerp(startM,endM,i/steps);
   const worldZ=-m;
   const cx=getRoadCenterX(worldZ);
   const ang=getRoadTangentAngle(worldZ);
-  const baseRoadY=getBaseRoadY(m);
-  const deckY=baseRoadY+getFlyoverDeckY(m);
-  const localZ=worldZ-chunkCenter;
-
-  const rx=Math.cos(ang);
-  const rz=-Math.sin(ang);
-
-  const lx=cx-rx*halfW;
-  const lz=localZ-rz*halfW;
-  const rrx=cx+rx*halfW;
-  const rrz=localZ+rz*halfW;
-
-  topPositions.push(lx,deckY,lz, rrx,deckY,rrz);
-  const vCoord=(m-startM)*0.26;
-  topUvs.push(0,vCoord, 2,vCoord);
-
-  const inHalfW=halfW-0.3;
-  const ilx=cx-rx*inHalfW;
-  const ilz=localZ-rz*inHalfW;
-  const irx=cx+rx*inHalfW;
-  const irz=localZ+rz*inHalfW;
-  const underY=deckY-girderDepth;
-  botPositions.push(ilx,underY,ilz, irx,underY,irz);
-
-  const lOutX=cx-rx*halfW;
-  const lOutZ=localZ-rz*halfW;
-  const lInX=cx-rx*(halfW-barrierW);
-  const lInZ=localZ-rz*(halfW-barrierW);
-  const wTop=deckY+barrierH;
-  const wBot=deckY-0.08;
-  leftWallPos.push(
-   lOutX,wBot,lOutZ,
-   lInX,wBot,lInZ,
-   lInX,wTop,lInZ,
-   lOutX,wTop,lOutZ
-  );
-
-  const rInX=cx+rx*(halfW-barrierW);
-  const rInZ=localZ+rz*(halfW-barrierW);
-  const rOutX=cx+rx*halfW;
-  const rOutZ=localZ+rz*halfW;
-  rightWallPos.push(
-   rInX,wBot,rInZ,
-   rOutX,wBot,rOutZ,
-   rOutX,wTop,rOutZ,
-   rInX,wTop,rInZ
-  );
-
-  if(i<steps){
-   const base=i*2;
-   topIndices.push(base,base+1,base+2, base+1,base+3,base+2);
-   botIndices.push(base,base+2,base+1, base+1,base+2,base+3);
-
-   const lBase=i*4;
-   leftWallIdx.push(
-    lBase+2,lBase+6,lBase+3, lBase+3,lBase+6,lBase+7,
-    lBase+1,lBase+5,lBase+2, lBase+2,lBase+5,lBase+6,
-    lBase+3,lBase+7,lBase+0, lBase+0,lBase+7,lBase+4
-   );
-
-   const rBase=i*4;
-   rightWallIdx.push(
-    rBase+2,rBase+6,rBase+3, rBase+3,rBase+6,rBase+7,
-    rBase+1,rBase+5,rBase+2, rBase+2,rBase+5,rBase+6,
-    rBase+3,rBase+7,rBase+0, rBase+0,rBase+7,rBase+4
-   );
+  const deckY=getBaseRoadY(m)+getFlyoverDeckY(m);
+  let noLWall=false,noRWall=false;
+  if(typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"){
+   for(const lp of DRIVABLE_FLYOVER_LOOPS){
+    const inFwd=(m>=lp.mStart-4&&m<=lp.mStart+52);
+    const inRev=(lp.rejoinFlyover&&m>=lp.mEnd-52&&m<=lp.mEnd+4);
+    if(inFwd||inRev){
+     const l0=lp.latFn(inRev?1:0);
+     if(l0<0)noLWall=true;
+     else noRWall=true;
+    }
+   }
   }
+  samples.push({
+   cx,y:deckY,lz:worldZ-chunkCenter,
+   rx:Math.cos(ang),rz:-Math.sin(ang),
+   v:(m-startM)*0.26,
+   noLWall,noRWall
+  });
  }
 
- const topGeo=new THREE.BufferGeometry();
- topGeo.setAttribute("position",new THREE.Float32BufferAttribute(topPositions,3));
- topGeo.setAttribute("uv",new THREE.Float32BufferAttribute(topUvs,2));
- topGeo.setIndex(topIndices);
- topGeo.computeVertexNormals();
+ buildProfiledViaductRibbon(group,samples,flyW,deckMat,{girderDepth:1.32,botRatio:0.54});
 
- const topMesh=new THREE.Mesh(topGeo,deckMat);
- topMesh.userData.roadSurfaceRole="flyover";
- topMesh.receiveShadow=true;
- topMesh.castShadow=false;
- group.add(topMesh);
-
- const botGeo=new THREE.BufferGeometry();
- botGeo.setAttribute("position",new THREE.Float32BufferAttribute(botPositions,3));
- botGeo.setIndex(botIndices);
- botGeo.computeVertexNormals();
-
- const botMesh=new THREE.Mesh(botGeo,M.flyoverConcrete);
- botMesh.castShadow=true;
- botMesh.receiveShadow=true;
- group.add(botMesh);
-
- // Box-girder side skirts connecting top deck outer edge to underside girder
- const lSkirtPos=[],lSkirtIdx=[],rSkirtPos=[],rSkirtIdx=[];
- for(let i=0;i<=steps;i++){
-  const idx2=i*2;
-  const txL=topPositions[idx2*3],tyL=topPositions[idx2*3+1],tzL=topPositions[idx2*3+2];
-  const bxL=botPositions[idx2*3],byL=botPositions[idx2*3+1],bzL=botPositions[idx2*3+2];
-  lSkirtPos.push(txL,tyL,tzL, bxL,byL,bzL);
-
-  const txR=topPositions[(idx2+1)*3],tyR=topPositions[(idx2+1)*3+1],tzR=topPositions[(idx2+1)*3+2];
-  const bxR=botPositions[(idx2+1)*3],byR=botPositions[(idx2+1)*3+1],bzR=botPositions[(idx2+1)*3+2];
-  rSkirtPos.push(txR,tyR,tzR, bxR,byR,bzR);
-
-  if(i<steps){
-   const b=i*2;
-   lSkirtIdx.push(b,b+1,b+2, b+1,b+3,b+2);
-   rSkirtIdx.push(b,b+2,b+1, b+1,b+2,b+3);
-  }
- }
- const lsGeo=new THREE.BufferGeometry();
- lsGeo.setAttribute("position",new THREE.Float32BufferAttribute(lSkirtPos,3));
- lsGeo.setIndex(lSkirtIdx);
- lsGeo.computeVertexNormals();
- group.add(new THREE.Mesh(lsGeo,M.flyoverPillar));
-
- const rsGeo=new THREE.BufferGeometry();
- rsGeo.setAttribute("position",new THREE.Float32BufferAttribute(rSkirtPos,3));
- rsGeo.setIndex(rSkirtIdx);
- rsGeo.computeVertexNormals();
- group.add(new THREE.Mesh(rsGeo,M.flyoverPillar));
-
- const lGeo=new THREE.BufferGeometry();
- lGeo.setAttribute("position",new THREE.Float32BufferAttribute(leftWallPos,3));
- lGeo.setIndex(leftWallIdx);
- lGeo.computeVertexNormals();
- const lMesh=new THREE.Mesh(lGeo,M.flyoverConcrete);
- lMesh.castShadow=true;
- lMesh.receiveShadow=true;
- group.add(lMesh);
-
- const rGeo=new THREE.BufferGeometry();
- rGeo.setAttribute("position",new THREE.Float32BufferAttribute(rightWallPos,3));
- rGeo.setIndex(rightWallIdx);
- rGeo.computeVertexNormals();
- const rMesh=new THREE.Mesh(rGeo,M.flyoverConcrete);
- rMesh.castShadow=true;
- rMesh.receiveShadow=true;
- group.add(rMesh);
-
- const centerLinePos=[];
- const centerLineIdx=[];
- const leftEdgePos=[];
- const leftEdgeIdx=[];
- const rightEdgePos=[];
- const rightEdgeIdx=[];
- const flyDashPos=[];
- const flyDashIdx=[];
- const leftGoldPos=[];
- const leftGoldIdx=[];
- const rightGoldPos=[];
- const rightGoldIdx=[];
-
- for(let i=0;i<=steps;i++){
-  const t=i/steps;
-  const m=THREE.MathUtils.lerp(startM,endM,t);
-  const worldZ=-m;
-  const cx=getRoadCenterX(worldZ);
-  const ang=getRoadTangentAngle(worldZ);
-  const baseRoadY=getBaseRoadY(m);
-  const deckY=baseRoadY+getFlyoverDeckY(m)+0.028;
-  const localZ=worldZ-chunkCenter;
-  const rx=Math.cos(ang);
-  const rz=-Math.sin(ang);
-
-  // Double yellow center line on flyover
-  centerLinePos.push(
-   cx-rx*0.24,deckY,localZ-rz*0.24,
-   cx-rx*0.06,deckY,localZ-rz*0.06,
-   cx+rx*0.06,deckY,localZ+rz*0.06,
-   cx+rx*0.24,deckY,localZ+rz*0.24
-  );
-
-  // Solid white outer edge lines on flyover deck
-  const edgeOff=halfW-barrierW-0.28;
-  leftEdgePos.push(
-   cx-rx*(edgeOff+0.14),deckY,localZ-rz*(edgeOff+0.14),
-   cx-rx*(edgeOff-0.14),deckY,localZ-rz*(edgeOff-0.14)
-  );
-  rightEdgePos.push(
-   cx+rx*(edgeOff-0.14),deckY,localZ+rz*(edgeOff-0.14),
-   cx+rx*(edgeOff+0.14),deckY,localZ+rz*(edgeOff+0.14)
-  );
-
-  // (Discrete crisp flyover lane dashes are built below without vertex-dipping artifacts)
-
-  const gTop=deckY+barrierH+0.02;
-  const gLeftOff=-(halfW-barrierW*0.5);
-  const gRightOff=(halfW-barrierW*0.5);
-
-  leftGoldPos.push(
-   cx+rx*(gLeftOff-0.21),gTop,localZ+rz*(gLeftOff-0.21),
-   cx+rx*(gLeftOff+0.21),gTop,localZ+rz*(gLeftOff+0.21)
-  );
-  rightGoldPos.push(
-   cx+rx*(gRightOff-0.21),gTop,localZ+rz*(gRightOff-0.21),
-   cx+rx*(gRightOff+0.21),gTop,localZ+rz*(gRightOff+0.21)
-  );
-
-  if(i<steps){
-   const b=i*2;
-   const b4=i*4;
-   centerLineIdx.push(
-    b4+0,b4+1,b4+4, b4+1,b4+5,b4+4,
-    b4+2,b4+3,b4+6, b4+3,b4+7,b4+6
-   );
-   leftEdgeIdx.push(b,b+1,b+2, b+1,b+3,b+2);
-   rightEdgeIdx.push(b,b+1,b+2, b+1,b+3,b+2);
-   // Discrete dashes added below
-   leftGoldIdx.push(b,b+1,b+2, b+1,b+3,b+2);
-   rightGoldIdx.push(b,b+1,b+2, b+1,b+3,b+2);
-  }
- }
-
- const cLineGeo=new THREE.BufferGeometry();
- cLineGeo.setAttribute("position",new THREE.Float32BufferAttribute(centerLinePos,3));
- cLineGeo.setIndex(centerLineIdx);
- cLineGeo.computeVertexNormals();
- group.add(new THREE.Mesh(cLineGeo,M.yellow));
-
- const lEdgeGeo=new THREE.BufferGeometry();
- lEdgeGeo.setAttribute("position",new THREE.Float32BufferAttribute(leftEdgePos,3));
- lEdgeGeo.setIndex(leftEdgeIdx);
- lEdgeGeo.computeVertexNormals();
- group.add(new THREE.Mesh(lEdgeGeo,M.line));
-
- const rEdgeGeo=new THREE.BufferGeometry();
- rEdgeGeo.setAttribute("position",new THREE.Float32BufferAttribute(rightEdgePos,3));
- rEdgeGeo.setIndex(rightEdgeIdx);
- rEdgeGeo.computeVertexNormals();
- group.add(new THREE.Mesh(rEdgeGeo,M.line));
-
- // Discrete 2-lane crisp white dashed dividers on flyover (±3.05m per direction)
+ // Discrete 2-lane crisp white dashed dividers on flyover
+ const flyDashPos=[],flyDashIdx=[];
  for(let dm=startM;dm<endM-1.5;dm+=8){
   const m1=dm,m2=Math.min(endM,dm+3.5);
   const df1=getRoadFrame(m1),df2=getRoadFrame(m2);
   const dy1=df1.y+getFlyoverDeckY(m1)+0.028;
   const dy2=df2.y+getFlyoverDeckY(m2)+0.028;
   const lz1=df1.z-chunkCenter,lz2=df2.z-chunkCenter;
-  for(const off of [-3.05,3.05]){
+  for(const off of [-3.15,3.15]){
    const b=flyDashPos.length/3;
    flyDashPos.push(
     df1.cx+df1.rightX*(off-0.085),dy1,lz1+df1.rightZ*(off-0.085),
@@ -7816,38 +7968,6 @@ function buildContinuousFlyoverStrip(startM,endM,chunkCenter,steps,deckMat){
    flyDashIdx.push(b,b+1,b+2, b+1,b+3,b+2);
   }
  }
- // Reflective Cat's Eyes every 12m on flyover center double-yellow, lane dividers & outer edge lines
- const edgeStudOff=halfW-barrierW-0.30;
- const dashStart=Math.ceil(startM/12)*12;
- for(let dm=dashStart;dm<endM-1;dm+=12){
-  const df1=getRoadFrame(dm);
-  const dy1=df1.y+getFlyoverDeckY(dm)+0.036;
-  const lz1=df1.z-chunkCenter;
-  const studC=addBox(group,0.16,0.05,0.22,M.amber,df1.cx,dy1+0.01,lz1,false);
-  studC.rotation.y=df1.angle;
-  for(const off of [-3.05,3.05,-edgeStudOff,edgeStudOff]){
-   const sx=df1.cx+df1.rightX*off;
-   const sz=lz1+df1.rightZ*off;
-   const stud=addBox(group,0.13,0.045,0.19,M.headLampOn,sx,dy1+0.01,sz,false);
-   stud.rotation.y=df1.angle;
-  }
- }
- // Forward lane arrows on flyover ramps/deck every 80m
- const arrowStart=Math.ceil(startM/80)*80;
- for(let am=arrowStart;am<endM-4;am+=80){
-  const af=getRoadFrame(am);
-  const ay=af.y+getFlyoverDeckY(am)+0.032;
-  const alz=af.z-chunkCenter;
-  for(const [off,dirFlip] of [[-1.65,0],[-4.45,0],[1.65,Math.PI],[4.45,Math.PI]]){
-   const ax=af.cx+af.rightX*off,az=alz+af.rightZ*off;
-   const arr=new THREE.Group();
-   addBox(arr,0.18,0.012,1.65,M.line,0,0,0,false);
-   addBox(arr,0.48,0.012,0.52,M.line,0,0,-0.92,false);
-   arr.position.set(ax,ay,az);
-   arr.rotation.y=af.angle+dirFlip;
-   group.add(arr);
-  }
- }
  if(flyDashPos.length>0){
   const fDashGeo=new THREE.BufferGeometry();
   fDashGeo.setAttribute("position",new THREE.Float32BufferAttribute(flyDashPos,3));
@@ -7856,19 +7976,25 @@ function buildContinuousFlyoverStrip(startM,endM,chunkCenter,steps,deckMat){
   group.add(new THREE.Mesh(fDashGeo,M.line));
  }
 
- const lGoldGeo=new THREE.BufferGeometry();
- lGoldGeo.setAttribute("position",new THREE.Float32BufferAttribute(leftGoldPos,3));
- lGoldGeo.setIndex(leftGoldIdx);
- lGoldGeo.computeVertexNormals();
- group.add(new THREE.Mesh(lGoldGeo,M.gold));
+ // Reflective Cat's Eyes (octagonal studs, no BoxGeometry) every 12m
+ const edgeStudOff=halfW-0.66;
+ const dashStart=Math.ceil(startM/12)*12;
+ const studGeo=new THREE.CylinderGeometry(0.08,0.10,0.045,6);
+ for(let dm=dashStart;dm<endM-1;dm+=12){
+  const df1=getRoadFrame(dm);
+  const dy1=df1.y+getFlyoverDeckY(dm)+0.036;
+  const lz1=df1.z-chunkCenter;
+  const studC=new THREE.Mesh(studGeo,M.amber);
+  studC.position.set(df1.cx,dy1,lz1);
+  group.add(studC);
+  for(const off of [-3.15,3.15,-edgeStudOff,edgeStudOff]){
+   const stud=new THREE.Mesh(studGeo,M.headLampOn);
+   stud.position.set(df1.cx+df1.rightX*off,dy1,lz1+df1.rightZ*off);
+   group.add(stud);
+  }
+ }
 
- const rGoldGeo=new THREE.BufferGeometry();
- rGoldGeo.setAttribute("position",new THREE.Float32BufferAttribute(rightGoldPos,3));
- rGoldGeo.setIndex(rightGoldIdx);
- rGoldGeo.computeVertexNormals();
- group.add(new THREE.Mesh(rGoldGeo,M.gold));
-
- const isLitUnder=(timeOfDay==="night"||timeOfDay==="evening");
+ // Realistic 3D Piers, Hammerhead Caps, Bearings, Synced Alpona & Underpass LEDs
  for(let i=3;i<steps-2;i+=4){
   const m=THREE.MathUtils.lerp(startM,endM,i/steps);
   const worldZ=-m;
@@ -7877,28 +8003,10 @@ function buildContinuousFlyoverStrip(startM,endM,chunkCenter,steps,deckMat){
   const baseRoadY=getBaseRoadY(m);
   const relDeckY=getFlyoverDeckY(m);
   const localZ=worldZ-chunkCenter;
-
   if(relDeckY>2.6&&!isIntersectionAt(m)){
-   const pillarH=relDeckY-0.55;
-   const pillar=addCylinder(group,0.72,pillarH,M.flyoverPillar,cx,baseRoadY+pillarH*0.5,localZ);
-   pillar.rotation.y=ang;
-   // Yellow-black reflective safety bands at base of flyover pillar
-   const bandB=addCylinder(group,0.75,0.85,M.black,cx,baseRoadY+0.88,localZ);
-   bandB.rotation.y=ang;
-   const bandY=addCylinder(group,0.765,0.28,M.amber,cx,baseRoadY+1.12,localZ);
-   bandY.rotation.y=ang;
-   // Concrete hammerhead Pier Cap supporting the deck
-   const cap=addBox(group,halfW*1.62,0.58,1.55,M.flyoverConcrete,cx,baseRoadY+pillarH+0.18,localZ);
-   cap.rotation.y=ang;
-   // Underpass ceiling LED lights + light pool on lower road
-   const underLamp=addBox(group,1.4,0.12,0.45,M.streetLampBulb,cx,baseRoadY+relDeckY-0.64,localZ,false);
-   underLamp.rotation.y=ang;
-   const underPool=new THREE.Mesh(streetPoolGeo,M.streetPool);
-   underPool.rotation.x=-Math.PI/2;
-   underPool.position.set(cx,baseRoadY+0.03,localZ);
-   underPool.visible=streetLightFactor>0.02;
-   group.add(underPool);
-   streetLightPools.push(underPool);
+   const curFz=getFlyoverZone(m);
+   const withAlpona=(i%8===3);
+   createRealisticFlyoverPier(group,cx,baseRoadY,localZ,relDeckY,flyW,ang,curFz?curFz.style:"akhtaruzzaman",withAlpona,true);
   }
  }
 
@@ -12220,8 +12328,10 @@ function updateTraffic(dt){
   const pDz=player.position.z-(car.worldZPos??car.z);
   const pDx=player.position.x-car.x;
   const longGap=(pDx*Math.sin(curCarAngle)+pDz*Math.cos(curCarAngle))*car.direction-(car.length*0.5+playerHalfL);
-  const playerOnExpOrLoop=onExpresswayViaduct||(typeof ULTRA_ENGINE!=="undefined"&&Boolean(ULTRA_ENGINE.activeLoopRamp));
-  if(!playerOnExpOrLoop&&carOnFlyover===onFlyover&&!activeBranch&&longGap>0&&longGap<30&&Math.abs(roadOffset-car.laneOffset)<(car.width*0.5+playerHalfW+0.55)){
+  const activeLoopAI=(typeof ULTRA_ENGINE!=="undefined")?ULTRA_ENGINE.activeLoopRamp:null;
+  const playerDescendingLoop=Boolean(activeLoopAI&&ULTRA_ENGINE.loopDeckY<2.4);
+  const playerOnExpOrLoop=onExpresswayViaduct||(Boolean(activeLoopAI)&&!playerDescendingLoop);
+  if(!playerOnExpOrLoop&&(carOnFlyover===onFlyover||(playerDescendingLoop&&!carOnFlyover))&&!activeBranch&&longGap>0&&longGap<32&&Math.abs(roadOffset-car.laneOffset)<(car.width*0.5+playerHalfW+0.65)){
    const pDesired=beh.minGap+car.speed*beh.headway;
    if(longGap<pDesired*1.5){
     if(longGap<=2.2){
@@ -13419,10 +13529,21 @@ let activeCamPullBack=14.8;
 function getOverheadCeilingY(meters,baseY){
  let ceilingY=Infinity;
  if(!onFlyover&&getFlyoverDeckY(meters)>1.2){
-  ceilingY=Math.min(ceilingY,baseY+getFlyoverDeckY(meters)-1.15);
+  ceilingY=Math.min(ceilingY,baseY+getFlyoverDeckY(meters)-1.65);
  }
- if(!onExpresswayViaduct&&getExpresswayDeckY(meters)>1.2&&Math.abs(roadOffset+getZoneRoadWidth(meters)*0.5+11.5)<6.0){
-  ceilingY=Math.min(ceilingY,baseY+getExpresswayDeckY(meters)-1.15);
+ if(!onExpresswayViaduct&&getExpresswayDeckY(meters)>1.2&&Math.abs(roadOffset+getZoneRoadWidth(meters)*0.5+11.5)<6.5){
+  ceilingY=Math.min(ceilingY,baseY+getExpresswayDeckY(meters)-1.75);
+ }
+ if(!onFlyover&&!(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp)&&typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"){
+  for(const lp of DRIVABLE_FLYOVER_LOOPS){
+   if(meters>=lp.mStart&&meters<=lp.mEnd){
+    const lt=THREE.MathUtils.clamp((meters-lp.mStart)/Math.max(1,lp.mEnd-lp.mStart),0,1);
+    const ly=lp.yFn(lt);
+    if(ly>1.8&&Math.abs(roadOffset-lp.latFn(lt))<lp.width*0.65){
+     ceilingY=Math.min(ceilingY,baseY+ly-1.45);
+    }
+   }
+  }
  }
  if(isInKarnaphuliTunnel(meters)){
   ceilingY=Math.min(ceilingY,baseY+4.8);
@@ -15095,7 +15216,7 @@ function updatePlayerStep(dt,isFinalStep){
 
  const baseRoadY=getBaseRoadY(distance);
  const deckY=getFlyoverDeckY(distance);
- const flyHalfW=CONFIG.FLYOVER_WIDTH/2-1.1;
+ const flyHalfW=(typeof getFlyoverWidth==="function"?getFlyoverWidth(distance):CONFIG.FLYOVER_WIDTH)/2-1.1;
 
  if(typeof updateDrivableFlyoverLoops==="function")updateDrivableFlyoverLoops(dt,true);
  const curLoop=(typeof ULTRA_ENGINE!=="undefined")?ULTRA_ENGINE.activeLoopRamp:null;
@@ -15107,15 +15228,15 @@ function updatePlayerStep(dt,isFinalStep){
   }
  }else{
   let enteredLoop=false;
-  if(typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"&&Math.abs(roadOffset)>2.8){
+  if(typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"&&Math.abs(roadOffset)>3.0){
    for(let li=0;li<DRIVABLE_FLYOVER_LOOPS.length;li++){
     const lp=DRIVABLE_FLYOVER_LOOPS[li];
-    const inFwdMouth=(distance>=lp.mStart&&distance<=lp.mStart+85);
-    const inRevMouth=(lp.rejoinFlyover&&distance<=lp.mEnd&&distance>=lp.mEnd-85);
+    const inFwdMouth=(distance>=lp.mStart&&distance<=lp.mStart+65);
+    const inRevMouth=(lp.rejoinFlyover&&distance<=lp.mEnd&&distance>=lp.mEnd-65);
     if(inFwdMouth||inRevMouth){
      const lt=THREE.MathUtils.clamp((distance-lp.mStart)/Math.max(1,lp.mEnd-lp.mStart),0,1);
      const cLat=lp.latFn(lt);
-     if(Math.sign(roadOffset)===Math.sign(cLat)&&Math.abs(roadOffset-cLat)<lp.width*0.65){
+     if(Math.sign(roadOffset)===Math.sign(cLat)&&Math.abs(roadOffset-cLat)<lp.width*0.62){
       onFlyover=false;
       ULTRA_ENGINE.activeLoopRamp=lp;
       ULTRA_ENGINE.loopDeckY=lp.yFn(lt);
@@ -15129,11 +15250,22 @@ function updatePlayerStep(dt,isFinalStep){
   if(!enteredLoop){
    if(deckY<=0.02){
     onFlyover=false;
-   }else if(Math.abs(roadOffset)>flyHalfW){
-    roadOffset=Math.sign(roadOffset)*flyHalfW;
-    lateralVel*=0.2;
-    velocityX=lateralVel;
-    speed*=.98;
+   }else{
+    let atOpenMouth=false;
+    if(typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"){
+     for(let li=0;li<DRIVABLE_FLYOVER_LOOPS.length;li++){
+      const lp=DRIVABLE_FLYOVER_LOOPS[li];
+      const inFwd=(distance>=lp.mStart-4&&distance<=lp.mStart+52);
+      const inRev=(lp.rejoinFlyover&&distance>=lp.mEnd-52&&distance<=lp.mEnd+4);
+      if((inFwd||inRev)&&Math.sign(roadOffset)===Math.sign(lp.latFn(inRev?1:0))){atOpenMouth=true;break;}
+     }
+    }
+    if(!atOpenMouth&&Math.abs(roadOffset)>flyHalfW){
+     roadOffset=Math.sign(roadOffset)*flyHalfW;
+     lateralVel*=0.2;
+     velocityX=lateralVel;
+     speed*=.98;
+    }
    }
   }
  }
@@ -15171,6 +15303,25 @@ function updatePlayerStep(dt,isFinalStep){
   velocityX=lateralVel;
   if(Math.abs(speed)>22&&performance.now()-lastCollision>800){
    handleCollision(Math.abs(speed)*0.55,mainFrame.cx,mainFrame.z);
+  }
+ }
+ // Low loop ramp side wall protection when driving on ground road
+ if(!activeBranch&&!onFlyover&&!onExpresswayViaduct&&!activeLoopNow&&typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"){
+  for(let li=0;li<DRIVABLE_FLYOVER_LOOPS.length;li++){
+   const lp=DRIVABLE_FLYOVER_LOOPS[li];
+   if(distance>=lp.mStart&&distance<=lp.mEnd){
+    const lt=THREE.MathUtils.clamp((distance-lp.mStart)/Math.max(1,lp.mEnd-lp.mStart),0,1);
+    const ly=lp.yFn(lt);
+    if(ly>0.45&&ly<=2.4){
+     const cLat=lp.latFn(lt);
+     const clearW=lp.width*0.5+playerVehicleDims.halfW+0.25;
+     if(Math.abs(roadOffset-cLat)<clearW){
+      roadOffset=cLat+(roadOffset>=cLat?clearW:-clearW);
+      lateralVel*=0.2;
+      velocityX=lateralVel;
+     }
+    }
+   }
   }
  }
  // Under-flyover raised beautification enclosure & pillar collision (only on main highway)
@@ -15271,13 +15422,14 @@ function updatePlayerStep(dt,isFinalStep){
  }
  const nearExpRamp=(distance>=3690&&distance<=3860)||(distance>=6940&&distance<=7110);
  const expresswayExtra=(onExpresswayViaduct||nearExpRamp)?16.5:0;
- const loopExtra=activeLoopNow?26.0:0;
+ const loopExitGrace=(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.loopExitGrace>0)?ULTRA_ENGINE.loopExitGrace:0;
+ const loopExtra=activeLoopNow?26.0:(loopExitGrace*12.0);
  const vehEdgePad=Math.min(0.6,playerVehicleDims.halfW*0.35);
  const leftLimit=activeRoadW/2+0.65-vehEdgePad+leftExtra+leftBranchMouthExtra+expresswayExtra+loopExtra;
  const roadLimit=activeRoadW/2+0.65-vehEdgePad+rightBranchMouthExtra+loopExtra;
  if(onExpresswayViaduct){
   const vCenter=getExpresswayLateralCenter(distance,activeRoadW);
-  const vMin=vCenter-3.4,vMax=vCenter+3.4;
+  const vMin=vCenter-4.1,vMax=vCenter+4.1;
   if(roadOffset<vMin){
    roadOffset=vMin;lateralVel=Math.max(0,lateralVel)*0.25;velocityX=lateralVel;
    const angDiffE=Math.atan2(Math.sin(alignAngle-carHeading),Math.cos(alignAngle-carHeading));
@@ -16126,17 +16278,17 @@ function applyGraphics(){
 
  const shadowsOn=graphicsQuality!=="low";
  renderer.shadowMap.enabled=shadowsOn;
- renderer.shadowMap.autoUpdate=(graphicsQuality==="high"||graphicsQuality==="ultra");
+ renderer.shadowMap.autoUpdate=(graphicsQuality==="ultra");
  if(shadowsOn)renderer.shadowMap.needsUpdate=true;
  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
  sun.castShadow=shadowsOn&&(timeOfDay!=="night");
 
- sun.shadow.radius=graphicsQuality==="ultra"?2.0:(graphicsQuality==="high"?2.2:2.6);
+ sun.shadow.radius=graphicsQuality==="ultra"?1.8:(graphicsQuality==="high"?2.0:2.4);
  sun.shadow.bias=graphicsQuality==="ultra"?-0.00028:(graphicsQuality==="high"?-0.00035:-0.00055);
  sun.shadow.normalBias=graphicsQuality==="ultra"?0.038:(graphicsQuality==="high"?0.045:0.065);
  const shadowRes=
-  graphicsQuality==="ultra"?2048:
-  graphicsQuality==="high"?2048:1024;
+  graphicsQuality==="ultra"?1536:
+  graphicsQuality==="high"?1024:768;
  if(sun.shadow.mapSize.x!==shadowRes){
   sun.shadow.mapSize.set(shadowRes,shadowRes);
   if(sun.shadow.map){
@@ -26075,45 +26227,35 @@ function applyZoneVisualAtmosphere(dt) {
    2 NO. GATE 5-WAY ELEVATED FLYOVER INTERCHANGE & CURVED OVERPASS LOOPS
    ========================================================================= */
 
-function createElevatedRampSegment(parent, p0, p1, width, matDeck, matWall) {
- const dx = p1.x - p0.x;
- const dy = p1.y - p0.y;
- const dz = p1.z - p0.z;
- const len = Math.hypot(dx, dy, dz);
- if (len < 0.5) return;
+function createRampGoreNose(parent, x, y, z, angle, dirSign=1) {
+ const gore = new THREE.Group();
+ const s = new THREE.Shape();
+ s.moveTo(0, -2.4 * dirSign);
+ s.lineTo(-1.1, 1.4 * dirSign);
+ s.lineTo(1.1, 1.4 * dirSign);
+ s.closePath();
+ const island = new THREE.Mesh(
+  new THREE.ExtrudeGeometry(s, { depth: 0.24, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 2 }),
+  M.flyoverConcrete
+ );
+ island.rotation.x = -Math.PI / 2;
+ gore.add(island);
 
- const yaw = Math.atan2(dx, dz);
- const horiz = Math.hypot(dx, dz);
- const pitch = -Math.atan2(dy, Math.max(0.1, horiz));
+ for (let b = 0; b < 3; b++) {
+  const r = 0.28 + b * 0.04;
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.82, 10), b % 2 === 0 ? M.amber : M.black);
+  barrel.position.set(0, 0.41, (-1.1 + b * 0.72) * dirSign);
+  gore.add(barrel);
+ }
 
- const seg = new THREE.Group();
- seg.position.set((p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5, (p0.z + p1.z) * 0.5);
- seg.rotation.order = "YXZ";
- seg.rotation.y = yaw;
- seg.rotation.x = pitch;
-
- addBox(seg, width, 0.42, len + 0.4, matDeck, 0, -0.21, 0, false);
- addBox(seg, width - 0.5, 0.55, len + 0.3, M.flyoverPillar, 0, -0.65, 0, true);
- addBox(seg, 0.36, 0.85, len + 0.3, matWall, -width * 0.5 + 0.18, 0.42, 0, true);
- addBox(seg, 0.36, 0.85, len + 0.3, matWall, width * 0.5 - 0.18, 0.42, 0, true);
- addBox(seg, 0.12, 0.04, len + 0.2, M.yellow, -0.15, 0.02, 0, false);
- addBox(seg, 0.12, 0.04, len + 0.2, M.yellow, 0.15, 0.02, 0, false);
- addBox(seg, 0.16, 0.04, len + 0.2, M.line, -(width * 0.5 - 0.58), 0.02, 0, false);
- addBox(seg, 0.16, 0.04, len + 0.2, M.line, (width * 0.5 - 0.58), 0.02, 0, false);
-
- parent.add(seg);
+ gore.position.set(x, y, z);
+ gore.rotation.y = angle;
+ parent.add(gore);
 }
 
 function buildMergedLoopStrip(parent, pts, width, deckMat) {
  if (pts.length < 2) return;
- const hw = width * 0.5;
- const bw = 0.36;
- const bh = 0.85;
- const deckPos = [], deckUv = [], deckIdx = [];
- const botPos = [], botIdx = [];
- const lWallPos = [], lWallIdx = [], rWallPos = [], rWallIdx = [];
- const cLinePos = [], cLineIdx = [], eLinePos = [], eLineIdx = [];
-
+ const samples = [];
  for (let i = 0; i < pts.length; i++) {
   const p = pts[i];
   const pPrev = pts[Math.max(0, i - 1)];
@@ -26122,80 +26264,20 @@ function buildMergedLoopStrip(parent, pts, width, deckMat) {
   let tz = pNext.z - pPrev.z;
   const tl = Math.hypot(tx, tz) || 1;
   tx /= tl; tz /= tl;
-  const rx = -tz, rz = tx;
-
-  deckPos.push(p.x - rx * hw, p.y, p.z - rz * hw, p.x + rx * hw, p.y, p.z + rz * hw);
-  deckUv.push(0, i * 1.4, 2, i * 1.4);
-
-  const ihw = hw - 0.25;
-  botPos.push(p.x - rx * ihw, p.y - 0.55, p.z - rz * ihw, p.x + rx * ihw, p.y - 0.55, p.z + rz * ihw);
-
-  const lOutX = p.x - rx * hw, lOutZ = p.z - rz * hw;
-  const lInX = p.x - rx * (hw - bw), lInZ = p.z - rz * (hw - bw);
-  lWallPos.push(lOutX, p.y - 0.08, lOutZ, lInX, p.y - 0.08, lInZ, lInX, p.y + bh, lInZ, lOutX, p.y + bh, lOutZ);
-
-  const rInX = p.x + rx * (hw - bw), rInZ = p.z + rz * (hw - bw);
-  const rOutX = p.x + rx * hw, rOutZ = p.z + rz * hw;
-  rWallPos.push(rInX, p.y - 0.08, rInZ, rOutX, p.y - 0.08, rOutZ, rOutX, p.y + bh, rOutZ, rInX, p.y + bh, rInZ);
-
-  cLinePos.push(p.x - rx * 0.14, p.y + 0.03, p.z - rz * 0.14, p.x + rx * 0.14, p.y + 0.03, p.z + rz * 0.14);
-  const ew = hw - 0.58;
-  eLinePos.push(
-   p.x - rx * (ew + 0.08), p.y + 0.03, p.z - rz * (ew + 0.08),
-   p.x - rx * (ew - 0.08), p.y + 0.03, p.z - rz * (ew - 0.08),
-   p.x + rx * (ew - 0.08), p.y + 0.03, p.z + rz * (ew - 0.08),
-   p.x + rx * (ew + 0.08), p.y + 0.03, p.z + rz * (ew + 0.08)
-  );
-
-  if (i < pts.length - 1) {
-   const b2 = i * 2;
-   deckIdx.push(b2, b2 + 1, b2 + 2, b2 + 1, b2 + 3, b2 + 2);
-   botIdx.push(b2, b2 + 2, b2 + 1, b2 + 1, b2 + 2, b2 + 3);
-   cLineIdx.push(b2, b2 + 1, b2 + 2, b2 + 1, b2 + 3, b2 + 2);
-
-   const b4 = i * 4;
-   lWallIdx.push(
-    b4 + 3, b4 + 2, b4 + 7, b4 + 2, b4 + 6, b4 + 7,
-    b4 + 0, b4 + 3, b4 + 4, b4 + 3, b4 + 7, b4 + 4,
-    b4 + 2, b4 + 1, b4 + 6, b4 + 1, b4 + 5, b4 + 6
-   );
-   rWallIdx.push(
-    b4 + 3, b4 + 2, b4 + 7, b4 + 2, b4 + 6, b4 + 7,
-    b4 + 0, b4 + 3, b4 + 4, b4 + 3, b4 + 7, b4 + 4,
-    b4 + 2, b4 + 1, b4 + 6, b4 + 1, b4 + 5, b4 + 6
-   );
-   eLineIdx.push(
-    b4 + 0, b4 + 1, b4 + 4, b4 + 1, b4 + 5, b4 + 4,
-    b4 + 2, b4 + 3, b4 + 6, b4 + 3, b4 + 7, b4 + 6
-   );
-  }
+  samples.push({
+   cx: p.x, y: p.y, lz: p.z,
+   rx: -tz, rz: tx,
+   v: i * 1.4
+  });
  }
-
- const mk = (pos, idx, mat, uv) => {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  if (uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  const m = new THREE.Mesh(g, mat);
-  parent.add(m);
-  return m;
- };
- const dm = mk(deckPos, deckIdx, deckMat, deckUv);
- dm.userData.roadSurfaceRole = "flyover";
- dm.receiveShadow = true;
- mk(botPos, botIdx, M.flyoverPillar);
- mk(lWallPos, lWallIdx, M.flyoverConcrete);
- mk(rWallPos, rWallIdx, M.flyoverConcrete);
- mk(cLinePos, cLineIdx, M.yellow);
- mk(eLinePos, eLineIdx, M.line);
+ buildProfiledViaductRibbon(parent, samples, width, deckMat, { girderDepth: 1.05, botRatio: 0.56 });
 }
 
 function buildFlyoverLoopGroupGeometry(parent, startM, endM, chunkCenter, loopsSubset) {
  const deckMat = (weather === "rain" || weather === "heavy_rain" || weather === "thunderstorm" || weather === "kalboishakhi") ? M.wetRoad : M.flyoverAsphalt;
  for (const lp of loopsSubset) {
   if (endM < lp.mStart || startM > lp.mEnd) continue;
-  const segCount = 28;
+  const segCount = 32;
   const runPts = [];
   for (let i = 0; i <= segCount; i++) {
    const t = i / segCount;
@@ -26207,19 +26289,61 @@ function buildFlyoverLoopGroupGeometry(parent, startM, endM, chunkCenter, loopsS
    }
    const f = getRoadFrame(m);
    const lat = lp.latFn(t);
+   const deckH = lp.yFn(t);
    const pt = {
     x: f.cx + f.rightX * lat,
-    y: f.y + lp.yFn(t),
+    y: f.y + deckH,
     z: (f.z - chunkCenter) + f.rightZ * lat
    };
    runPts.push(pt);
-   if (i % 4 === 2 && lp.yFn(t) > 2.2 && m >= startM && m < endM) {
-    const colH = lp.yFn(t) - 0.45;
-    addCylinder(parent, 0.58, colH, M.flyoverPillar, pt.x, f.y + colH * 0.5, pt.z);
-    addBox(parent, lp.width * 0.72, 0.48, 1.35, M.flyoverConcrete, pt.x, f.y + colH + 0.08, pt.z);
+   if (i % 4 === 2 && deckH > 2.4 && m >= startM && m < endM) {
+    const loopAngle = getLoopTangentAngle(lp, m);
+    createRealisticFlyoverPier(parent, pt.x, f.y, pt.z, deckH, lp.width, loopAngle, "loop", false, false);
+
+    // Curved Cobra-Head LED Pole on outer parapet of loop
+    const outSign = Math.sign(lat) || 1;
+    const poleOff = outSign * (lp.width * 0.5 - 0.16);
+    const rx = Math.cos(loopAngle), rz = -Math.sin(loopAngle);
+    const px = pt.x + rx * poleOff, pz = pt.z + rz * poleOff;
+    const lpPole = createCurvedLightPole(parent, px, pt.y + 0.85, pz, loopAngle, outSign, 4.4, 1.5);
+    streetLightAnchors.push({
+     group: lpPole,
+     x: px - rx * (outSign * 1.3),
+     y: pt.y + 4.8,
+     z: (f.z + f.rightZ * lat) - rz * (outSign * 1.3)
+    });
+   }
+
+   // Curve Chevron Warning Signs (>>>) on loop outer parapet
+   if ((i === 10 || i === 16 || i === 22) && m >= startM && m < endM) {
+    const loopAngle = getLoopTangentAngle(lp, m);
+    const outSign = Math.sign(lat) || 1;
+    const rx = Math.cos(loopAngle), rz = -Math.sin(loopAngle);
+    const sx = pt.x + rx * (outSign * (lp.width * 0.5 - 0.18));
+    const sz = pt.z + rz * (outSign * (lp.width * 0.5 - 0.18));
+    const chev = new THREE.Group();
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.3, 6), M.steel);
+    post.position.y = 1.35;
+    chev.add(post);
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.65), M.amber);
+    board.position.set(0, 1.85, 0.06);
+    chev.add(board);
+    chev.position.set(sx, pt.y, sz);
+    chev.rotation.y = loopAngle;
+    parent.add(chev);
    }
   }
   if (runPts.length >= 2) buildMergedLoopStrip(parent, runPts, lp.width, deckMat);
+
+  // Gore nose & crash attenuators cleanly at bifurcation apex
+  const goreM = lp.mStart + 42;
+  if (goreM >= startM && goreM < endM) {
+   const fm = getRoadFrame(goreM);
+   const tG = 42 / Math.max(1, lp.mEnd - lp.mStart);
+   const outSign = Math.sign(lp.latFn(tG)) || 1;
+   const gLat = outSign * 6.55;
+   createRampGoreNose(parent, fm.cx + fm.rightX * gLat, fm.y + getFlyoverDeckY(goreM), (fm.z - chunkCenter) + fm.rightZ * gLat, fm.angle, 1);
+  }
  }
 }
 
@@ -26229,40 +26353,66 @@ function create2NoGateMultiFlyoverInterchange(parent, startM, endM, chunkCenter)
  const loops = DRIVABLE_FLYOVER_LOOPS.filter(lp => lp.mStart >= 12000 && lp.mStart < 13200);
  buildFlyoverLoopGroupGeometry(parent, startM, endM, chunkCenter, loops);
 
- // Overhead 5-Way Directional Flyover Gantry at 12,420m (poles mounted on main flyover parapet at ±6.15m)
+ // Overhead 5-Way Directional Flyover Truss Gantry at 12,420m
  if (12420 >= startM && 12420 < endM) {
   const f = getRoadFrame(12420);
   const lz = f.z - chunkCenter;
-  const gantry = new THREE.Group();
-  addBox(gantry, 22.0, 2.4, 0.38, M.green, 0, 12.6, 0);
-  addBox(gantry, 22.4, 0.18, 0.42, M.gold, 0, 13.85, 0);
-  addCylinder(gantry, 0.24, 6.2, M.steel, -6.15, 9.6, 0);
-  addCylinder(gantry, 0.24, 6.2, M.steel, 6.15, 9.6, 0);
-
-  const gTex = getCachedCanvasTexture("2nogate-5way-gantry", 1280, 220, (ctx) => {
-   ctx.fillStyle = "#0c3d24"; ctx.fillRect(0, 0, 1280, 220);
-   ctx.strokeStyle = "#f2d477"; ctx.lineWidth = 10; ctx.strokeRect(8, 8, 1264, 204);
-   ctx.fillStyle = "#f2d477"; ctx.font = "900 42px 'Noto Sans Bengali',sans-serif"; ctx.textAlign = "center";
-   ctx.fillText("২ নং গেট উড়ালসড়ক ইন্টারচেঞ্জ (৫-পথ ফ্লাইওভার)", 640, 72);
-   ctx.fillStyle = "#ffffff"; ctx.font = "700 32px 'Noto Sans Bengali',sans-serif";
-   ctx.fillText("↰ বায়েজিদ ও অক্সিজেন   |   ↑ মুরাদপুর ও বহদ্দারহাট   |   ↱ মেডিকেল ও চকবাজার", 640, 152);
-  });
-  const gFace = new THREE.Mesh(
-   new THREE.PlaneGeometry(21.4, 2.2),
-   getCachedCanvasMaterial("2nogate-5way-gantry", gTex)
+  const deckY = f.y + getFlyoverDeckY(12420);
+  const g = createTrussGantry(
+   parent, 13.0, 4.6, 12.2, 2.1,
+   "2nogate-5way-gantry",
+   (ctx) => {
+    ctx.fillStyle = "#0c3d24"; ctx.fillRect(0, 0, 1280, 240);
+    ctx.strokeStyle = "#f2d477"; ctx.lineWidth = 10; ctx.strokeRect(8, 8, 1264, 224);
+    ctx.fillStyle = "#f2d477"; ctx.font = "900 42px 'Noto Sans Bengali',sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("২ নং গেট উড়ালসড়ক ইন্টারচেঞ্জ (৫-পথ ফ্লাইওভার)", 640, 78);
+    ctx.fillStyle = "#ffffff"; ctx.font = "700 30px 'Noto Sans Bengali',sans-serif";
+    ctx.fillText("↰ বায়েজিদ ও অক্সিজেন   |   ↑ মুরাদপুর ও বহদ্দারহাট   |   ↱ মেডিকেল ও চকবাজার", 640, 162);
+   },
+   M.steel, M.gold, deckY
   );
-  gFace.position.set(0, 12.6, 0.22);
-  gantry.add(gFace);
-
-  gantry.position.set(f.cx, f.y, lz);
-  gantry.rotation.y = f.angle;
-  parent.add(gantry);
+  g.position.set(f.cx, 0, lz);
+  g.rotation.y = f.angle;
  }
 }
 
 /* =========================================================================
-   ELEVATED EXPRESSWAY REALISM (ACOUSTIC BARRIERS, TWIN LED POLES, LAY-BYS)
+   ELEVATED EXPRESSWAY REALISM (ACOUSTIC BARRIERS, CURVED LED POLES)
    ========================================================================= */
+
+function createAcousticBarrierSpan(parent, x, y, z, angle, spanLen) {
+ const g = new THREE.Group();
+ if (!window._acousticPanelMat) {
+  window._acousticPanelMat = new THREE.MeshStandardMaterial({
+   color: 0x38bdf8, roughness: 0.25, metalness: 0.15, transparent: true, opacity: 0.44
+  });
+  protectedMats.add(window._acousticPanelMat);
+ }
+ // Steel H-posts every 3.5m along span
+ const posts = 3;
+ const step = spanLen / posts;
+ const postGeo = new THREE.CylinderGeometry(0.06, 0.06, 1.55, 6);
+ for (let i = 0; i <= posts; i++) {
+  const pz = -spanLen * 0.5 + i * step;
+  const post = new THREE.Mesh(postGeo, M.steel);
+  post.position.set(0, 1.55, pz);
+  g.add(post);
+ }
+ // Tinted Semi-Transparent Acoustic Polycarbonate Panel
+ const panel = new THREE.Mesh(new THREE.PlaneGeometry(spanLen, 1.35), window._acousticPanelMat);
+ panel.rotation.y = Math.PI / 2;
+ panel.position.set(0, 1.62, 0);
+ g.add(panel);
+ // Top steel deflector cap
+ const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, spanLen, 6), M.steel);
+ cap.rotation.x = Math.PI / 2;
+ cap.position.set(0, 2.32, 0);
+ g.add(cap);
+
+ g.position.set(x, y, z);
+ g.rotation.y = angle;
+ parent.add(g);
+}
 
 function createExpresswayUpgrades(parent, startM, endM, chunkCenter) {
  for (const fz of flyovers) {
@@ -26270,43 +26420,34 @@ function createExpresswayUpgrades(parent, startM, endM, chunkCenter) {
   const segStart = Math.max(startM, fz.startM + 110);
   const segEnd = Math.min(endM, fz.endM - 110);
   if (segEnd <= segStart) continue;
+  const flyW = fz.width || CONFIG.FLYOVER_WIDTH;
 
   for (let m = Math.ceil(segStart / 36) * 36; m < segEnd; m += 36) {
    const f = getRoadFrame(m);
    const deckY = f.y + getFlyoverDeckY(m);
    const lz = f.z - chunkCenter;
 
-   // Sleek Single-Arm Expressway LED Poles mounted on the OUTER PARAPET RAILING (never in middle of road!)
    const sideSign = (Math.round(m / 36) % 2 === 0) ? 1 : -1;
-   const edgeLat = sideSign * (CONFIG.FLYOVER_WIDTH * 0.5 - 0.24);
-   const pole = new THREE.Group();
-   addCylinder(pole, 0.10, 5.2, M.steel, 0, 2.6, 0, false);
-   addBox(pole, 1.9, 0.09, 0.10, M.steel, -sideSign * 0.85, 5.15, 0, false);
-   addBox(pole, 0.58, 0.12, 0.28, M.streetLampBulb, -sideSign * 1.55, 5.06, 0, false);
-   const fPool = new THREE.Mesh(streetPoolGeo, M.streetPool);
-   fPool.rotation.x = -Math.PI / 2;
-   fPool.position.set(-sideSign * 2.8, 0.035, 0);
-   fPool.visible = streetLightFactor > 0.02;
-   pole.add(fPool);
-   streetLightPools.push(fPool);
-   pole.position.set(f.cx + f.rightX * edgeLat, deckY, lz + f.rightZ * edgeLat);
-   pole.rotation.y = f.angle;
-   parent.add(pole);
+   const edgeLat = sideSign * (flyW * 0.5 - 0.18);
+   const pole = createCurvedLightPole(
+    parent,
+    f.cx + f.rightX * edgeLat, deckY + 0.85, lz + f.rightZ * edgeLat,
+    f.angle, sideSign, 5.2, 1.85
+   );
    streetLightAnchors.push({
     group: pole,
     x: f.cx + f.rightX * (edgeLat - sideSign * 1.6),
-    y: deckY + 4.7,
+    y: deckY + 5.2,
     z: f.z + f.rightZ * (edgeLat - sideSign * 1.6)
    });
 
-   // Acoustic Sound-Barrier Panels along residential flyover stretches (leave loop entry/exit mouths open)
+   // Modular Tinted Acoustic Sound-Barrier Panels along residential stretches
    const inInterchangeMouth = (m >= 12180 && m <= 13020) || (m >= 16540 && m <= 17080);
-   if (!inInterchangeMouth) {
+   if (!inInterchangeMouth && fz.style !== "kadamtali") {
     for (const s of [-1, 1]) {
-     const wallX = f.cx + f.rightX * (s * (CONFIG.FLYOVER_WIDTH * 0.5 + 0.1));
-     const wallZ = lz + f.rightZ * (s * (CONFIG.FLYOVER_WIDTH * 0.5 + 0.1));
-     const panel = addBox(parent, 0.16, 1.55, 10.0, M.policeBlue, wallX, deckY + 1.45, wallZ, false);
-     panel.rotation.y = f.angle;
+     const wallX = f.cx + f.rightX * (s * (flyW * 0.5 - 0.08));
+     const wallZ = lz + f.rightZ * (s * (flyW * 0.5 - 0.08));
+     createAcousticBarrierSpan(parent, wallX, deckY, wallZ, f.angle, 14.0);
     }
    }
   }
@@ -26322,7 +26463,6 @@ function createHillEnvironmentEnhancements(parent, startM, endM, chunkCenter) {
  const isHillZoneId = (z) => (z === "tigerpass" || z === "kaptai" || z === "ghagra_sitapahar" || z === "rangamati" || z === "chunati");
  if (!isAnyZoneInSpan(startM, endM, isHillZoneId)) return;
 
- // 1. Roadside Concrete Retaining Walls & Drainage Culverts on steep cliff side (right)
  const stepM = 28;
  for (let m = Math.ceil(startM / stepM) * stepM; m < endM; m += stepM) {
   const localEnv = resolveEnvironmentAt(m);
@@ -26332,13 +26472,11 @@ function createHillEnvironmentEnhancements(parent, startM, endM, chunkCenter) {
   const rw = getZoneRoadWidth(m);
   const lz = f.z - chunkCenter;
 
-  // Retaining wall on right rock-cut slope
   const retX = f.cx + f.rightX * (rw * 0.5 + 1.8);
   const retZ = lz + f.rightZ * (rw * 0.5 + 1.8);
   const retWall = addBox(parent, 0.85, 3.2, 22.0, M.hillRockCut, retX, f.y + 1.4, retZ, false);
   retWall.rotation.y = f.angle;
 
-  // Steel W-Beam Crash Guardrail on valley drop side (left)
   const nearBr = BRANCH_ROUTES.some(br => m >= br.entryM - 15 && m <= br.exitM + 15);
   if (!nearBr) {
    const grX = f.cx - f.rightX * (rw * 0.5 + 0.85);
@@ -26348,7 +26486,6 @@ function createHillEnvironmentEnhancements(parent, startM, endM, chunkCenter) {
    addBox(parent, 0.18, 0.85, 0.18, M.steel, grX, f.y + 0.42, grZ, false);
   }
 
-  // Sharp Curve Chevron Warning Signs (>>>) on bends
   const angDiff = getRoadTangentAngle(f.z - 25) - f.angle;
   if (Math.abs(angDiff) > 0.055) {
    const side = angDiff > 0 ? 1 : -1;
@@ -26364,7 +26501,6 @@ function createHillEnvironmentEnhancements(parent, startM, endM, chunkCenter) {
   }
  }
 
- // 2. Floating Valley Mist Clouds below mountain cliffs (Rangamati & Kaptai)
  const midM = (startM + endM) * 0.5;
  if (endM >= 55000 && startM <= 94000) {
   const mf = getRoadFrame(midM);
@@ -26390,7 +26526,6 @@ function createHillEnvironmentEnhancements(parent, startM, endM, chunkCenter) {
   }
  }
 
- // 3. Terraced Red-Clay Hill Cuttings behind retaining walls (per-slice zone check)
  for (let h = 0; h < 3; h++) {
   const hm = startM + 40 + h * 68;
   const hEnv = resolveEnvironmentAt(hm);
@@ -26425,8 +26560,7 @@ updateZoneEnvironmentalMood = function() {
 
 
 /* =========================================================================
-   BAHADDARHAT 3-WAY FLYOVER SPLIT, PATENGA ELEVATED EXPRESSWAY VIADUCT &
-   ZONE-SPECIFIC URBAN MEDIAN GARDENS / HILL CULVERTS
+   BAHADDARHAT 3-WAY FLYOVER SPLIT & PATENGA ELEVATED EXPRESSWAY VIADUCT
    ========================================================================= */
 
 function createBahaddarhatFlyoverLoops(parent, startM, endM, chunkCenter) {
@@ -26438,29 +26572,116 @@ function createBahaddarhatFlyoverLoops(parent, startM, endM, chunkCenter) {
  if (16620 >= startM && 16620 < endM) {
   const f = getRoadFrame(16620);
   const lz = f.z - chunkCenter;
-  const g = new THREE.Group();
-  addBox(g, 19.0, 2.2, 0.34, M.green, 0, 11.4, 0);
-  addCylinder(g, 0.22, 5.2, M.steel, -9.0, 8.8, 0);
-  addCylinder(g, 0.22, 5.2, M.steel, 9.0, 8.8, 0);
-
-  const tex = getCachedCanvasTexture("bahaddarhat-flyover-split", 1280, 200, (ctx) => {
-   ctx.fillStyle = "#0d3d25"; ctx.fillRect(0, 0, 1280, 200);
-   ctx.strokeStyle = "#f2d477"; ctx.lineWidth = 10; ctx.strokeRect(8, 8, 1264, 184);
-   ctx.fillStyle = "#f2d477"; ctx.font = "900 40px 'Noto Sans Bengali',sans-serif"; ctx.textAlign = "center";
-   ctx.fillText("বহদ্দারহাট ফ্লাইওভার ও আরাকান সড়ক সংযোগ", 640, 68);
-   ctx.fillStyle = "#ffffff"; ctx.font = "700 30px 'Noto Sans Bengali',sans-serif";
-   ctx.fillText("↰ অক্সিজেন ও রাঙ্গামাটি   |   ↱ কালুরঘাট ও কক্সবাজার (শাহ আমানত সেতু)", 640, 142);
-  });
-  const face = new THREE.Mesh(
-   new THREE.PlaneGeometry(18.4, 2.0),
-   getCachedCanvasMaterial("bahaddarhat-flyover-split", tex)
+  const deckY = f.y + getFlyoverDeckY(16620);
+  const g = createTrussGantry(
+   parent, 13.0, 4.5, 12.0, 2.0,
+   "bahaddarhat-flyover-split",
+   (ctx) => {
+    ctx.fillStyle = "#0d3d25"; ctx.fillRect(0, 0, 1280, 240);
+    ctx.strokeStyle = "#f2d477"; ctx.lineWidth = 10; ctx.strokeRect(8, 8, 1264, 224);
+    ctx.fillStyle = "#f2d477"; ctx.font = "900 40px 'Noto Sans Bengali',sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("বহদ্দারহাট ফ্লাইওভার ও আরাকান সড়ক সংযোগ", 640, 76);
+    ctx.fillStyle = "#ffffff"; ctx.font = "700 28px 'Noto Sans Bengali',sans-serif";
+    ctx.fillText("↰ অক্সিজেন ও রাঙ্গামাটি   |   ↱ কালুরঘাট ও কক্সবাজার (শাহ আমানত সেতু)", 640, 158);
+   },
+   M.steel, M.gold, deckY
   );
-  face.position.set(0, 11.4, 0.20);
-  g.add(face);
-  g.position.set(f.cx, f.y + getFlyoverDeckY(16620), lz);
+  g.position.set(f.cx, 0, lz);
   g.rotation.y = f.angle;
-  parent.add(g);
  }
+}
+
+function createElevatedExpresswayTollPlaza(parent, x, y, z, angle) {
+ const toll = new THREE.Group();
+ toll.position.set(x, y, z);
+ toll.rotation.y = angle;
+
+ // Arched Steel Truss Canopy over Expressway Deck (10.2m wide)
+ const canopyShape = new THREE.Shape();
+ canopyShape.moveTo(-6.2, 5.1);
+ canopyShape.lineTo(-5.8, 6.6);
+ canopyShape.quadraticCurveTo(0, 7.6, 5.8, 6.6);
+ canopyShape.lineTo(6.2, 5.1);
+ canopyShape.lineTo(4.8, 5.1);
+ canopyShape.quadraticCurveTo(0, 6.3, -4.8, 5.1);
+ canopyShape.closePath();
+ const canopyGeo = new THREE.ExtrudeGeometry(canopyShape, { depth: 5.2, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.06, bevelSegments: 2 });
+ canopyGeo.translate(0, 0, -2.6);
+ const canopy = new THREE.Mesh(canopyGeo, M.policeBlue);
+ canopy.castShadow = true;
+ toll.add(canopy);
+
+ // Gold Trim Rib along Canopy Front & Back
+ const trim = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 12.2, 8), M.gold);
+ trim.rotation.z = Math.PI * 0.5;
+ trim.position.set(0, 5.2, 2.65);
+ toll.add(trim);
+
+ // Supporting Steel Truss Columns on Outer Edges
+ for (const sx of [-5.2, 5.2]) {
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.30, 5.3, 10), M.steel);
+  col.position.set(sx, 2.65, 0);
+  toll.add(col);
+ }
+
+ // Center & Side Concrete Toll Islands + Glass E-Toll Booths + Boom Barriers
+ for (const ix of [0]) {
+  const islShape = new THREE.Shape();
+  islShape.moveTo(-0.65, -3.2); islShape.lineTo(0.65, -3.2);
+  islShape.lineTo(0.65, 3.2); islShape.lineTo(-0.65, 3.2); islShape.closePath();
+  const isl = new THREE.Mesh(new THREE.ExtrudeGeometry(islShape, { depth: 0.35, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 2 }), M.flyoverConcrete);
+  isl.rotation.x = -Math.PI / 2;
+  isl.position.set(ix, 0, 0);
+  toll.add(isl);
+
+  // Crash Attenuator Barrels at Toll Island Nose
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.40, 0.85, 10), M.amber);
+  barrel.position.set(ix, 0.42, 3.55);
+  toll.add(barrel);
+
+  // E-Toll Booth (steel base + glass cabin + sloped roof)
+  const boothBase = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.65, 1.15, 8), M.policeBlue);
+  boothBase.position.set(ix, 0.9, 0);
+  toll.add(boothBase);
+  const boothGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 1.1, 8), M.glass || M.steel);
+  boothGlass.position.set(ix, 2.0, 0);
+  toll.add(boothGlass);
+  const boothRoof = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.72, 0.35, 8), M.gold);
+  boothRoof.position.set(ix, 2.72, 0);
+  toll.add(boothRoof);
+ }
+
+ // Red-White Boom Barriers across Left & Right ETC Lanes
+ for (const lx of [-2.4, 2.4]) {
+  const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 3.2, 6), M.trainRed);
+  boom.rotation.z = Math.PI * 0.5;
+  boom.rotation.y = 0.08;
+  boom.position.set(lx, 1.15, 1.4);
+  toll.add(boom);
+
+  // Overhead Green ETC Active Indicator
+  const ind = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.12, 8), M.signalGreen);
+  ind.rotation.x = Math.PI * 0.5;
+  ind.position.set(lx, 4.95, 2.65);
+  toll.add(ind);
+ }
+
+ const tex = getCachedCanvasTexture("elevated-expressway-gantry", 1024, 180, (ctx) => {
+  ctx.fillStyle = "#0f2957"; ctx.fillRect(0, 0, 1024, 180);
+  ctx.strokeStyle = "#f2d477"; ctx.lineWidth = 10; ctx.strokeRect(6, 6, 1012, 168);
+  ctx.fillStyle = "#f2d477"; ctx.font = "900 40px 'Noto Sans Bengali',sans-serif"; ctx.textAlign = "center";
+  ctx.fillText("চট্টগ্রাম এলিভেটেড এক্সপ্রেসওয়ে • ই-টোল প্লাজা", 512, 72);
+  ctx.fillStyle = "#ffffff"; ctx.font = "700 28px 'Noto Sans Bengali',sans-serif";
+  ctx.fillText("পতেঙ্গা – লালখান বাজার  |  গতি সীমা ৮০ কি.মি./ঘণ্টা", 512, 134);
+ });
+ const face = new THREE.Mesh(
+  new THREE.PlaneGeometry(10.6, 1.65),
+  getCachedCanvasMaterial("elevated-expressway-gantry", tex)
+ );
+ face.position.set(0, 5.95, 2.72);
+ toll.add(face);
+
+ parent.add(toll);
 }
 
 function createElevatedExpresswayViaduct(parent, startM, endM, chunkCenter) {
@@ -26471,55 +26692,51 @@ function createElevatedExpresswayViaduct(parent, startM, endM, chunkCenter) {
  if (segEnd <= segStart) return;
 
  const deckMat = (weather === "rain" || weather === "heavy_rain" || weather === "thunderstorm") ? M.wetRoad : M.flyoverAsphalt;
- const step = 28;
- const count = Math.max(1, Math.ceil((segEnd - segStart) / step));
- let prevPt = null;
+ const step = 14;
+ const count = Math.max(2, Math.ceil((segEnd - segStart) / step));
+ const samples = [];
+ const expWidth = 10.2;
 
  for (let i = 0; i <= count; i++) {
   const cm = THREE.MathUtils.clamp(THREE.MathUtils.lerp(segStart, segEnd, i / count), 3700, 7100);
   const f = getRoadFrame(cm);
   const rw = getZoneRoadWidth(cm);
   const lat = getExpresswayLateralCenter(cm, rw);
-  const pt = {
-   x: f.cx + f.rightX * lat,
+  samples.push({
+   cx: f.cx + f.rightX * lat,
    y: f.y + getExpresswayDeckY(cm),
-   z: (f.z - chunkCenter) + f.rightZ * lat
-  };
-  if (prevPt) {
-   createElevatedRampSegment(parent, prevPt, pt, 8.8, deckMat, M.flyoverConcrete);
-  }
-  prevPt = pt;
+   lz: (f.z - chunkCenter) + f.rightZ * lat,
+   rx: f.rightX,
+   rz: f.rightZ,
+   v: (cm - segStart) * 0.26
+  });
  }
 
- const firstPillar = Math.ceil(Math.max(segStart, 3752) / 56) * 56;
- for (let pm = firstPillar; pm < Math.min(segEnd, 7060); pm += 56) {
+ buildProfiledViaductRibbon(parent, samples, expWidth, deckMat, { girderDepth: 1.45, botRatio: 0.52 });
+
+ const firstPillar = Math.ceil(Math.max(segStart, 3752) / 48) * 48;
+ for (let pm = firstPillar; pm < Math.min(segEnd, 7060); pm += 48) {
   const f = getRoadFrame(pm);
   const rw = getZoneRoadWidth(pm);
   const lat = getExpresswayLateralCenter(pm, rw);
   const deckH = getExpresswayDeckY(pm);
-  if (deckH < 1.8) continue;
+  if (deckH < 2.2) continue;
   const px = f.cx + f.rightX * lat;
   const py = f.y + deckH;
   const pz = (f.z - chunkCenter) + f.rightZ * lat;
-  const colH = Math.max(1.2, deckH - 0.45);
-  addCylinder(parent, 0.78, colH, M.flyoverPillar, px, f.y + colH * 0.5, pz);
-  addBox(parent, 7.6, 0.55, 1.5, M.flyoverConcrete, px, f.y + colH - 0.05, pz);
-  const expPoleSide = (Math.round(pm / 56) % 2 === 0) ? 1 : -1;
-  const expEdgeLat = expPoleSide * 4.05;
+
+  createRealisticFlyoverPier(parent, px, f.y, pz, deckH, expWidth, f.angle, "expressway", false, false);
+
+  const expPoleSide = (Math.round(pm / 48) % 2 === 0) ? 1 : -1;
+  const expEdgeLat = expPoleSide * (expWidth * 0.5 - 0.18);
   const epX = px + f.rightX * expEdgeLat;
   const epZ = pz + f.rightZ * expEdgeLat;
-  const expLamp = new THREE.Group();
-  addCylinder(expLamp, 0.10, 4.4, M.steel, 0, 2.2, 0, false);
-  addBox(expLamp, 1.6, 0.09, 0.10, M.steel, -expPoleSide * 0.75, 4.35, 0, false);
-  addBox(expLamp, 0.52, 0.12, 0.24, M.streetLampBulb, -expPoleSide * 1.35, 4.26, 0, false);
-  expLamp.position.set(epX, py, epZ);
-  expLamp.rotation.y = f.angle;
-  parent.add(expLamp);
+  const expLamp = createCurvedLightPole(parent, epX, py + 0.85, epZ, f.angle, expPoleSide, 4.8, 1.75);
   streetLightAnchors.push({
    group: expLamp,
-   x: epX - f.rightX * (expPoleSide * 1.4),
-   y: py + 4.0,
-   z: (f.z + f.rightZ * (lat + expEdgeLat - expPoleSide * 1.4))
+   x: epX - f.rightX * (expPoleSide * 1.5),
+   y: py + 5.0,
+   z: (f.z + f.rightZ * (lat + expEdgeLat - expPoleSide * 1.5))
   });
  }
 
@@ -26528,28 +26745,7 @@ function createElevatedExpresswayViaduct(parent, startM, endM, chunkCenter) {
   const rw = getZoneRoadWidth(4450);
   const lat = getExpresswayLateralCenter(4450, rw);
   const deckH = getExpresswayDeckY(4450);
-  const toll = new THREE.Group();
-  addCylinder(toll, 0.22, 5.2, M.steel, -4.4, deckH + 2.6, 0, false);
-  addCylinder(toll, 0.22, 5.2, M.steel, 4.4, deckH + 2.6, 0, false);
-  addBox(toll, 10.5, 1.8, 3.2, M.policeBlue, 0, deckH + 5.2, 0);
-  addBox(toll, 10.8, 0.25, 3.4, M.gold, 0, deckH + 6.2, 0);
-  const tex = getCachedCanvasTexture("elevated-expressway-gantry", 1024, 180, (ctx) => {
-   ctx.fillStyle = "#0f2957"; ctx.fillRect(0, 0, 1024, 180);
-   ctx.strokeStyle = "#f2d477"; ctx.lineWidth = 10; ctx.strokeRect(6, 6, 1012, 168);
-   ctx.fillStyle = "#f2d477"; ctx.font = "900 42px 'Noto Sans Bengali',sans-serif"; ctx.textAlign = "center";
-   ctx.fillText("চট্টগ্রাম এলিভেটেড এক্সপ্রেসওয়ে • পতেঙ্গা", 512, 72);
-   ctx.fillStyle = "#ffffff"; ctx.font = "700 28px 'Noto Sans Bengali',sans-serif";
-   ctx.fillText("ই-টোল লেন • গতি সীমা ৮০ কি.মি./ঘণ্টা", 512, 132);
-  });
-  const face = new THREE.Mesh(
-   new THREE.PlaneGeometry(10.0, 1.6),
-   getCachedCanvasMaterial("elevated-expressway-gantry", tex)
-  );
-  face.position.set(0, deckH + 5.2, 1.65);
-  toll.add(face);
-  toll.position.set(f.cx + f.rightX * lat, f.y, (f.z - chunkCenter) + f.rightZ * lat);
-  toll.rotation.y = f.angle;
-  parent.add(toll);
+  createElevatedExpresswayTollPlaza(parent, f.cx + f.rightX * lat, f.y + deckH, (f.z - chunkCenter) + f.rightZ * lat, f.angle);
  }
 }
 
@@ -27233,86 +27429,116 @@ const DRIVABLE_FLYOVER_LOOPS = [
   id: "bayezid_wing",
   name: "2 NO. GATE → BAYEZID ELEVATED WING",
   mStart: 12220,
-  mEnd: 12600,
-  width: 7.4,
+  mEnd: 12620,
+  width: 7.0,
   rejoinFlyover: false,
-  latFn: (t) => -4.6 - Math.sin(t * Math.PI) * 18.0 - smoothRampT(t) * 4.9,
-  yFn: (t) => 6.5 * (1 - smoothRampT(t))
+  latFn: (t) => {
+   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.84, 0, 1));
+   return -6.5 - s * 4.1;
+  },
+  yFn: (t) => {
+   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.84, 0, 1));
+   return 8.2 * (1 - s);
+  }
  },
  {
   id: "panchlaish_slip",
   name: "2 NO. GATE → PANCHLAISH MEDICAL RAMP",
   mStart: 12240,
-  mEnd: 12600,
+  mEnd: 12620,
   width: 7.0,
   rejoinFlyover: false,
-  latFn: (t) => 4.6 + Math.sin(t * Math.PI) * 18.0 + smoothRampT(t) * 4.9,
-  yFn: (t) => 6.5 * (1 - smoothRampT(t))
+  latFn: (t) => {
+   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.84, 0, 1));
+   return 6.5 + s * 4.1;
+  },
+  yFn: (t) => {
+   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.84, 0, 1));
+   return 8.2 * (1 - s);
+  }
  },
  {
   id: "oxygen_uloop",
   name: "GEC → OXYGEN HIGH U-LOOP OVERPASS",
   mStart: 12630,
-  mEnd: 12990,
+  mEnd: 13010,
   width: 7.4,
   rejoinFlyover: true,
-  latFn: (t) => -4.5 - Math.sin(t * Math.PI) * 18.5,
-  yFn: (t) => 6.5 + Math.sin(t * Math.PI) * 4.4
+  latFn: (t) => -6.4 - Math.sin(t * Math.PI) * 14.2,
+  yFn: (t) => 8.2 + Math.sin(t * Math.PI) * 4.8
  },
  {
   id: "muradpur_arch",
   name: "2 NO. GATE → MURADPUR HIGH ARCH",
   mStart: 12630,
-  mEnd: 12990,
-  width: 7.6,
+  mEnd: 13010,
+  width: 7.4,
   rejoinFlyover: true,
-  latFn: (t) => 4.5 + Math.sin(t * Math.PI) * 18.5,
-  yFn: (t) => 6.5 + Math.sin(t * Math.PI) * 4.8
+  latFn: (t) => 6.4 + Math.sin(t * Math.PI) * 14.2,
+  yFn: (t) => 8.2 + Math.sin(t * Math.PI) * 5.2
  },
  {
   id: "bahaddarhat_kalurghat_loop",
   name: "BAHADDARHAT → KALURGHAT FLYOVER LOOP",
   mStart: 16580,
-  mEnd: 17020,
-  width: 7.4,
+  mEnd: 17040,
+  width: 7.2,
   rejoinFlyover: false,
-  latFn: (t) => 4.6 + Math.sin(t * Math.PI) * 19.0 + smoothRampT(t) * 4.9,
-  yFn: (t) => 6.5 * (1 - smoothRampT(t))
+  latFn: (t) => {
+   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.84, 0, 1));
+   return 6.4 + s * 4.2;
+  },
+  yFn: (t) => {
+   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.84, 0, 1));
+   return 7.8 * (1 - s);
+  }
  },
  {
   id: "bahaddarhat_arakan_wing",
   name: "BAHADDARHAT → ARAKAN ROAD FLYOVER WING",
   mStart: 16580,
-  mEnd: 17020,
-  width: 7.2,
+  mEnd: 17040,
+  width: 7.0,
   rejoinFlyover: false,
-  latFn: (t) => -4.6 - Math.sin(t * Math.PI) * 18.5 - smoothRampT(t) * 4.9,
-  yFn: (t) => 6.5 * (1 - smoothRampT(t))
+  latFn: (t) => {
+   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.84, 0, 1));
+   return -6.4 - s * 4.2;
+  },
+  yFn: (t) => {
+   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.84, 0, 1));
+   return 7.8 * (1 - s);
+  }
  }
 ];
 
-let _lastLoopUpdateFrame = -1;
 function updateDrivableFlyoverLoops(dt, fromPlayerStep) {
- if (fromPlayerStep) _lastLoopUpdateFrame = performance.now();
- else if (performance.now() - _lastLoopUpdateFrame < 4) return;
+ if (!fromPlayerStep) return;
  if (!running || paused || activeBranch || onExpresswayViaduct) {
   ULTRA_ENGINE.activeLoopRamp = null;
   ULTRA_ENGINE.loopDeckY = 0;
   return;
  }
 
+ if (ULTRA_ENGINE.loopExitGrace > 0) {
+  ULTRA_ENGINE.loopExitGrace = Math.max(0, ULTRA_ENGINE.loopExitGrace - dt);
+ }
+
  const f = getRoadFrame(distance);
  const relLat = (worldX - f.cx) * f.rightX + (worldZ - f.z) * f.rightZ;
 
  if (!ULTRA_ENGINE.activeLoopRamp) {
+  // Only allow entering a loop from the main flyover (prevents ground-road cars from being sucked into off-ramps)
+  if (!onFlyover) return;
   for (let i = 0; i < DRIVABLE_FLYOVER_LOOPS.length; i++) {
    const lp = DRIVABLE_FLYOVER_LOOPS[i];
-   if (distance >= lp.mStart && distance <= lp.mEnd) {
+   const inFwd = (distance >= lp.mStart && distance <= lp.mStart + 65);
+   const inRev = (lp.rejoinFlyover && distance >= lp.mEnd - 65 && distance <= lp.mEnd);
+   if (inFwd || inRev) {
     const t = THREE.MathUtils.clamp((distance - lp.mStart) / Math.max(1, lp.mEnd - lp.mStart), 0, 1);
     const centerLat = lp.latFn(t);
     const targetY = f.y + lp.yFn(t);
-    const nearHeight = Math.abs(playerY - targetY) < 1.85;
-    if (nearHeight && Math.abs(relLat - centerLat) < lp.width * 0.55) {
+    const nearHeight = Math.abs(playerY - targetY) < 2.2;
+    if (nearHeight && Math.abs(relLat - centerLat) < lp.width * 0.58) {
      onFlyover = false;
      ULTRA_ENGINE.activeLoopRamp = lp;
      ULTRA_ENGINE.loopDeckY = lp.yFn(t);
@@ -27332,7 +27558,8 @@ function updateDrivableFlyoverLoops(dt, fromPlayerStep) {
     onFlyover = true;
    } else {
     onFlyover = false;
-    showToast("🛣️ EXITED FLYOVER LOOP TO GROUND ROAD");
+    ULTRA_ENGINE.loopExitGrace = 1.6;
+    showToast("🛣️ MERGED TO GROUND HIGHWAY");
    }
    ULTRA_ENGINE.activeLoopRamp = null;
    ULTRA_ENGINE.loopDeckY = 0;
@@ -27341,25 +27568,23 @@ function updateDrivableFlyoverLoops(dt, fromPlayerStep) {
    const centerLat = lp.latFn(t);
    const deckH = lp.yFn(t);
    ULTRA_ENGINE.loopDeckY = deckH;
-   const targetY = f.y + deckH;
-   playerY = THREE.MathUtils.lerp(playerY, targetY, Math.min(1, dt * 18));
-   player.position.y = playerY;
 
-   const halfW = lp.width * 0.5 - playerVehicleDims.halfW * 0.7;
+   // Smooth wall collision with tangent heading alignment (prevents wall nose-grinding)
+   const halfW = lp.width * 0.5 - playerVehicleDims.halfW * 0.75 - 0.35;
    if (Math.abs(relLat - centerLat) > halfW) {
     const clampedLat = centerLat + Math.sign(relLat - centerLat) * halfW;
     roadOffset = clampedLat;
-    worldX = f.cx + f.rightX * clampedLat;
-    worldZ = f.z + f.rightZ * clampedLat;
-    player.position.x = worldX;
-    player.position.z = worldZ;
     lateralVel *= 0.25;
+    velocityX = lateralVel;
+    const loopTan = getLoopTangentAngle(lp, distance);
+    const wallAlign = Math.cos(carHeading - loopTan) >= 0 ? loopTan : (loopTan + Math.PI);
+    const angDiff = Math.atan2(Math.sin(wallAlign - carHeading), Math.cos(wallAlign - carHeading));
+    carHeading += angDiff * 0.14;
+    speed *= 0.99;
    }
   }
  }
 }
-
-registerFrameTicker(updateDrivableFlyoverLoops);
 
 /* =========================================================================
    PHASE 03 DEV-ONLY WORLD & ROAD GEOMETRY DEBUG OVERLAY (F9 TO TOGGLE)
@@ -28881,13 +29106,26 @@ function createFlyoverExpansionJoints(parent, startM, endM, chunkCenter) {
   if (endM < fz.startM || startM > fz.endM) continue;
   const sM = Math.max(startM, fz.startM + 40);
   const eM = Math.min(endM, fz.endM - 40);
+  const flyW = (fz.width || CONFIG.FLYOVER_WIDTH) - 0.9;
+  if (!window._expJointGeoCache) window._expJointGeoCache = {};
+  if (!window._expJointGeoCache[flyW]) {
+   const g = new THREE.PlaneGeometry(flyW, 0.28);
+   g.rotateX(-Math.PI / 2);
+   protectedGeos.add(g);
+   window._expJointGeoCache[flyW] = g;
+  }
+  const jointGeo = window._expJointGeoCache[flyW];
   for (let m = Math.ceil(sM / 32) * 32; m < eM; m += 32) {
    const f = getRoadFrame(m);
    const deckY = f.y + getFlyoverDeckY(m);
    if (deckY < 0.8) continue;
    const lz = f.z - chunkCenter;
-   const joint = addBox(parent, CONFIG.FLYOVER_WIDTH - 0.8, 0.035, 0.24, M.steel, f.cx, deckY + 0.02, lz, false);
+   const joint = new THREE.Mesh(jointGeo, M.steel);
+   joint.position.set(f.cx, deckY + 0.025, lz);
+   joint.rotation.order = "YXZ";
    joint.rotation.y = f.angle;
+   joint.rotation.x = getFlyoverSlope(m);
+   parent.add(joint);
   }
  }
 }
@@ -33592,26 +33830,8 @@ function getFlyoverAlponaMaterial() {
 }
 
 function createFlyoverAlponaMurals(parent, startM, endM, chunkCenter) {
- if (graphicsQuality === "low") return;
- const muralMat = getFlyoverAlponaMaterial();
- for (let fIdx = 0; fIdx < flyovers.length; fIdx++) {
-  const fz = flyovers[fIdx];
-  if (endM < fz.startM || startM > fz.endM) continue;
-  const sM = Math.max(startM, fz.startM + 100);
-  const eM = Math.min(endM, fz.endM - 100);
-  for (let m = Math.ceil(sM / 48) * 48; m < eM; m += 48) {
-   if (isIntersectionAt(m) || isSpecialZoneAt(m)) continue;
-   const relDeck = getFlyoverDeckY(m);
-   if (relDeck < 3.2) continue;
-   const f = getRoadFrame(m);
-   const lz = f.z - chunkCenter;
-   const wrap = new THREE.Mesh(cylGeo, muralMat);
-   wrap.scale.set(0.77, 1.95, 0.77);
-   wrap.position.set(f.cx, f.y + 2.55, lz);
-   wrap.rotation.y = f.angle;
-   parent.add(wrap);
-  }
- }
+ // Alpona murals are now rendered directly on synced flyover piers inside createRealisticFlyoverPier
+ return;
 }
 
 registerChunkBuilder(createFlyoverAlponaMurals);
