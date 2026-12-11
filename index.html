@@ -3653,7 +3653,9 @@ if(rendererReady&&renderer&&renderer.domElement){
  });
 }
 
-const rearCamera=new THREE.PerspectiveCamera(65,2.8,0.2,240);
+const rearCamera=new THREE.PerspectiveCamera(62,2.8,0.2,240);
+const rearMirrorRT=new THREE.WebGLRenderTarget(512,192,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
+const rearMirrorMat=new THREE.MeshBasicMaterial({map:rearMirrorRT.texture});
 const carCubeRT=new THREE.WebGLCubeRenderTarget(256,{generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
 const carCubeCamera=new THREE.CubeCamera(0.6,420,carCubeRT);
 let cubeCamTick=0;
@@ -3684,48 +3686,79 @@ function renderOnce(){
    renderer.render(scene,camera);
   }
 
-  const showMirror=running&&!paused&&!photoMode&&(cameraMode===0||gear==="R");
+  const isBikeCam=(vehicles[selectedVehicle]?.type==="bike");
+  const use3DMirror=(running&&!paused&&!photoMode&&cameraMode===0&&!isBikeCam);
+  const show2DMirror=(running&&!paused&&!photoMode&&((gear==="R"&&!use3DMirror)||(cameraMode===0&&isBikeCam)));
   const mFrame=$("rearviewMirrorFrame");
-  if(mFrame)mFrame.style.display=showMirror?"block":"none";
-  if(showMirror&&mFrame){
-   if(!_lastMirrorShown||!_mirrorRectCache){
-    _mirrorRectCache=mFrame.getBoundingClientRect();
-   }
-   _lastMirrorShown=true;
-   const r=_mirrorRectCache;
-   if(r&&r.width>20&&r.height>10){
-    const ang=player.rotation.y;
-    const targetAspect=r.width/r.height;
-    const targetRearFar=graphicsQuality==="low"?110:(graphicsQuality==="medium"?150:(graphicsQuality==="high"?190:240));
-    if(Math.abs(rearCamera.aspect-targetAspect)>0.005||rearCamera.far!==targetRearFar){
-     rearCamera.aspect=targetAspect;
-     rearCamera.far=targetRearFar;
-     rearCamera.updateProjectionMatrix();
+  if(mFrame)mFrame.style.display=show2DMirror?"block":"none";
+  if(use3DMirror||show2DMirror){
+   mirrorRenderTick=(mirrorRenderTick+1)%2;
+   const ang=player.rotation.y;
+   const targetRearFar=graphicsQuality==="low"?110:(graphicsQuality==="medium"?150:(graphicsQuality==="high"?190:240));
+   if(use3DMirror){
+    if(mirrorRenderTick===0){
+     if(Math.abs(rearCamera.aspect-2.8)>0.01||rearCamera.far!==targetRearFar){
+      rearCamera.aspect=2.8;
+      rearCamera.far=targetRearFar;
+      rearCamera.updateProjectionMatrix();
+     }
+     rearCamera.position.set(
+      player.position.x+Math.sin(ang)*2.3,
+      playerY+1.65,
+      player.position.z+Math.cos(ang)*2.3
+     );
+     rearCamera.lookAt(
+      player.position.x+Math.sin(ang)*28,
+      playerY+1.4,
+      player.position.z+Math.cos(ang)*28
+     );
+     const prevPlayerVis=player.visible;
+     player.visible=false;
+     renderer.setRenderTarget(rearMirrorRT);
+     renderer.clear();
+     renderer.render(scene,rearCamera);
+     renderer.setRenderTarget(null);
+     player.visible=prevPlayerVis;
     }
-    rearCamera.position.set(
-     player.position.x+Math.sin(ang)*2.3,
-     playerY+1.65,
-     player.position.z+Math.cos(ang)*2.3
-    );
-    rearCamera.lookAt(
-     player.position.x+Math.sin(ang)*28,
-     playerY+1.4,
-     player.position.z+Math.cos(ang)*28
-    );
-    const vx=Math.round(r.left);
-    const vy=Math.round(innerHeight-r.bottom);
-    const vw=Math.round(r.width);
-    const vh=Math.round(r.height);
-    renderer.setScissorTest(true);
-    renderer.setViewport(vx,vy,vw,vh);
-    renderer.setScissor(vx,vy,vw,vh);
-    renderer.clearDepth();
-    const prevPlayerVis=player.visible;
-    player.visible=false;
-    renderer.render(scene,rearCamera);
-    player.visible=prevPlayerVis;
-    renderer.setScissorTest(false);
-    renderer.setViewport(0,0,innerWidth,innerHeight);
+    _lastMirrorShown=false;
+   }else if(show2DMirror&&mFrame){
+    if(!_lastMirrorShown||!_mirrorRectCache){
+     _mirrorRectCache=mFrame.getBoundingClientRect();
+    }
+    _lastMirrorShown=true;
+    const r=_mirrorRectCache;
+    if(r&&r.width>20&&r.height>10){
+     const targetAspect=r.width/r.height;
+     if(Math.abs(rearCamera.aspect-targetAspect)>0.005||rearCamera.far!==targetRearFar){
+      rearCamera.aspect=targetAspect;
+      rearCamera.far=targetRearFar;
+      rearCamera.updateProjectionMatrix();
+     }
+     rearCamera.position.set(
+      player.position.x+Math.sin(ang)*2.3,
+      playerY+1.65,
+      player.position.z+Math.cos(ang)*2.3
+     );
+     rearCamera.lookAt(
+      player.position.x+Math.sin(ang)*28,
+      playerY+1.4,
+      player.position.z+Math.cos(ang)*28
+     );
+     const vx=Math.round(r.left);
+     const vy=Math.round(innerHeight-r.bottom);
+     const vw=Math.round(r.width);
+     const vh=Math.round(r.height);
+     renderer.setScissorTest(true);
+     renderer.setViewport(vx,vy,vw,vh);
+     renderer.setScissor(vx,vy,vw,vh);
+     renderer.clearDepth();
+     const prevPlayerVis=player.visible;
+     player.visible=false;
+     renderer.render(scene,rearCamera);
+     player.visible=prevPlayerVis;
+     renderer.setScissorTest(false);
+     renderer.setViewport(0,0,innerWidth,innerHeight);
+    }
    }
   }else{
    _lastMirrorShown=false;
@@ -5257,6 +5290,31 @@ function createSculptedCarShell(parent,width,length,type,paintMat){
  }
 }
 
+let driverLeftArmPivot=null;
+let driverRightArmPivot=null;
+let driverHeadGroup=null;
+function getDriverSeatConfig(vType){
+ const isCenter=(vType==="bike"||vType==="cng"||vType==="ebike_rick");
+ const isBus=(vType==="coach"||vType==="covered_van"||vType==="minibus"||vType==="double_decker");
+ let seatX=isCenter?0:(isBus?0.62:0.35);
+ let seatY=1.14;
+ let seatZ=0.06;
+ if(vType==="bike"){seatY=1.22;seatZ=0.08;}
+ else if(vType==="cng"||vType==="ebike_rick"){seatY=1.02;seatZ=0.14;}
+ else if(vType==="police_car"){seatY=0.84;seatZ=0.08;}
+ else if(vType==="chander_gari"){seatY=1.18;seatZ=-0.30;}
+ else if(vType==="coach"){seatY=1.38;seatZ=-3.35;}
+ else if(vType==="double_decker"){seatY=1.28;seatZ=-3.65;}
+ else if(vType==="minibus"){seatY=1.30;seatZ=-2.45;}
+ else if(vType==="covered_van"){seatY=1.28;seatZ=-2.25;}
+ else if(vType==="glb"&&customCarModel){
+  const box=new THREE.Box3().setFromObject(customCarModel);
+  const roofY=Number.isFinite(box.max.y)?box.max.y:1.65;
+  seatY=THREE.MathUtils.clamp(roofY-0.78,0.72,1.32);
+  seatZ=0.08;
+ }
+ return {seatX,seatY,seatZ,isCenter,isBus};
+}
 function buildDriver(){
  if(driver.parent){
   driver.traverse(o=>{if(o.isMesh&&o.geometry&&!protectedGeos.has(o.geometry))o.geometry.dispose();});
@@ -5264,37 +5322,102 @@ function buildDriver(){
  }
 
  const vType=vehicles[selectedVehicle]?.type||"car";
- const isCenter=(vType==="bike"||vType==="cng");
- const seatX=isCenter?0:0.38;
- const seatY=vType==="bike"?1.30:(vType==="cng"?1.34:1.48);
+ const cfg=getDriverSeatConfig(vType);
+ const {seatX,seatY,seatZ}=cfg;
 
  driver=new THREE.Group();
+ driverLeftArmPivot=null;
+ driverRightArmPivot=null;
+ driverHeadGroup=null;
  vehicleBody.add(driver);
 
- const torso=new THREE.Mesh(
-  new THREE.CapsuleGeometry(.22,.44,4,8),
-  driverShirt
- );
- torso.position.set(seatX,seatY,.05);
- if(vType==="bike")torso.rotation.x=0.22;
- driver.add(torso);
-
- if(vType==="bike"){
-  addSphere(driver,.23,.25,.24,carPaint,seatX,seatY+0.48,-.08);
-  addBox(driver,.28,.12,.08,M.glass,seatX,seatY+0.48,-.28);
- }else{
-  addSphere(driver,.21,.25,.21,driverSkin,seatX,seatY+0.48,-.05);
-  addSphere(driver,.22,.11,.22,interiorMat,seatX,seatY+0.66,-.05);
+ // Sculpted Driver Seat & Headrest
+ if(vType!=="bike"){
+  addBox(driver,0.46,0.10,0.44,interiorMat,seatX,seatY-0.28,seatZ+0.04);
+  const back=addBox(driver,0.44,0.56,0.10,interiorMat,seatX,seatY+0.02,seatZ+0.24);
+  back.rotation.x=0.14;
+  addBox(driver,0.22,0.16,0.09,interiorMat,seatX,seatY+0.36,seatZ+0.27);
  }
 
+ // Articulated Torso & Shoulders
+ const torsoGroup=new THREE.Group();
+ torsoGroup.position.set(seatX,seatY,seatZ);
+ if(vType==="bike")torsoGroup.rotation.x=0.24;
+ driver.add(torsoGroup);
+
+ const torso=new THREE.Mesh(new THREE.CapsuleGeometry(0.18,0.36,6,12),driverShirt);
+ torso.castShadow=true;
+ torsoGroup.add(torso);
+
+ // Shoulders & Collar
  for(const side of [-1,1]){
-  const arm=new THREE.Mesh(
-   new THREE.CylinderGeometry(.065,.085,.56,10),
-   driverSkin
-  );
-  arm.position.set(seatX+side*.26,seatY+0.06,-.38);
-  arm.rotation.x=-.9;
-  driver.add(arm);
+  const sh=new THREE.Mesh(new THREE.SphereGeometry(0.085,10,8),driverShirt);
+  sh.position.set(side*0.18,0.16,0);
+  torsoGroup.add(sh);
+ }
+ const collar=new THREE.Mesh(new THREE.CylinderGeometry(0.075,0.09,0.07,12),driverShirt);
+ collar.position.set(0,0.24,0);
+ torsoGroup.add(collar);
+
+ // Diagonal Seatbelt Strap
+ if(vType!=="bike"){
+  const belt=addBox(torsoGroup,0.045,0.48,0.02,M.black,0.02,0.02,-0.17);
+  belt.rotation.z=0.58;
+ }
+
+ // Neck & Sculpted Head / Helmet
+ driverHeadGroup=new THREE.Group();
+ driverHeadGroup.position.set(0,0.30,-0.02);
+ torsoGroup.add(driverHeadGroup);
+
+ const neck=new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.065,0.10,10),driverSkin);
+ neck.position.set(0,0.03,0);
+ driverHeadGroup.add(neck);
+
+ if(vType==="bike"){
+  const helmet=new THREE.Mesh(new THREE.SphereGeometry(0.175,16,12),carPaint);
+  helmet.scale.set(0.95,1.05,1.12);
+  helmet.position.set(0,0.19,-0.02);
+  driverHeadGroup.add(helmet);
+  const visor=addBox(driverHeadGroup,0.22,0.09,0.08,M.glass,0,0.19,-0.17);
+  visor.rotation.x=-0.12;
+ }else{
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.145,16,12),driverSkin);
+  head.scale.set(0.92,1.10,0.98);
+  head.position.set(0,0.19,-0.01);
+  driverHeadGroup.add(head);
+  // Hair cap
+  const hair=new THREE.Mesh(new THREE.SphereGeometry(0.15,14,10,0,Math.PI*2,0,Math.PI*0.56),interiorMat);
+  hair.scale.set(0.94,1.06,1.02);
+  hair.position.set(0,0.20,0.01);
+  driverHeadGroup.add(hair);
+  // Aviator Sunglasses
+  addBox(driverHeadGroup,0.20,0.042,0.03,M.black,0,0.20,-0.14);
+ }
+
+ // Two-Segment Articulated Arms reaching Steering Wheel
+ for(const side of [-1,1]){
+  const armPivot=new THREE.Group();
+  armPivot.position.set(side*0.20,0.15,-0.02);
+  torsoGroup.add(armPivot);
+
+  const upperArm=new THREE.Mesh(new THREE.CapsuleGeometry(0.048,0.22,5,8),driverShirt);
+  upperArm.position.set(0,-0.10,-0.12);
+  upperArm.rotation.x=Math.PI*0.32;
+  armPivot.add(upperArm);
+
+  const foreArm=new THREE.Mesh(new THREE.CapsuleGeometry(0.040,0.22,5,8),driverSkin);
+  foreArm.position.set(-side*0.03,-0.06,-0.32);
+  foreArm.rotation.x=Math.PI*0.44;
+  foreArm.rotation.z=side*0.18;
+  armPivot.add(foreArm);
+
+  const hand=new THREE.Mesh(new THREE.SphereGeometry(0.045,8,8),driverSkin);
+  hand.position.set(-side*0.05,-0.02,-0.44);
+  armPivot.add(hand);
+
+  if(side===-1)driverLeftArmPivot=armPivot;
+  else driverRightArmPivot=armPivot;
  }
 }
 
@@ -5886,8 +6009,10 @@ function buildPlayerVehicle(){
   addBox(cabin,width*.87,.14,2.12,carPaint,0,2.08,-.12);
  }
 
- addBox(vehicleBody,1.65,.16,.38,interiorMat,0,1.35,-.75);
- addBox(vehicleBody,.55,.2,.2,chrome,0,1.45,-.95);
+ const _extDashA=addBox(vehicleBody,1.65,.16,.38,interiorMat,0,1.35,-.75);
+ _extDashA.userData.isExteriorDash=true;
+ const _extDashB=addBox(vehicleBody,.55,.2,.2,chrome,0,1.45,-.95);
+ _extDashB.userData.isExteriorDash=true;
 
  const fBump=addBox(vehicleBody,width*1.03,.19,.16,chrome,0,.55,-2.42);
  fBump.userData.baseY=0.55;visualDamageParts.push({mesh:fBump,kind:"frontBumper"});
@@ -13705,7 +13830,28 @@ function getOverheadCeilingY(meters,baseY){
  return ceilingY;
 }
 
+const smoothedCamPos=new THREE.Vector3();
+const smoothedCamTarget=new THREE.Vector3();
+let smoothedCeilingY=9999;
+let smoothedCamRoll=0;
+let smoothedCockpitLookX=0;
+let smoothedCockpitLookY=0;
+let camStateInitialized=false;
+let lastCamModeSeen=-1;
+
+function resetCameraSmoothing(){
+ camStateInitialized=false;
+ smoothedCeilingY=9999;
+ smoothedCamRoll=0;
+ smoothedCockpitLookX=0;
+ smoothedCockpitLookY=0;
+}
+
 function updateCamera(dt){
+ if(lastCamModeSeen!==cameraMode){
+  lastCamModeSeen=cameraMode;
+  if(cameraMode===0||cameraMode===3)camStateInitialized=false;
+ }
  if(photoMode){
   const ang=getRoadTangentAngle(worldZ)+photoAngleOffset;
   cameraPosition.set(
@@ -13714,17 +13860,18 @@ function updateCamera(dt){
    player.position.z+Math.cos(ang)*photoZoomDist
   );
   cameraTarget.set(player.position.x,playerY+1.1,player.position.z);
-  camera.position.lerp(cameraPosition,0.2);
+  camera.position.lerp(cameraPosition,1-Math.exp(-8*dt));
   camera.lookAt(cameraTarget);
   return;
  }
 
  const speedRatio=Math.min(Math.abs(speed)/180,1);
- const nitroFovBoost=nitroActive?12:0;
- const gForceFov=(throttleInput*2.2)-(brakeInput*2.6);
- const targetFov=70+speedRatio*11+nitroFovBoost+gForceFov;
+ const nitroFovBoost=nitroActive?(cameraMode===0?5:11):0;
+ const gForceFov=cameraMode===0?((throttleInput*1.0)-(brakeInput*1.2)):((throttleInput*2.0)-(brakeInput*2.4));
+ const baseFov=cameraMode===0?76:70;
+ const targetFov=baseFov+(cameraMode===0?speedRatio*5:speedRatio*11)+nitroFovBoost+gForceFov;
  if(Math.abs(camera.fov-targetFov)>0.05){
-  camera.fov=THREE.MathUtils.lerp(camera.fov,targetFov,Math.min(1,dt*4));
+  camera.fov=THREE.MathUtils.lerp(camera.fov,targetFov,1-Math.exp(-5.5*dt));
   camera.updateProjectionMatrix();
  }
 
@@ -13732,90 +13879,94 @@ function updateCamera(dt){
  const sinA=Math.sin(roadAngle);
  const cosA=Math.cos(roadAngle);
 
+ // Location-aware road curvature & hill slope anticipation
+ const curveAhead=Math.atan2(
+  Math.sin(getRoadTangentAngle(worldZ-18)-getRoadTangentAngle(worldZ)),
+  Math.cos(getRoadTangentAngle(worldZ-18)-getRoadTangentAngle(worldZ))
+ );
+ const hillSlope=(getBaseRoadY(distance+14)-getBaseRoadY(distance))*0.06;
+
  if(cameraMode===0){
   const vTypeCam=vehicles[selectedVehicle]?.type||"car";
-  const eyeSideOff=(vTypeCam==="bike"||vTypeCam==="cng"||vTypeCam==="ebike_rick")?0:((vTypeCam==="coach"||vTypeCam==="covered_van"||vTypeCam==="minibus")?0.62:0.35);
-  const eyeX=player.position.x+cosA*eyeSideOff-sinA*0.08;
-  const eyeZ=player.position.z-sinA*eyeSideOff-cosA*0.08;
-  const eyeY=playerY+(vTypeCam==="bike"?1.74:(vTypeCam==="cng"||vTypeCam==="ebike_rick"?1.56:(vTypeCam==="coach"?2.32:1.88)))+(suspCompression*0.42);
-  cameraPosition.set(eyeX,eyeY,eyeZ);
+  const cfgCam=typeof getDriverSeatConfig==="function"?getDriverSeatConfig(vTypeCam):{seatX:0.35,seatY:1.14,seatZ:0.06};
+  vehicleBody.updateMatrixWorld(true);
+  const targetLookX=((smoothSteer||0)*1.4+curveAhead*1.8)*speedRatio;
+  const targetLookY=hillSlope*0.45;
+  smoothedCockpitLookX=THREE.MathUtils.lerp(smoothedCockpitLookX,targetLookX,1-Math.exp(-8*dt));
+  smoothedCockpitLookY=THREE.MathUtils.lerp(smoothedCockpitLookY,targetLookY,1-Math.exp(-8*dt));
+  const localEye=new THREE.Vector3(cfgCam.seatX,cfgCam.seatY+0.36,cfgCam.seatZ+0.14);
+  const localTgt=new THREE.Vector3(
+   cfgCam.seatX+smoothedCockpitLookX,
+   cfgCam.seatY+0.36-2.4+smoothedCockpitLookY,
+   cfgCam.seatZ+0.14-26
+  );
+  vehicleBody.localToWorld(localEye);
+  vehicleBody.localToWorld(localTgt);
+  smoothedCamPos.copy(localEye);
+  smoothedCamTarget.copy(localTgt);
+  camStateInitialized=true;
+  camera.position.copy(localEye);
+  camera.lookAt(localTgt);
+  return;
+ }else if(cameraMode===3){
+  cameraPosition.set(
+   player.position.x-sinA*1.65,
+   playerY+1.26+(suspCompression*0.25),
+   player.position.z-cosA*1.65
+  );
   cameraTarget.set(
-   eyeX-sinA*26,
-   eyeY-0.18-(brakeInput*0.18)+(throttleInput*0.10),
-   eyeZ-cosA*26
+   player.position.x-sinA*28+cosA*curveAhead*3.0,
+   playerY+0.95+hillSlope*0.6,
+   player.position.z-cosA*28-sinA*curveAhead*3.0
   );
  }else{
   const distMult=cameraDistanceSetting||1.0;
   const speedSquat=speedRatio*0.28;
-  const speedPull=speedRatio*0.85;
+  const speedPull=speedRatio*0.95;
+  const curveLift=Math.min(0.65,Math.abs(curveAhead)*1.4);
   const defaultPull=((cameraMode===1?9.5:14.8)+speedPull)*distMult;
-  const tightPull=cameraMode===1?6.0:7.2;
-  const defaultH=((cameraMode===1?3.8:6.8)-speedSquat)*(0.85+0.15*distMult)+(suspCompression*0.22);
-  const steerLag=(smoothSteer||0)*1.35*speedRatio;
+  const tightPull=cameraMode===1?6.0:7.4;
+  const defaultH=((cameraMode===1?3.75:6.75)-speedSquat+curveLift)*(0.85+0.15*distMult)+(suspCompression*0.22);
+  const steerLag=(smoothSteer||0)*1.35*speedRatio+curveAhead*2.2*speedRatio;
 
-  cameraPosition.set(
-   player.position.x+sinA*defaultPull-cosA*steerLag*0.45,
-   playerY+defaultH,
-   player.position.z+cosA*defaultPull+sinA*steerLag*0.45
-  );
-
-  // Layer 1: Analytical Overhead Clearance Clamping
-  const camMeters=Math.max(0,-cameraPosition.z);
+  const probeX=player.position.x+sinA*defaultPull;
+  const probeZ=player.position.z+cosA*defaultPull;
+  const camMeters=Math.max(0,-probeZ);
   const camBaseY=getBaseRoadY(camMeters);
-  const ceilingY=Math.min(
+  const rawCeilingY=Math.min(
    getOverheadCeilingY(camMeters,camBaseY),
-   getOverheadCeilingY(distance,getBaseRoadY(distance))
+   getOverheadCeilingY(distance,getBaseRoadY(distance)),
+   getOverheadCeilingY(distance+8,getBaseRoadY(distance+8))
   );
+  const ceilTarget=Number.isFinite(rawCeilingY)?rawCeilingY:(playerY+defaultH+18);
+  smoothedCeilingY=THREE.MathUtils.lerp(smoothedCeilingY,ceilTarget,1-Math.exp(-7.5*dt));
 
-  const needsTightPull=(ceilingY<cameraPosition.y);
+  const needsTightPull=(smoothedCeilingY<playerY+defaultH);
   const targetPull=needsTightPull?tightPull:defaultPull;
-  activeCamPullBack=THREE.MathUtils.lerp(activeCamPullBack,targetPull,Math.min(1,dt*8));
+  activeCamPullBack=THREE.MathUtils.lerp(activeCamPullBack,targetPull,1-Math.exp(-7.5*dt));
 
+  const clampedCamY=Math.min(playerY+defaultH,Math.max(playerY+1.65,smoothedCeilingY));
   cameraPosition.set(
-   player.position.x+sinA*activeCamPullBack,
-   playerY+defaultH,
-   player.position.z+cosA*activeCamPullBack
+   player.position.x+sinA*activeCamPullBack-cosA*steerLag*0.35,
+   clampedCamY,
+   player.position.z+cosA*activeCamPullBack+sinA*steerLag*0.35
   );
-  if(ceilingY<cameraPosition.y){
-   cameraPosition.y=Math.max(playerY+1.65,ceilingY);
-  }
 
-  // Overhead clearance is handled analytically via getOverheadCeilingY() for zero-stutter 60 FPS
-
-  if(cameraMode===3){
-   // Low Hood / Bumper Speed Camera
-   cameraPosition.set(
-    player.position.x-sinA*1.65,
-    playerY+1.28,
-    player.position.z-cosA*1.65
-   );
-   cameraTarget.set(
-    player.position.x-sinA*28,
-    playerY+0.95,
-    player.position.z-cosA*28
-   );
-  }else if(cameraMode===1){
-   cameraTarget.set(
-    player.position.x-sinA*14+cosA*steerLag*0.65,
-    playerY+1.1,
-    player.position.z-cosA*14-sinA*steerLag*0.65
-   );
-  }else{
-   cameraTarget.set(
-    player.position.x-sinA*12+cosA*steerLag*0.55,
-    playerY+1.0,
-    player.position.z-cosA*12-sinA*steerLag*0.55
-   );
-  }
+  const lookDist=cameraMode===1?14:12;
+  const targetH=(cameraMode===1?1.12:1.02)+hillSlope*0.65;
+  cameraTarget.set(
+   player.position.x-sinA*lookDist+cosA*steerLag*0.65,
+   playerY+targetH,
+   player.position.z-cosA*lookDist-sinA*steerLag*0.65
+  );
  }
 
  if(nitroActive){
-  cameraPosition.x+=(Math.random()-.5)*0.22;
-  cameraPosition.y+=(Math.random()-.5)*0.22;
+  cameraPosition.x+=(Math.random()-.5)*0.16;
+  cameraPosition.y+=(Math.random()-.5)*0.14;
  }
-
  if(Math.abs(speed)>145&&!photoMode){
-  const hiSpdShake=((Math.abs(speed)-145)/60)*0.032;
+  const hiSpdShake=((Math.abs(speed)-145)/60)*0.025;
   cameraPosition.x+=(Math.random()-.5)*hiSpdShake;
   cameraPosition.y+=(Math.random()-.5)*hiSpdShake*0.7;
  }
@@ -13825,10 +13976,32 @@ function updateCamera(dt){
   cameraShake=Math.max(0,cameraShake-dt*2.4);
  }
 
- const camSmoothBase=Math.pow(0.0006,cameraSensitivitySetting||1.0);
- const smooth=1-Math.pow(camSmoothBase,dt);
- camera.position.lerp(cameraPosition,smooth);
- camera.lookAt(cameraTarget);
+ const sens=cameraSensitivitySetting||1.0;
+ if(!camStateInitialized){
+  smoothedCamPos.copy(cameraPosition);
+  smoothedCamTarget.copy(cameraTarget);
+  camStateInitialized=true;
+ }else if(cameraMode===0){
+  // Cockpit: crisp position lock with gentle vertical/target damping
+  smoothedCamPos.x=THREE.MathUtils.lerp(smoothedCamPos.x,cameraPosition.x,1-Math.exp(-32*dt));
+  smoothedCamPos.z=THREE.MathUtils.lerp(smoothedCamPos.z,cameraPosition.z,1-Math.exp(-32*dt));
+  smoothedCamPos.y=THREE.MathUtils.lerp(smoothedCamPos.y,cameraPosition.y,1-Math.exp(-18*dt));
+  smoothedCamTarget.lerp(cameraTarget,1-Math.exp(-16*dt));
+ }else{
+  const posRate=(cameraMode===3?22:9.5)*sens;
+  const tgtRate=(cameraMode===3?24:12.0)*sens;
+  smoothedCamPos.lerp(cameraPosition,1-Math.exp(-posRate*dt));
+  smoothedCamTarget.lerp(cameraTarget,1-Math.exp(-tgtRate*dt));
+ }
+
+ camera.position.copy(smoothedCamPos);
+ camera.lookAt(smoothedCamTarget);
+
+ const targetRoll=(cameraMode!==2)?THREE.MathUtils.clamp(-bodyRoll*0.38,-0.028,0.028):0;
+ smoothedCamRoll=THREE.MathUtils.lerp(smoothedCamRoll,targetRoll,1-Math.exp(-7.5*dt));
+ if(Math.abs(smoothedCamRoll)>0.0005){
+  camera.rotateZ(smoothedCamRoll);
+ }
 }
 
 /* =========================================================
@@ -15820,6 +15993,33 @@ function updatePlayerStep(dt,isFinalStep){
   const isBikeView=(vehicles[selectedVehicle]?.type==="bike");
   const showCockpit=(cameraMode===0&&!photoMode&&!isBikeView);
   cockpitGroup.visible=showCockpit;
+  if(typeof driver!=="undefined"&&driver){
+   driver.visible=!showCockpit;
+   if(!showCockpit){
+    const sAng=(smoothSteer||0)*0.28;
+    if(driverLeftArmPivot)driverLeftArmPivot.rotation.y=sAng;
+    if(driverRightArmPivot)driverRightArmPivot.rotation.y=sAng;
+    if(driverHeadGroup)driverHeadGroup.rotation.y=(smoothSteer||0)*0.18;
+   }
+  }
+  if(typeof vehicleBody!=="undefined"&&vehicleBody){
+   for(let ci=0;ci<vehicleBody.children.length;ci++){
+    const ch=vehicleBody.children[ci];
+    if(ch===cockpitGroup||ch===driver)continue;
+    if(ch.isLight||ch.isSprite)continue;
+    if(typeof headlightCones!=="undefined"&&headlightCones.includes(ch))continue;
+    if(typeof wheelMeshes!=="undefined"&&wheelMeshes.includes(ch))continue;
+    if(ch.userData&&ch.userData.keepInCockpit)continue;
+    ch.visible=!showCockpit;
+   }
+  }
+  if(typeof cockpitDomeLight!=="undefined"&&cockpitDomeLight){
+   const isDarkCab=(timeOfDay==="night"||timeOfDay==="evening"||(typeof isInKarnaphuliTunnel==="function"&&isInKarnaphuliTunnel(distance)));
+   cockpitDomeLight.intensity=(showCockpit&&isDarkCab)?0.42:0;
+  }
+  if(typeof cockpitShifterPivot!=="undefined"&&cockpitShifterPivot){
+   cockpitShifterPivot.rotation.x=parked?-0.22:(gear==="R"?-0.08:(gear==="N"?0.04:0.18));
+  }
   if(cockpitWheelMesh)cockpitWheelMesh.rotation.z=-smoothSteer*1.4;
   if(cockpitSpeedNeedle){
    const sNorm=THREE.MathUtils.clamp(Math.abs(speed)/220,0,1);
@@ -15854,8 +16054,8 @@ function updatePlayerStep(dt,isFinalStep){
     if(cockpitDrops.length<55&&isRainingNow){
      for(let k=0;k<3;k++){
       cockpitDrops.push({
-       x:Math.random()*cr.width,
-       y:Math.random()*cr.height*0.85,
+       x:cr.width*(0.08+Math.random()*0.84),
+       y:Math.random()*cr.height*0.62,
        r:2.0+Math.random()*3.4,
        vy:18+Math.random()*32
       });
@@ -15875,7 +16075,7 @@ function updatePlayerStep(dt,isFinalStep){
        continue;
       }
      }
-     if(d.y>cr.height){cockpitDrops.splice(di,1);continue;}
+     if(d.y>cr.height*0.72){cockpitDrops.splice(di,1);continue;}
      cctx.fillStyle="rgba(210,235,255,0.44)";
      cctx.beginPath();cctx.arc(d.x,d.y,d.r,0,Math.PI*2);cctx.fill();
      cctx.strokeStyle="rgba(255,255,255,0.22)";cctx.lineWidth=1;cctx.stroke();
@@ -16826,6 +17026,7 @@ function restartGame(){
  player.position.set(worldX,0,0);
  player.rotation.set(0,0,0);
  lastLocation=-1;
+ if(typeof resetCameraSmoothing==="function")resetCameraSmoothing();
 
  resetControls();
  for(const group of chunks.values()){
@@ -19158,11 +19359,7 @@ function updateEndToEndRealism(dt) {
   }
  }
 
- // 3. Subtle Camera G-Force Horizon Lean in Turns (Chase & Cockpit Views)
- if (!photoMode && cameraMode !== 2) {
-  const targetCamRoll = THREE.MathUtils.clamp(-bodyRoll * 0.42, -0.032, 0.032);
-  camera.rotation.z = THREE.MathUtils.lerp(camera.rotation.z, targetCamRoll, Math.min(1, dt * 6));
- }
+ // 3. Camera G-Force Horizon Lean is now unified inside updateCamera() after lookAt()
 }
 
 registerFrameTicker(updateEndToEndRealism);
@@ -19253,6 +19450,66 @@ let cockpitLeftInd=null;
 let cockpitRightInd=null;
 let wiperLeftPivot=null;
 let wiperRightPivot=null;
+let cockpitDomeLight=null;
+let cockpitShifterPivot=null;
+
+function getCockpitClusterMaterial(){
+ const tex=getCachedCanvasTexture("cockpitClusterDialV2",512,256,(ctx,W,H)=>{
+  ctx.fillStyle="#070b12";
+  ctx.fillRect(0,0,W,H);
+  // Subtle carbon weave header
+  ctx.strokeStyle="rgba(255,255,255,0.05)";
+  ctx.lineWidth=2;
+  ctx.strokeRect(6,6,W-12,H-12);
+  const drawGauge=(cx,cy,r,maxVal,step,label,redFrom)=>{
+   ctx.save();
+   ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);
+   ctx.fillStyle="#0b111c";ctx.fill();
+   ctx.lineWidth=4;ctx.strokeStyle="#334155";ctx.stroke();
+   const startA=Math.PI*0.75, endA=Math.PI*2.25;
+   for(let i=0;i<=maxVal;i+=step){
+    const t=i/maxVal;
+    const a=startA+t*(endA-startA);
+    const isRed=(redFrom!==null&&i>=redFrom);
+    ctx.strokeStyle=isRed?"#ef4444":"#e2e8f0";
+    ctx.lineWidth=3;
+    ctx.beginPath();
+    ctx.moveTo(cx+Math.cos(a)*(r-14),cy+Math.sin(a)*(r-14));
+    ctx.lineTo(cx+Math.cos(a)*(r-4),cy+Math.sin(a)*(r-4));
+    ctx.stroke();
+    ctx.fillStyle=isRed?"#fca5a5":"#cbd5e1";
+    ctx.font="bold 14px Arial, sans-serif";
+    ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.fillText(String(i),cx+Math.cos(a)*(r-27),cy+Math.sin(a)*(r-27));
+   }
+   ctx.fillStyle="#94a3b8";
+   ctx.font="bold 12px Arial, sans-serif";
+   ctx.fillText(label,cx,cy+r*0.48);
+   ctx.restore();
+  };
+  drawGauge(138,132,92,220,20,"KM/H",180);
+  drawGauge(374,132,92,8,1,"RPM x1000",6.5);
+  // Center digital info strip
+  ctx.fillStyle="#0f172a";
+  ctx.fillRect(228,74,56,112);
+  ctx.strokeStyle="#38bdf8";ctx.lineWidth=2;
+  ctx.strokeRect(228,74,56,112);
+  ctx.fillStyle="#38bdf8";ctx.font="bold 12px Arial";ctx.textAlign="center";
+  ctx.fillText("TEMP",256,96);
+  ctx.fillStyle="#22c55e";ctx.fillText("OK",256,114);
+  ctx.fillStyle="#f59e0b";ctx.fillText("FUEL",256,144);
+  ctx.fillStyle="#fde047";ctx.fillText("ECO",256,164);
+ });
+ const mat=new THREE.MeshStandardMaterial({
+  map:tex,
+  emissiveMap:tex,
+  emissive:new THREE.Color(0xffffff),
+  emissiveIntensity:0.95,
+  roughness:0.35
+ });
+ return mat;
+}
+
 function buildCockpitInterior(){
  cockpitGroup.traverse(o=>{
   if(!o.isMesh)return;
@@ -19262,102 +19519,189 @@ function buildCockpitInterior(){
   if(o.material){
    if(Array.isArray(o.material)){
     o.material.forEach(m=>{
-     if(m&&!protectedMats.has(m)&&m!==carPaint&&m!==chrome&&m!==driverSkin&&m!==driverShirt){
+     if(m&&!protectedMats.has(m)&&m!==carPaint&&m!==chrome&&m!==driverSkin&&m!==driverShirt&&m!==rearMirrorMat){
       if(m.map&&!sharedTextures.has(m.map))m.map.dispose();
       m.dispose();
      }
     });
-   }else if(!protectedMats.has(o.material)&&o.material!==carPaint&&o.material!==chrome&&o.material!==driverSkin&&o.material!==driverShirt){
+   }else if(!protectedMats.has(o.material)&&o.material!==carPaint&&o.material!==chrome&&o.material!==driverSkin&&o.material!==driverShirt&&o.material!==rearMirrorMat){
     if(o.material.map&&!sharedTextures.has(o.material.map))o.material.map.dispose();
     o.material.dispose();
    }
   }
  });
  while(cockpitGroup.children.length)cockpitGroup.remove(cockpitGroup.children[0]);
- const vType=vehicles[selectedVehicle]?.type||"car";
- const isCenter=(vType==="cng"||vType==="bike"||vType==="ebike_rick");
- const isBus=(vType==="coach"||vType==="covered_van"||vType==="minibus");
- const seatX=isCenter?0:(isBus?0.62:0.35);
- const dashY=isBus?1.52:(vType==="cng"?1.02:1.18);
- const dashZ=isBus?-1.65:(vType==="cng"?-0.68:-0.78);
- const dashW=isBus?2.25:(vType==="cng"?1.15:1.72);
- // Vehicle-Specific Dashboard & Cockpit Framing
- if(vType==="cng"||vType==="ebike_rick"){
-  addBox(cockpitGroup,1.16,0.20,0.36,M.green,0,dashY,dashZ);
-  addBox(cockpitGroup,0.24,0.12,0.10,M.policeBlue,-0.28,dashY+0.16,dashZ+0.08);
-  addBox(cockpitGroup,0.12,0.06,0.06,M.red,-0.28,dashY+0.25,dashZ+0.08); // CNG Fare Meter
- }else if(isBus){
-  addBox(cockpitGroup,2.28,0.34,0.64,interiorMat,0,dashY,dashZ);
-  addBox(cockpitGroup,0.34,0.24,0.34,M.gold,-0.35,dashY+0.22,dashZ+0.12); // Bus Ticket/Cash Box
- }else{
-  addBox(cockpitGroup,dashW,0.30,0.52,interiorMat,0,dashY,dashZ);
-  addBox(cockpitGroup,0.28,0.35,0.62,interiorMat,0,1.08,-0.45);
- }
- // A-Pillars & Upper Visor
- const pL=addBox(cockpitGroup,0.07,0.72,0.08,interiorMat,-0.86,1.68,-0.75);
- pL.rotation.x=-0.58;
- const pR=addBox(cockpitGroup,0.07,0.72,0.08,interiorMat,0.86,1.68,-0.75);
- pR.rotation.x=-0.58;
- addBox(cockpitGroup,1.76,0.06,0.16,interiorMat,0,1.98,-0.52);
- // Interior Rearview Mirror & Left/Right Side Mirrors
- addBox(cockpitGroup,0.26,0.07,0.04,M.black,0,1.90,-0.58);
- addBox(cockpitGroup,0.23,0.05,0.02,M.glass,0,1.90,-0.555);
- addBox(cockpitGroup,0.18,0.11,0.05,M.black,-1.04,1.52,-0.72);
- addBox(cockpitGroup,0.15,0.09,0.02,M.glass,-1.04,1.52,-0.69);
- addBox(cockpitGroup,0.18,0.11,0.05,M.black,1.04,1.52,-0.72);
- addBox(cockpitGroup,0.15,0.09,0.02,M.glass,1.04,1.52,-0.69);
+ cockpitDomeLight=null;
+ cockpitShifterPivot=null;
 
- // Glowing Instrument Cluster (Speedo + Tachometer + Turn LEDs)
- const clusterY=dashY+0.17;
- const clusterZ=dashZ+0.04;
- addBox(cockpitGroup,0.58,0.19,0.08,M.black,seatX,clusterY,clusterZ);
- addBox(cockpitGroup,0.52,0.14,0.02,M.policeBlue,seatX,clusterY,clusterZ+0.05);
- const sDial=new THREE.Mesh(cylGeo,M.black);
- sDial.scale.set(0.065,0.015,0.065);sDial.rotation.x=Math.PI/2;sDial.position.set(seatX-0.10,clusterY,clusterZ+0.065);
- cockpitGroup.add(sDial);
- const rDial=new THREE.Mesh(cylGeo,M.black);
- rDial.scale.set(0.065,0.015,0.065);rDial.rotation.x=Math.PI/2;rDial.position.set(seatX+0.10,clusterY,clusterZ+0.065);
- cockpitGroup.add(rDial);
+ const vType=vehicles[selectedVehicle]?.type||"car";
+ const cfg=typeof getDriverSeatConfig==="function"?getDriverSeatConfig(vType):{seatX:0.35,seatY:1.14,seatZ:0.06,isCenter:false,isBus:false};
+ const {seatX,seatY,seatZ,isBus}=cfg;
+ const dashY=seatY+0.08;
+ const dashZ=seatZ-0.58;
+ const dashW=isBus?2.22:(vType==="cng"||vType==="ebike_rick"?1.12:1.68);
+ const roofY=seatY+0.78;
+
+ // Soft-touch dashboard leather material
+ const dashLeatherMat=new THREE.MeshStandardMaterial({color:0x1b1f26,roughness:0.78,metalness:0.06});
+ const trimAccentMat=new THREE.MeshStandardMaterial({color:0x2b313c,roughness:0.42,metalness:0.35});
+
+ if(vType==="cng"||vType==="ebike_rick"){
+  addBox(cockpitGroup,1.14,0.18,0.34,M.green,0,dashY,dashZ);
+  addBox(cockpitGroup,0.22,0.11,0.09,M.policeBlue,-0.28,dashY+0.15,dashZ+0.08);
+  addBox(cockpitGroup,0.11,0.05,0.05,M.red,-0.28,dashY+0.23,dashZ+0.08);
+ }else if(isBus){
+  addBox(cockpitGroup,dashW,0.30,0.58,dashLeatherMat,0,dashY,dashZ);
+  addBox(cockpitGroup,0.32,0.22,0.32,M.gold,-0.35,dashY+0.20,dashZ+0.12);
+ }else{
+  // Multi-layered sculpted dashboard & curved upper cowl
+  addBox(cockpitGroup,dashW,0.26,0.48,dashLeatherMat,0,dashY,dashZ);
+  addBox(cockpitGroup,dashW*0.98,0.04,0.44,trimAccentMat,0,dashY+0.14,dashZ-0.02);
+  // Center Console & Gear Shifter
+  addBox(cockpitGroup,0.26,0.28,0.68,dashLeatherMat,0,dashY-0.10,dashZ+0.36);
+  addBox(cockpitGroup,0.20,0.03,0.46,trimAccentMat,0,dashY+0.05,dashZ+0.34);
+  cockpitShifterPivot=new THREE.Group();
+  cockpitShifterPivot.position.set(0,dashY+0.06,dashZ+0.30);
+  addBox(cockpitShifterPivot,0.022,0.14,0.022,chrome,0,0.07,0);
+  const knob=new THREE.Mesh(new THREE.SphereGeometry(0.032,10,8),M.black);
+  knob.position.set(0,0.15,0);
+  cockpitShifterPivot.add(knob);
+  cockpitGroup.add(cockpitShifterPivot);
+  // Side Door Trim Panels
+  for(const side of [-1,1]){
+   addBox(cockpitGroup,0.08,0.46,0.95,dashLeatherMat,side*(dashW*0.50),dashY-0.04,dashZ+0.42);
+   addBox(cockpitGroup,0.09,0.06,0.44,trimAccentMat,side*(dashW*0.48),dashY+0.04,dashZ+0.44);
+  }
+  // AC Vents & Climate Control Knobs
+  for(const vx of [-0.52,-0.16,0.16,0.52]){
+   addBox(cockpitGroup,0.12,0.055,0.04,M.black,vx,dashY+0.06,dashZ+0.24);
+   addBox(cockpitGroup,0.10,0.012,0.045,chrome,vx,dashY+0.06,dashZ+0.242);
+  }
+  for(const kx of [-0.055,0,0.055]){
+   const knob=new THREE.Mesh(new THREE.CylinderGeometry(0.016,0.016,0.02,12),chrome);
+   knob.rotation.x=Math.PI/2;
+   knob.position.set(kx,dashY-0.02,dashZ+0.245);
+   cockpitGroup.add(knob);
+  }
+  // Visible Car Hood / Bonnet stretching out in front of windshield
+  const hood=addBox(cockpitGroup,dashW*0.92,0.05,1.28,carPaint,0,dashY+0.01,dashZ-0.86);
+  hood.rotation.x=0.055;
+  addBox(cockpitGroup,0.04,0.015,1.18,carPaint,-dashW*0.26,dashY+0.035,dashZ-0.86);
+  addBox(cockpitGroup,0.04,0.015,1.18,carPaint,dashW*0.26,dashY+0.035,dashZ-0.86);
+  // Subtle Tinted Windshield Glass
+  const wsMat=new THREE.MeshPhysicalMaterial({color:0xdff2ff,transparent:true,opacity:0.14,roughness:0.06,metalness:0.1,depthWrite:false});
+  const wsPane=new THREE.Mesh(new THREE.PlaneGeometry(dashW*0.92,0.72),wsMat);
+  wsPane.position.set(0,roofY-0.28,dashZ+0.06);
+  wsPane.rotation.x=-0.56;
+  cockpitGroup.add(wsPane);
+ }
+
+ // A-Pillars & Upper Roof Visor (calibrated to vehicle roofY)
+ const pillarX=dashW*0.48;
+ const pL=addBox(cockpitGroup,0.065,0.72,0.075,dashLeatherMat,-pillarX,roofY-0.28,dashZ+0.06);
+ pL.rotation.x=-0.56;
+ const pR=addBox(cockpitGroup,0.065,0.72,0.075,dashLeatherMat,pillarX,roofY-0.28,dashZ+0.06);
+ pR.rotation.x=-0.56;
+ addBox(cockpitGroup,dashW,0.06,0.18,dashLeatherMat,0,roofY,dashZ+0.28);
+
+ // Live 3D Interior Rearview Mirror (using rearMirrorRT.texture)
+ addBox(cockpitGroup,0.025,0.08,0.025,M.black,0,roofY-0.05,dashZ+0.26);
+ addBox(cockpitGroup,0.28,0.085,0.025,M.black,0,roofY-0.10,dashZ+0.25);
+ const mirrorGeo=new THREE.PlaneGeometry(0.255,0.068);
+ // Mirror horizontally so left/right matches a real rearview mirror
+ const uvAttr=mirrorGeo.attributes.uv;
+ for(let ui=0;ui<uvAttr.count;ui++)uvAttr.setX(ui,1-uvAttr.getX(ui));
+ const mirrorGlass=new THREE.Mesh(mirrorGeo,rearMirrorMat);
+ mirrorGlass.position.set(0,roofY-0.10,dashZ+0.264);
+ cockpitGroup.add(mirrorGlass);
+
+ // Side Wing Mirrors
+ for(const side of [-1,1]){
+  const mx=side*(dashW*0.58);
+  addBox(cockpitGroup,0.17,0.105,0.045,M.black,mx,dashY+0.26,dashZ+0.08);
+  const sMirror=new THREE.Mesh(new THREE.PlaneGeometry(0.145,0.082),rearMirrorMat);
+  sMirror.position.set(mx,dashY+0.26,dashZ+0.105);
+  sMirror.rotation.y=-side*0.16;
+  cockpitGroup.add(sMirror);
+ }
+
+ // High-Res Backlit Instrument Cluster
+ const clusterY=seatY+0.20;
+ const clusterZ=dashZ+0.08;
+ addBox(cockpitGroup,0.50,0.21,0.12,dashLeatherMat,seatX,clusterY+0.01,clusterZ-0.02);
+ const clusterFace=new THREE.Mesh(new THREE.PlaneGeometry(0.44,0.18),getCockpitClusterMaterial());
+ clusterFace.position.set(seatX,clusterY,clusterZ+0.045);
+ cockpitGroup.add(clusterFace);
 
  cockpitSpeedNeedle=new THREE.Group();
- cockpitSpeedNeedle.position.set(seatX-0.10,clusterY,clusterZ+0.075);
- addBox(cockpitSpeedNeedle,0.008,0.052,0.008,M.red,0,0.024,0);
+ cockpitSpeedNeedle.position.set(seatX-0.102,clusterY-0.004,clusterZ+0.052);
+ addBox(cockpitSpeedNeedle,0.007,0.054,0.006,M.red,0,0.024,0);
  cockpitGroup.add(cockpitSpeedNeedle);
 
  cockpitRpmNeedle=new THREE.Group();
- cockpitRpmNeedle.position.set(seatX+0.10,clusterY,clusterZ+0.075);
- addBox(cockpitRpmNeedle,0.008,0.052,0.008,M.amber,0,0.024,0);
+ cockpitRpmNeedle.position.set(seatX+0.102,clusterY-0.004,clusterZ+0.052);
+ addBox(cockpitRpmNeedle,0.007,0.054,0.006,M.amber,0,0.024,0);
  cockpitGroup.add(cockpitRpmNeedle);
 
- cockpitLeftInd=addBox(cockpitGroup,0.024,0.018,0.01,M.signalGreen,seatX-0.21,clusterY+0.04,clusterZ+0.07);
- cockpitRightInd=addBox(cockpitGroup,0.024,0.018,0.01,M.signalGreen,seatX+0.21,clusterY+0.04,clusterZ+0.07);
+ cockpitLeftInd=addBox(cockpitGroup,0.022,0.016,0.008,M.signalGreen,seatX-0.19,clusterY+0.06,clusterZ+0.05);
+ cockpitRightInd=addBox(cockpitGroup,0.022,0.016,0.008,M.signalGreen,seatX+0.19,clusterY+0.06,clusterZ+0.05);
  cockpitLeftInd.visible=false;
  cockpitRightInd.visible=false;
 
- // 3-Spoke Cockpit Steering Wheel
+ // 3-Spoke Ergonomic Steering Wheel + First-Person Driver Hands
  const wheelPivot=new THREE.Group();
- wheelPivot.position.set(seatX,dashY+0.10,dashZ+0.26);
- wheelPivot.rotation.x=-0.35;
- const rim=new THREE.Mesh(new THREE.TorusGeometry(0.165,0.024,8,22),M.black);
+ wheelPivot.position.set(seatX,seatY+0.16,seatZ-0.34);
+ wheelPivot.rotation.x=-0.32;
+ const rim=new THREE.Mesh(new THREE.TorusGeometry(0.155,0.021,10,28),M.black);
  wheelPivot.add(rim);
- addBox(wheelPivot,0.03,0.03,0.03,M.red,0,0.165,0);
- addBox(wheelPivot,0.30,0.03,0.02,chrome,0,0,0);
- addBox(wheelPivot,0.03,0.15,0.02,chrome,0,-0.07,0);
+ addBox(wheelPivot,0.026,0.026,0.026,M.red,0,0.155,0);
+ const hub=new THREE.Mesh(new THREE.CylinderGeometry(0.048,0.052,0.03,14),trimAccentMat);
+ hub.rotation.x=Math.PI/2;
+ wheelPivot.add(hub);
+ addBox(wheelPivot,0.28,0.028,0.018,chrome,0,0,0);
+ addBox(wheelPivot,0.028,0.14,0.018,chrome,0,-0.07,0);
+ // Steering Column & Indicator/Wiper Stalks (fixed to dash behind wheel)
+ const col=new THREE.Mesh(new THREE.CylinderGeometry(0.046,0.056,0.24,12),dashLeatherMat);
+ col.rotation.x=Math.PI/2-0.32;
+ col.position.set(seatX,seatY+0.12,seatZ-0.44);
+ cockpitGroup.add(col);
+ const stalkL=addBox(cockpitGroup,0.11,0.014,0.014,M.black,seatX-0.09,seatY+0.14,seatZ-0.40);
+ stalkL.rotation.z=-0.18;
+ const stalkR=addBox(cockpitGroup,0.11,0.014,0.014,M.black,seatX+0.09,seatY+0.14,seatZ-0.40);
+ stalkR.rotation.z=0.18;
+
+ // First-person gloved hands gripping 9-and-3 on the steering rim
+ for(const side of [-1,1]){
+  const handMesh=new THREE.Mesh(new THREE.SphereGeometry(0.036,10,8),driverSkin);
+  handMesh.scale.set(0.85,1.15,0.95);
+  handMesh.position.set(side*0.148,0.02,0.018);
+  wheelPivot.add(handMesh);
+  const cuffMesh=new THREE.Mesh(new THREE.CylinderGeometry(0.032,0.038,0.14,8),driverShirt);
+  cuffMesh.position.set(side*0.185,-0.04,0.095);
+  cuffMesh.rotation.x=1.05;
+  cuffMesh.rotation.z=-side*0.35;
+  wheelPivot.add(cuffMesh);
+ }
  cockpitWheelMesh=wheelPivot;
  cockpitGroup.add(wheelPivot);
 
- // Windshield wipers at base of cockpit windshield
+ // Calibrated Windshield Wipers
  wiperLeftPivot=new THREE.Group();
- wiperLeftPivot.position.set(-0.42,1.36,-0.98);
+ wiperLeftPivot.position.set(-dashW*0.24,dashY+0.14,dashZ-0.18);
  wiperLeftPivot.rotation.x=-0.52;
- addBox(wiperLeftPivot,0.022,0.48,0.02,M.black,0,0.24,0);
+ addBox(wiperLeftPivot,0.02,0.46,0.018,M.black,0,0.23,0);
  cockpitGroup.add(wiperLeftPivot);
 
  wiperRightPivot=new THREE.Group();
- wiperRightPivot.position.set(0.22,1.36,-0.98);
+ wiperRightPivot.position.set(dashW*0.14,dashY+0.14,dashZ-0.18);
  wiperRightPivot.rotation.x=-0.52;
- addBox(wiperRightPivot,0.022,0.48,0.02,M.black,0,0.24,0);
+ addBox(wiperRightPivot,0.02,0.46,0.018,M.black,0,0.23,0);
  cockpitGroup.add(wiperRightPivot);
+
+ // Subtle Night Cabin Dome Light
+ cockpitDomeLight=new THREE.PointLight(0xffe8c2,0,2.4,1.6);
+ cockpitDomeLight.position.set(seatX,roofY-0.12,seatZ);
+ cockpitGroup.add(cockpitDomeLight);
 
  cockpitGroup.visible=false;
  vehicleBody.add(cockpitGroup);
@@ -21483,6 +21827,7 @@ function relocatePlayerTo(targetMeters,options={}){
  }
  syncSunToPlayer();
  if(opts.snapCamera!==false){
+  if(typeof resetCameraSmoothing==="function")resetCameraSmoothing();
   const distMult=cameraDistanceSetting||1.0;
   const pull=(cameraMode===1?9.5:(cameraMode===0?0:14.8))*distMult;
   const h=cameraMode===0?1.88:(cameraMode===1?3.8:6.8)*(0.85+0.15*distMult);
@@ -27118,9 +27463,9 @@ function attachCockpitNavScreen() {
  const vType = vehicles[selectedVehicle]?.type || "car";
  if (vType === "bike" || vType === "cng" || vType === "ebike_rick") return;
 
- const isBus = (vType === "coach" || vType === "covered_van" || vType === "minibus" || vType === "double_decker");
- const dashY = isBus ? 1.68 : 1.32;
- const dashZ = isBus ? -1.56 : -0.72;
+ const cfgNav = typeof getDriverSeatConfig === "function" ? getDriverSeatConfig(vType) : {seatY:1.14,seatZ:0.06};
+ const dashY = cfgNav.seatY + 0.02;
+ const dashZ = cfgNav.seatZ - 0.56;
 
  const bezel = addBox(cockpitGroup, 0.36, 0.19, 0.03, M.black, 0.02, dashY, dashZ);
  bezel.rotation.x = -0.18;
