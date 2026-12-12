@@ -3033,6 +3033,7 @@ let trafficSignals=[];
 let windSwayObjects=[];
 let radioPlaying=false;
 let lastRickshawBellTime=0;
+const sharedTextures=new Set();
 let billboardTextureCache=[];
 
 let missionState={
@@ -4731,12 +4732,12 @@ const M={
  wood:new THREE.MeshStandardMaterial({color:0x6e4a2b,roughness:0.90,metalness:0.02,normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.35,0.35)})
 };
 
-const sharedTextures=new Set([
+[
  M.trafficGlow.map,waterTexture,waterNormalTex,concreteNormalTex,dividerKerbBYTex,dividerKerbBWTex,terrainNormalTex,roadPBR.roughTex,roadPBR.normTex,glowSpriteTex,
  roadTexture,bTex1,bTex2,bTex3,bTexCommercial,bTexTerracotta,bTexRural,bTexResort,bTexHillWood,bTexIndustrial,beamTexture,lightPoolTexture,
  M.tree.map,M.treeLight.map,M.sirishTree.map,M.krishnachuraTree.map,M.jarulTree.map,
  M.coastalShrubMat.map,M.bushDarkMat.map,M.palmFrondMat.map,M.grassBladeMat.map
-]);
+].forEach(t=>{if(t)sharedTextures.add(t);});
 
 const boxGeo=new THREE.BoxGeometry(1,1,1);
 const sphereGeo=new THREE.SphereGeometry(1,14,10);
