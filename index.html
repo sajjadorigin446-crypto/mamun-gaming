@@ -2123,6 +2123,295 @@ const flyovers=[
 ];
 
 /* TRAFFIC POLICE CHECKPOINTS WITH AUTHENTIC BENGALI SIGNAGE */
+const CHATTOGRAM_FOOTOVER_BRIDGES=[
+ {id:"fob_anderkilla",name:"আন্দরকিল্লা - চেরাগী পাহাড় ফুটওভার ব্রিজ",sub:"চট্টগ্রাম সিটি কর্পোরেশন",meters:1620,style:"ccc_truss",signColor:"#0f3d26",accent:"#f2d477"},
+ {id:"fob_chawkbazar",name:"চকবাজার - জামালখান প্যারেড কর্নার ব্রিজ",sub:"ফুটওভার ব্রিজ ব্যবহার করুন",meters:3450,style:"ccc_truss",signColor:"#133b6e",accent:"#ffffff"},
+ {id:"fob_jamiatul",name:"জমিয়তুল ফালাহ্ - টাইগারপাস সংযোগ ব্রিজ",sub:"চট্টগ্রাম সিটি কর্পোরেশন",meters:6350,style:"modern_arch",signColor:"#0e4a3b",accent:"#fde047"},
+ {id:"fob_dampara",name:"দামপাড়া - ওয়াসা-জিইসি আধুনিক ফুটওভার",sub:"নিরাপদে সড়ক পারাপার হোন",meters:9450,style:"modern_arch",signColor:"#1e293b",accent:"#38bdf8"},
+ {id:"fob_bibirhat",name:"বিবিরহাট - মুরাদপুর ফুটওভার ব্রিজ",sub:"চট্টগ্রাম সিটি কর্পোরেশন",meters:13650,style:"ccc_truss",signColor:"#7c2d12",accent:"#fef08a"},
+ {id:"fob_cugate",name:"চবি ১ নং গেট - ফতেহাবাদ ফুটওভার ব্রিজ",sub:"চট্টগ্রাম বিশ্ববিদ্যালয় সংযোগ",meters:26450,style:"ccc_truss",signColor:"#14532d",accent:"#fde047"}
+];
+const footoverPedestrians=[];
+let _footoverGeoCache=null;
+function ensureFootoverGeos(){
+ if(_footoverGeoCache)return _footoverGeoCache;
+ // Sculpted I-beam / T-beam profiled deck cross-section (ZERO BoxGeometry)
+ const deckShape=new THREE.Shape();
+ deckShape.moveTo(-1.35,0);
+ deckShape.lineTo(1.35,0);
+ deckShape.lineTo(1.42,0.28);
+ deckShape.lineTo(1.28,0.42);
+ deckShape.lineTo(1.22,0.42);
+ deckShape.lineTo(1.22,0.22);
+ deckShape.lineTo(-1.22,0.22);
+ deckShape.lineTo(-1.22,0.42);
+ deckShape.lineTo(-1.28,0.42);
+ deckShape.lineTo(-1.42,0.28);
+ deckShape.closePath();
+ const deckGeo=new THREE.ExtrudeGeometry(deckShape,{depth:1.0,bevelEnabled:true,bevelThickness:0.02,bevelSize:0.02,bevelSegments:1});
+ deckGeo.rotateY(Math.PI/2);
+ deckGeo.translate(-0.5,0,0);
+
+ // Sculpted 3D sawtooth staircase profile (ZERO BoxGeometry)
+ const stairShape=new THREE.Shape();
+ const stepsN=14, totalRun=6.8, totalRise=6.2;
+ const stepDx=totalRun/stepsN, stepDy=totalRise/stepsN;
+ stairShape.moveTo(0,0);
+ stairShape.lineTo(0.45,0);
+ stairShape.lineTo(totalRun,totalRise-0.38);
+ stairShape.lineTo(totalRun,totalRise);
+ for(let s=stepsN-1;s>=0;s--){
+  stairShape.lineTo((s+1)*stepDx,s*stepDy+stepDy);
+  stairShape.lineTo(s*stepDx,s*stepDy+stepDy);
+ }
+ stairShape.closePath();
+ const stairGeo=new THREE.ExtrudeGeometry(stairShape,{depth:1.65,bevelEnabled:true,bevelThickness:0.015,bevelSize:0.015,bevelSegments:1});
+ stairGeo.translate(0,0,-0.825);
+
+ // Curved corrugated arch canopy (ZERO BoxGeometry)
+ const canopyGeo=new THREE.PlaneGeometry(1,3.2,14,10);
+ const cPos=canopyGeo.attributes.position;
+ for(let i=0;i<cPos.count;i++){
+  const u=cPos.getX(i); // -0.5..0.5 along span
+  const v=cPos.getY(i); // -1.6..1.6 across width
+  const archZ=Math.cos((v/1.6)*Math.PI*0.5)*0.55;
+  const wave=Math.sin(u*Math.PI*28)*0.032;
+  cPos.setZ(i,archZ+wave);
+ }
+ canopyGeo.rotateX(-Math.PI/2);
+ canopyGeo.computeVertexNormals();
+
+ // Parabolic tubular steel arch for Modern Arch Footover Bridge
+ const archCurvePts=[];
+ for(let k=0;k<=16;k++){
+  const t=(k/16)*2-1; // -1..1
+  archCurvePts.push(new THREE.Vector3(t*0.5,3.4*(1-t*t),0));
+ }
+ const archGeo=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archCurvePts),24,0.16,10,false);
+
+ // Sculpted glass balustrade panel
+ const glassShape=new THREE.Shape();
+ glassShape.moveTo(-0.5,0);glassShape.lineTo(0.5,0);glassShape.lineTo(0.5,1.05);glassShape.lineTo(-0.5,1.05);glassShape.closePath();
+ const glassGeo=new THREE.ExtrudeGeometry(glassShape,{depth:0.04,bevelEnabled:true,bevelThickness:0.008,bevelSize:0.008,bevelSegments:1});
+ glassGeo.translate(0,0,-0.02);
+
+ // Tapered octagonal concrete column footing
+ const footingGeo=new THREE.CylinderGeometry(0.42,0.58,0.65,8);
+
+ // Sculpted signboard frame (ExtrudeGeometry)
+ const signFrameGeo=new THREE.PlaneGeometry(8.6,1.38);
+
+ [deckGeo,stairGeo,canopyGeo,archGeo,glassGeo,footingGeo,signFrameGeo].forEach(g=>{
+  if(typeof protectedGeos!=="undefined")protectedGeos.add(g);
+ });
+ _footoverGeoCache={deckGeo,stairGeo,canopyGeo,archGeo,glassGeo,footingGeo,signFrameGeo};
+ return _footoverGeoCache;
+}
+function createFootoverBridge3D(fob,parent,chunkCenter){
+ const fg=ensureFootoverGeos();
+ const f=getRoadFrame(fob.meters);
+ const rw=getZoneRoadWidth(fob.meters);
+ const lz=f.z-chunkCenter;
+ const clearH=6.25; // Safe 6.25m clearance for double-deckers & containers
+ const span=rw+2.8;
+ const halfSpan=span*0.5;
+ const isModern=(fob.style==="modern_arch");
+
+ const g=new THREE.Group();
+
+ // 1. Sculpted Profiled Concrete/Steel Deck across the road
+ const deck=new THREE.Mesh(fg.deckGeo,isModern?M.flyoverConcrete:M.steel);
+ deck.scale.set(span,1,1);
+ deck.position.set(0,clearH,0);
+ deck.castShadow=true;
+ deck.receiveShadow=true;
+ g.add(deck);
+
+ // Walkway textured concrete floor strip inside deck
+ const walkStrip=new THREE.Mesh(fg.glassGeo,M.sidewalk);
+ walkStrip.rotation.x=Math.PI/2;
+ walkStrip.scale.set(span,2.1,0.08);
+ walkStrip.position.set(0,clearH+0.24,0);
+ g.add(walkStrip);
+
+ // 2. Sculpted Circular Columns, Octagonal Footings & Angled Staircases on both sidewalks
+ for(const side of [-1,1]){
+  const colX=side*(halfSpan-0.35);
+  for(const colZ of [-1.05,1.05]){
+   const foot=new THREE.Mesh(fg.footingGeo,M.flyoverConcrete);
+   foot.position.set(colX,0.32,colZ);
+   g.add(foot);
+   const col=new THREE.Mesh(cylGeo,isModern?M.flyoverConcrete:M.policeBlue);
+   col.scale.set(0.24,clearH,0.24);
+   col.position.set(colX,clearH*0.5,colZ);
+   col.castShadow=true;
+   g.add(col);
+  }
+  // Sculpted 3D Sawtooth Staircase descending parallel to sidewalk
+  const stair=new THREE.Mesh(fg.stairGeo,M.sidewalk);
+  stair.position.set(colX+side*0.65,0,0.4);
+  stair.rotation.y=side>0?-Math.PI/2:Math.PI/2;
+  stair.castShadow=true;
+  stair.receiveShadow=true;
+  g.add(stair);
+  // Stair tubular handrail posts
+  for(const st of [0.15,0.5,0.85]){
+   const post=new THREE.Mesh(cylGeo,M.steel);
+   post.scale.set(0.035,1.05,0.035);
+   post.position.set(colX+side*0.65,st*clearH+0.52,0.4+(side>0?1:-1)*(6.8*(1-st)));
+   g.add(post);
+  }
+ }
+
+ // 3. Style-Specific Superstructure (Type A: CCC Steel Truss + Canopy | Type B: Modern Parabolic Arch)
+ if(!isModern){
+  // Diagonal X-Bracing Steel Truss along both sides of deck + Curved Corrugated Canopy
+  const bays=Math.max(6,Math.round(span/3.2));
+  const bayW=span/bays;
+  const trussH=2.35;
+  const diagLen=Math.hypot(bayW,trussH);
+  const diagAng=Math.atan2(trussH,bayW);
+  for(const gz of [-1.24,1.24]){
+   const topRail=new THREE.Mesh(cylGeo,M.policeBlue);
+   topRail.rotation.z=Math.PI/2;
+   topRail.scale.set(0.07,span,0.07);
+   topRail.position.set(0,clearH+trussH,gz);
+   g.add(topRail);
+   for(let b=0;b<bays;b++){
+    const bx=-halfSpan+(b+0.5)*bayW;
+    const vPost=new THREE.Mesh(cylGeo,M.steel);
+    vPost.scale.set(0.05,trussH,0.05);
+    vPost.position.set(bx-bayW*0.5,clearH+trussH*0.5,gz);
+    g.add(vPost);
+    const d1=new THREE.Mesh(cylGeo,M.steel);
+    d1.scale.set(0.032,diagLen,0.032);
+    d1.position.set(bx,clearH+trussH*0.5,gz);
+    d1.rotation.z=diagAng-Math.PI/2;
+    g.add(d1);
+   }
+  }
+  // Curved Corrugated Tin Canopy Roof
+  const canopy=new THREE.Mesh(fg.canopyGeo,M.tarpBlue);
+  canopy.scale.set(span+1.0,1,1);
+  canopy.position.set(0,clearH+trussH+0.08,0);
+  canopy.castShadow=true;
+  g.add(canopy);
+ }else{
+  // Modern Parabolic Tubular Steel Arch + Vertical Tension Cables + Glass Balustrades
+  for(const gz of [-1.25,1.25]){
+   const arch=new THREE.Mesh(fg.archGeo,M.white);
+   arch.scale.set(span*0.92,1.15,1);
+   arch.position.set(0,clearH+0.35,gz);
+   arch.castShadow=true;
+   g.add(arch);
+   const glass=new THREE.Mesh(fg.glassGeo,M.glass);
+   glass.scale.set(span,1,1);
+   glass.position.set(0,clearH+0.25,gz);
+   g.add(glass);
+   const topRail=new THREE.Mesh(cylGeo,M.steel);
+   topRail.rotation.z=Math.PI/2;
+   topRail.scale.set(0.045,span,0.045);
+   topRail.position.set(0,clearH+1.32,gz);
+   g.add(topRail);
+   for(let c=-3;c<=3;c++){
+    const cx=(c/4)*(span*0.44);
+    const tNorm=cx/(span*0.46);
+    const archY=3.4*1.15*(1-tNorm*tNorm);
+    if(archY>0.3){
+     const cable=new THREE.Mesh(cylGeo,M.steel);
+     cable.scale.set(0.025,archY,0.025);
+     cable.position.set(cx,clearH+0.35+archY*0.5,gz);
+     g.add(cable);
+    }
+   }
+  }
+ }
+
+ // 4. Bengali CCC & Commercial Signboards on Front & Back Faces
+ const bTex=getCachedCanvasTexture("fob-sign:"+fob.id,1024,160,(ctx)=>{
+  ctx.fillStyle=fob.signColor;ctx.fillRect(0,0,1024,160);
+  ctx.strokeStyle=fob.accent;ctx.lineWidth=8;ctx.strokeRect(5,5,1014,150);
+  ctx.fillStyle=fob.accent;ctx.font="900 42px 'Noto Sans Bengali',sans-serif";
+  ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.fillText(fob.name,512,56);
+  ctx.fillStyle="#ffffff";ctx.font="700 28px 'Noto Sans Bengali',sans-serif";
+  ctx.fillText(fob.sub+" • সাবধানে ওভারব্রিজ ব্যবহার করুন",512,116);
+ });
+ const bMat=getCachedCanvasMaterial("fob-sign:"+fob.id,bTex);
+ for(const sz of [-1.34,1.34]){
+  const board=new THREE.Mesh(fg.signFrameGeo,bMat);
+  board.position.set(0,clearH+1.25,sz);
+  if(sz<0)board.rotation.y=Math.PI;
+  g.add(board);
+ }
+
+ // 5. Night Tube-Light Strip & Road Light Pool
+ const tube=new THREE.Mesh(cylGeo,M.streetLampBulb);
+ tube.rotation.z=Math.PI/2;
+ tube.scale.set(0.05,span*0.55,0.05);
+ tube.position.set(0,clearH+2.28,0);
+ g.add(tube);
+ const fobPool=new THREE.Mesh(streetPoolGeo,M.streetPool);
+ fobPool.rotation.x=-Math.PI/2;
+ fobPool.scale.set(1.15,0.75,1);
+ fobPool.position.set(0,0.035,0);
+ fobPool.visible=streetLightFactor>0.02;
+ g.add(fobPool);
+ streetLightPools.push(fobPool);
+
+ // 6. Median Anti-Crossing Iron Grill directly below the Footover Bridge (Zero BoxGeometry)
+ if(getArea(fob.meters).divider){
+  for(let mz=-16;mz<=16;mz+=4){
+   const post=new THREE.Mesh(cylGeo,M.steel);
+   post.scale.set(0.04,1.15,0.04);
+   post.position.set(0,0.58,mz);
+   g.add(post);
+  }
+  for(const ry of [0.55,1.02]){
+   const rail=new THREE.Mesh(cylGeo,M.steel);
+   rail.rotation.x=Math.PI/2;
+   rail.scale.set(0.03,32,0.03);
+   rail.position.set(0,ry,0);
+   g.add(rail);
+  }
+ }
+
+ // 7. Lightweight Animated Pedestrians Walking Across the Footover Deck
+ const pedCount=graphicsQuality==="low"?0:(graphicsQuality==="medium"?2:4);
+ for(let p=0;p<pedCount;p++){
+  const pGrp=new THREE.Group();
+  const shirtMat=pedOutfitMats[(p+Math.floor(fob.meters))%pedOutfitMats.length];
+  const skinMat=pedSkinMats[p%pedSkinMats.length];
+  const torso=new THREE.Mesh(cylGeo,shirtMat);torso.scale.set(0.18,0.56,0.13);torso.position.set(0,0.92,0);pGrp.add(torso);
+  const head=new THREE.Mesh(sphereGeo,skinMat);head.scale.set(0.12,0.13,0.12);head.position.set(0,1.34,0);pGrp.add(head);
+  const legL=new THREE.Mesh(cylGeo,pedPantMat);legL.scale.set(0.06,0.58,0.06);legL.position.set(-0.07,0.30,0);pGrp.add(legL);
+  const legR=new THREE.Mesh(cylGeo,pedPantMat);legR.scale.set(0.06,0.58,0.06);legR.position.set(0.07,0.30,0);pGrp.add(legR);
+  const startU=(p/Math.max(1,pedCount))*2-1;
+  const dir=(p%2===0)?1:-1;
+  pGrp.position.set(startU*(halfSpan-1.5),clearH+0.25,(p%2===0?-0.42:0.42));
+  pGrp.rotation.y=dir>0?Math.PI/2:-Math.PI/2;
+  g.add(pGrp);
+  footoverPedestrians.push({group:pGrp,legL,legR,x:pGrp.position.x,dir,halfLimit:halfSpan-1.5,speed:1.25+p*0.18,phase:p*1.7});
+ }
+
+ g.position.set(f.cx,f.y,lz);
+ g.rotation.y=f.angle;
+ parent.add(g);
+}
+function updateFootoverPedestrians(dt){
+ for(let i=0;i<footoverPedestrians.length;i++){
+  const fp=footoverPedestrians[i];
+  if(!fp.group||!fp.group.parent)continue;
+  fp.x+=fp.dir*fp.speed*dt;
+  if(fp.x>fp.halfLimit){fp.x=fp.halfLimit;fp.dir=-1;fp.group.rotation.y=-Math.PI/2;}
+  else if(fp.x<-fp.halfLimit){fp.x=-fp.halfLimit;fp.dir=1;fp.group.rotation.y=Math.PI/2;}
+  fp.group.position.x=fp.x;
+  fp.phase+=dt*6.2*fp.speed;
+  const sw=Math.sin(fp.phase)*0.34;
+  fp.legL.rotation.x=sw;
+  fp.legR.rotation.x=-sw;
+ }
+}
 const policeCheckpoints=[
  {id:"cp_1",name:"কোতোয়ালী সিএমপি চেকপোস্ট",en:"KOTWALI CMP CHECKPOINT",meters:1850,limitKmh:45},
  {id:"cp_2",name:"টাইগারপাস সিএমপি তল্লাশি চৌকি",en:"TIGERPASS CMP CHECKPOST",meters:5200,limitKmh:50},
@@ -4593,7 +4882,7 @@ const M={
  roadShoulder:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.95,metalness:0.0,map:createOrganicTerrainTexture("#6d6253","#544b3f"),normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.45,0.45)}),
  drain:material(0x16181a,.95),
  grass:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.94,metalness:0.0,map:createOrganicTerrainTexture("#3b572e","#4e6e3c"),normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.4,0.4)}),
- apronVertexMat:new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:0.94,metalness:0.0,map:createOrganicTerrainTexture("#4d6b3b","#5e7c49"),normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.45,0.45)}),
+ apronVertexMat:new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:0.94,metalness:0.0,map:createOrganicTerrainTexture("#c8c8c8","#dedede"),normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.45,0.45)}),
  forestSoil:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.96,metalness:0.0,map:createOrganicTerrainTexture("#2c3822","#3c492a"),normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.5,0.5)}),
  ruralSoil:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.94,metalness:0.0,map:createOrganicTerrainTexture("#4e6a32","#658042"),normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.42,0.42)}),
  coastalSandGrass:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.95,metalness:0.0,map:createOrganicTerrainTexture("#9c8f68","#747c52"),normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.38,0.38)}),
@@ -4840,6 +5129,93 @@ function addSphere(parent,rx,ry,rz,mat,x,y,z){
  return m;
 }
 
+let _sculptedArchGeos=null;
+function ensureSculptedArchGeos(){
+ if(_sculptedArchGeos)return _sculptedArchGeos;
+ const makeChamferBox=(chamfer=0.05)=>{
+  const s=new THREE.Shape();
+  const h=0.5, c=chamfer;
+  s.moveTo(-h+c,-h);s.lineTo(h-c,-h);s.lineTo(h,-h+c);
+  s.lineTo(h,h-c);s.lineTo(h-c,h);s.lineTo(-h+c,h);
+  s.lineTo(-h,h-c);s.lineTo(-h,-h+c);s.closePath();
+  const g=new THREE.ExtrudeGeometry(s,{depth:1.0,bevelEnabled:true,bevelThickness:chamfer*0.5,bevelSize:chamfer*0.4,bevelSegments:1,curveSegments:1});
+  g.translate(0,0,-0.5);
+  if(typeof protectedGeos!=="undefined")protectedGeos.add(g);
+  return g;
+ };
+ const makeCorrugatedSheet=()=>{
+  const g=new THREE.PlaneGeometry(1,1,12,1);
+  const pos=g.attributes.position;
+  for(let i=0;i<pos.count;i++){
+   const x=pos.getX(i);
+   pos.setZ(i,Math.sin(x*Math.PI*12)*0.035);
+  }
+  g.rotateX(-Math.PI/2);
+  g.computeVertexNormals();
+  if(typeof protectedGeos!=="undefined")protectedGeos.add(g);
+  return g;
+ };
+ const makeWaterTankLathe=()=>{
+  const pts=[
+   new THREE.Vector2(0,0),new THREE.Vector2(0.46,0),new THREE.Vector2(0.48,0.12),
+   new THREE.Vector2(0.46,0.32),new THREE.Vector2(0.49,0.36),new THREE.Vector2(0.46,0.40),
+   new THREE.Vector2(0.46,0.68),new THREE.Vector2(0.49,0.72),new THREE.Vector2(0.46,0.76),
+   new THREE.Vector2(0.42,0.90),new THREE.Vector2(0.24,0.96),new THREE.Vector2(0.22,1.04),
+   new THREE.Vector2(0,1.05)
+  ];
+  const g=new THREE.LatheGeometry(pts,12);
+  if(typeof protectedGeos!=="undefined")protectedGeos.add(g);
+  return g;
+ };
+ const makeDishLathe=()=>{
+  const pts=[
+   new THREE.Vector2(0,0),new THREE.Vector2(0.18,0.03),new THREE.Vector2(0.38,0.11),new THREE.Vector2(0.55,0.24)
+  ];
+  const g=new THREE.LatheGeometry(pts,12);
+  g.rotateX(Math.PI*0.32);
+  if(typeof protectedGeos!=="undefined")protectedGeos.add(g);
+  return g;
+ };
+ const makeSlopedCanopy=()=>{
+  const s=new THREE.Shape();
+  s.moveTo(-0.5,-0.15);s.lineTo(0.5,-0.45);s.lineTo(0.5,-0.32);s.lineTo(-0.5,0.15);s.closePath();
+  const g=new THREE.ExtrudeGeometry(s,{depth:1.0,bevelEnabled:false});
+  g.rotateY(Math.PI/2);
+  g.translate(-0.5,0,0);
+  if(typeof protectedGeos!=="undefined")protectedGeos.add(g);
+  return g;
+ };
+ const makeBenchProfile=()=>{
+  const s=new THREE.Shape();
+  s.moveTo(-0.26,0.44);s.lineTo(0.26,0.44);s.lineTo(0.26,0.52);s.lineTo(-0.22,0.52);
+  s.lineTo(-0.25,0.92);s.lineTo(-0.32,0.92);s.lineTo(-0.29,0.44);s.closePath();
+  const g=new THREE.ExtrudeGeometry(s,{depth:1.0,bevelEnabled:true,bevelThickness:0.02,bevelSize:0.02,bevelSegments:1});
+  g.rotateY(Math.PI/2);
+  g.translate(-0.5,0,0);
+  if(typeof protectedGeos!=="undefined")protectedGeos.add(g);
+  return g;
+ };
+ _sculptedArchGeos={
+  chamferBlock:makeChamferBox(0.035),
+  sharpBlock:makeChamferBox(0.015),
+  corrugatedSheet:makeCorrugatedSheet(),
+  waterTank:makeWaterTankLathe(),
+  dishAntenna:makeDishLathe(),
+  slopedCanopy:makeSlopedCanopy(),
+  benchProfile:makeBenchProfile()
+ };
+ return _sculptedArchGeos;
+}
+function addSculptedBlock(parent,w,h,d,mat,x,y,z,castShadow=true,sharp=false){
+ const sg=ensureSculptedArchGeos();
+ const m=new THREE.Mesh(sharp?sg.sharpBlock:sg.chamferBlock,mat);
+ m.scale.set(w,h,d);
+ m.position.set(x,y,z);
+ m.castShadow=castShadow;
+ m.receiveShadow=true;
+ parent.add(m);
+ return m;
+}
 function addCylinder(parent,radius,height,mat,x,y,z){
  const m=new THREE.Mesh(cylGeo,mat);
  m.scale.set(radius,height,radius);
@@ -4887,6 +5263,12 @@ function disposeGroup(group){
   const ped=animatedPedestrians[i];
   if(!ped||!ped.group||!ped.group.parent||isDescendantOf(ped.group,group)){
    animatedPedestrians.splice(i,1);
+  }
+ }
+ for(let i=footoverPedestrians.length-1;i>=0;i--){
+  const fp=footoverPedestrians[i];
+  if(!fp||!fp.group||!fp.group.parent||isDescendantOf(fp.group,group)){
+   footoverPedestrians.splice(i,1);
   }
  }
  if(typeof animatedTrafficPolice!=="undefined"){
@@ -6275,28 +6657,35 @@ function createSirishCanopyTree(parent,x,y,z,side,seed){
 /* Roadside Tong Tea Stall (চায়ের দোকান) with tarp, bench & customer jars */
 function createTongTeaStall(parent,x,y,z,angle,seed){
  const group=new THREE.Group();
+ const sg=ensureSculptedArchGeos();
  const tarpMat=seeded(seed)>.66?M.tarpBlue:(seeded(seed)>.33?M.tarpOrange:M.tarpGreen);
- // Raised platform, back shelf wall & wooden counter
- addBox(group,3.8,0.14,2.4,M.sidewalk,0,0.07,0,false);
- addBox(group,3.5,2.2,0.14,M.bambooGreen,0,1.15,-0.92,false);
- addBox(group,3.4,1.05,1.8,M.trunk,0,0.58,0);
+ // Sculpted raised platform, bamboo back wall & wooden counter (Zero BoxGeometry)
+ addSculptedBlock(group,3.8,0.14,2.4,M.sidewalk,0,0.07,0,false);
+ addSculptedBlock(group,3.5,2.2,0.14,M.bambooGreen,0,1.15,-0.92,false,true);
+ addSculptedBlock(group,3.4,1.05,1.8,M.trunk,0,0.58,0,true,true);
  for(const px of [-1.5,1.5]){
   addCylinder(group,.06,2.5,M.trunk,px,1.25,-0.9);
   addCylinder(group,.06,2.3,M.trunk,px,1.15,0.9);
  }
- // Slanted corrugated tin + tarp awning
- const roofTin=addBox(group,4.0,.08,2.5,M.tinRoof,0,2.48,0);
+ // Slanted corrugated tin sheet + sculpted tarp awning
+ const roofTin=new THREE.Mesh(sg.corrugatedSheet,M.tinRoof);
+ roofTin.scale.set(4.0,1,2.5);
+ roofTin.position.set(0,2.48,0);
  roofTin.rotation.x=0.14;
- const tarp=addBox(group,3.8,.05,1.1,tarpMat,0,2.22,1.25,false);
- tarp.rotation.x=0.35;
+ roofTin.castShadow=true;
+ group.add(roofTin);
+ const tarp=new THREE.Mesh(sg.slopedCanopy,tarpMat);
+ tarp.scale.set(3.8,0.75,1.15);
+ tarp.position.set(0,2.28,1.15);
+ group.add(tarp);
  // Tea kettle & glass biscuit jars on counter
  addCylinder(group,.16,.32,M.steel,-0.6,1.28,0.5);
  addCylinder(group,.12,.26,M.glass,0.3,1.25,0.5);
  addCylinder(group,.12,.26,M.glass,0.7,1.25,0.5);
- // Wooden seating bench in front of stall
- addBox(group,2.4,.08,.48,M.trunk,0,0.45,1.55,false);
- addBox(group,.1,.45,.42,M.trunk,-0.95,0.22,1.55,false);
- addBox(group,.1,.45,.42,M.trunk,0.95,0.22,1.55,false);
+ // Sculpted wooden seating bench in front of stall
+ addSculptedBlock(group,2.4,.08,.48,M.trunk,0,0.45,1.55,false,true);
+ addCylinder(group,.05,0.45,M.trunk,-0.95,0.22,1.55,false);
+ addCylinder(group,.05,0.45,M.trunk,0.95,0.22,1.55,false);
  // Small Bengali tea-stall board
  const tTex=getCachedCanvasTexture("tong-tea-board",256,64,(ctx)=>{
   ctx.fillStyle="#143d24";ctx.fillRect(0,0,256,64);
@@ -6335,16 +6724,21 @@ function createTongTeaStall(parent,x,y,z,angle,seed){
 /* Roadside Fruit & Grocery Stall (ফল ও মুদি দোকান) */
 function createFruitGroceryStall(parent,x,y,z,angle,seed){
  const group=new THREE.Group();
+ const sg=ensureSculptedArchGeos();
  const roofMat=seeded(seed)>.5?M.tinRoof:M.tarpGreen;
- addBox(group,4.0,0.14,2.4,M.sidewalk,0,0.07,0,false);
- addBox(group,3.6,0.95,1.9,M.brickWall,0,0.54,0);
- addBox(group,3.6,2.1,0.14,M.building2,0,1.12,-0.88,false);
+ addSculptedBlock(group,4.0,0.14,2.4,M.sidewalk,0,0.07,0,false);
+ addSculptedBlock(group,3.6,0.95,1.9,M.brickWall,0,0.54,0,true,true);
+ addSculptedBlock(group,3.6,2.1,0.14,M.building2,0,1.12,-0.88,false,true);
  for(const px of [-1.6,1.6]){
   addCylinder(group,.06,2.45,M.trunk,px,1.22,-0.85);
   addCylinder(group,.06,2.25,M.trunk,px,1.12,0.85);
  }
- const roof=addBox(group,4.2,0.09,2.8,roofMat,0,2.42,0);
+ const roof=new THREE.Mesh(sg.corrugatedSheet,roofMat);
+ roof.scale.set(4.2,1,2.8);
+ roof.position.set(0,2.42,0);
  roof.rotation.x=0.12;
+ roof.castShadow=true;
+ group.add(roof);
  // Colorful fruit baskets & hanging banana bunch
  addCylinder(group,0.32,0.36,M.yellow,-1.0,1.18,0.35,false);
  addCylinder(group,0.32,0.36,M.orangeCone,0.0,1.18,0.35,false);
@@ -6358,16 +6752,20 @@ function createFruitGroceryStall(parent,x,y,z,angle,seed){
 /* Chattogram City Bus Waiting Shed (বাস স্টপ ও যাত্রী ছাউনি) */
 function createBusWaitingShed(parent,x,y,z,angle,seed){
  const group=new THREE.Group();
- addBox(group,5.4,0.18,2.2,M.sidewalk,0,0.09,0,false);
+ const sg=ensureSculptedArchGeos();
+ addSculptedBlock(group,5.4,0.18,2.2,M.sidewalk,0,0.09,0,false);
  for(const px of [-2.3,0,2.3]){
   addCylinder(group,0.08,2.6,M.steel,px,1.38,-0.85,false);
  }
- addBox(group,5.6,0.14,2.4,M.green,0,2.72,0);
- addBox(group,5.7,0.08,2.46,M.gold,0,2.82,0,false);
- // Back glass/steel screen & bench
- addBox(group,5.2,1.6,0.08,M.steel,0,1.2,-0.92,false);
- addBox(group,4.2,0.10,0.52,M.sidewalk,0,0.55,-0.45,false);
- for(const bx of [-1.7,1.7])addBox(group,0.14,0.52,0.46,M.steel,bx,0.28,-0.45,false);
+ addSculptedBlock(group,5.6,0.14,2.4,M.green,0,2.72,0,true);
+ addSculptedBlock(group,5.7,0.08,2.46,M.gold,0,2.82,0,false);
+ // Back screen & sculpted contoured bench
+ addSculptedBlock(group,5.2,1.6,0.08,M.steel,0,1.2,-0.92,false,true);
+ const shedBench=new THREE.Mesh(sg.benchProfile,M.sidewalk);
+ shedBench.scale.set(4.2,1.0,1.0);
+ shedBench.position.set(0,0.10,-0.45);
+ group.add(shedBench);
+ for(const bx of [-1.7,1.7])addCylinder(group,0.07,0.52,M.steel,bx,0.28,-0.45,false);
  // Bengali + English Bus Stop Board
  const tex=getCachedCanvasTexture("bus-stop-shed",512,128,(ctx)=>{
   ctx.fillStyle="#0f3d26";ctx.fillRect(0,0,512,128);
@@ -6397,12 +6795,12 @@ function createLocalVehicleStand(parent,x,y,z,angle,seed){
  for(let k=0;k<2;k++){
   const v=new THREE.Group();
   if(isCngStand){
-   addBox(v,1.38,0.56,2.45,M.green,0,0.48,0,false);
-   addBox(v,1.30,0.68,1.75,M.yellow,0,1.08,0.12,false);
-   addBox(v,1.18,0.40,0.08,M.glass,0,0.96,-1.10,false);
+   addSculptedBlock(v,1.38,0.56,2.45,M.green,0,0.48,0,false);
+   addSculptedBlock(v,1.30,0.68,1.75,M.yellow,0,1.08,0.12,false);
+   addSculptedBlock(v,1.18,0.40,0.08,M.glass,0,0.96,-1.10,false,true);
   }else{
-   addBox(v,1.28,0.48,2.25,M.green,0,0.44,0,false);
-   addBox(v,1.20,0.72,1.35,k===0?M.trainRed:M.tarpBlue,0,1.02,0.20,false);
+   addSculptedBlock(v,1.28,0.48,2.25,M.green,0,0.44,0,false);
+   addSculptedBlock(v,1.20,0.72,1.35,k===0?M.trainRed:M.tarpBlue,0,1.02,0.20,false);
   }
   for(const wz of [-0.78,0.78]){
    for(const wx of (wz<0?[0]:[-0.58,0.58])){
@@ -6424,22 +6822,25 @@ function createLocalVehicleStand(parent,x,y,z,angle,seed){
 /* Urban Sidewalk Furniture: Bench, Waste Bin, Public Notice Board */
 function createStreetFurniture(parent,x,y,z,angle,seed){
  const group=new THREE.Group();
+ const sg=ensureSculptedArchGeos();
  const kind=Math.floor(seeded(seed)*3);
  if(kind===0){
-  // Concrete park/roadside bench
-  addBox(group,1.9,0.10,0.52,M.sidewalk,0,0.48,0,false);
-  addBox(group,0.14,0.48,0.46,M.flyoverConcrete,-0.75,0.24,0,false);
-  addBox(group,0.14,0.48,0.46,M.flyoverConcrete,0.75,0.24,0,false);
+  // Sculpted concrete park/roadside bench
+  const bMesh=new THREE.Mesh(sg.benchProfile,M.sidewalk);
+  bMesh.scale.set(1.9,1.0,1.0);
+  group.add(bMesh);
+  addCylinder(group,0.08,0.46,M.flyoverConcrete,-0.75,0.23,0,false);
+  addCylinder(group,0.08,0.46,M.flyoverConcrete,0.75,0.23,0,false);
  }else if(kind===1){
   // Municipal waste bin + bollard
   addCylinder(group,0.24,0.88,M.green,0,0.44,0,false);
   addCylinder(group,0.26,0.10,M.yellow,0,0.90,0,false);
  }else{
-  // Public notice board
+  // Sculpted public notice board
   addCylinder(group,0.06,2.1,M.steel,-0.65,1.05,0,false);
   addCylinder(group,0.06,2.1,M.steel,0.65,1.05,0,false);
-  addBox(group,1.5,0.95,0.10,M.policeBlue,0,1.65,0,false);
-  addBox(group,1.35,0.78,0.04,M.white,0,1.65,0.06,false);
+  addSculptedBlock(group,1.5,0.95,0.10,M.policeBlue,0,1.65,0,false);
+  addSculptedBlock(group,1.35,0.78,0.04,M.white,0,1.65,0.06,false,true);
  }
  group.position.set(x,y,z);
  group.rotation.y=angle;
@@ -6568,13 +6969,13 @@ function createMountainHill(parent,x,y,z,seed,options={}){
    positions.push(rx,py,rz);
    uvs.push(u*3,v*3);
    if(v>0.18&&v<0.86&&ir%3===0&&iy%2===1) surfacePts.push([rx,py,rz,v]);
-   // Laterite red-earth strata at base -> deep jungle moss -> misty forest crest
-   if(v<0.24){
-    const t=v/0.24;
-    colors.push(THREE.MathUtils.lerp(0.48,0.20,t),THREE.MathUtils.lerp(0.28,0.32,t),THREE.MathUtils.lerp(0.17,0.14,t));
+   // Exposed Chattogram red laterite cliff strata at lower slope -> lush jungle moss -> misty blue-green crest
+   if(v<0.36){
+    const t=v/0.36;
+    colors.push(THREE.MathUtils.lerp(0.56,0.22,t),THREE.MathUtils.lerp(0.27,0.31,t),THREE.MathUtils.lerp(0.16,0.14,t));
    }else{
-    const t=(v-0.24)/0.76;
-    colors.push(THREE.MathUtils.lerp(0.20,0.17,t),THREE.MathUtils.lerp(0.32,0.38,t),THREE.MathUtils.lerp(0.14,0.20,t));
+    const t=(v-0.36)/0.64;
+    colors.push(THREE.MathUtils.lerp(0.22,0.19,t),THREE.MathUtils.lerp(0.31,0.37,t),THREE.MathUtils.lerp(0.14,0.24,t));
    }
   }
  }
@@ -7266,67 +7667,92 @@ function createBuilding(parent,x,y,z,index,area,roadAngle=null,side=null){
    addBox(building,width+1.2,1.6,depth+1.4,M.sidewalk,0,-0.45,0,false);
    addBox(building,width*0.42,0.45,1.3,M.sidewalk,0,0.22,depth*0.5+0.65,false);
   }
-  addBox(building,width,height,depth,mat,0,height/2,0);
-  addBox(building,width+.28,.26,depth+.28,M.sidewalk,0,height+.13,0);
-  addBox(building,width+.2,.55,.14,M.sidewalk,0,height+.45,depth/2+.05);
-  addBox(building,width+.2,.55,.14,M.sidewalk,0,height+.45,-depth/2-.05);
+  const sg=ensureSculptedArchGeos();
+  // Paved concrete/tiled urban building courtyard plinth so no urban building sits on bare grass
+  addSculptedBlock(building,width*1.28,0.16,depth*1.32,M.sidewalk,0,0.08,0.35,false,true);
+  // Sculpted chamfered architectural tower/block (Zero BoxGeometry)
+  addSculptedBlock(building,width,height,depth,mat,0,height/2,0,true,false);
+  addSculptedBlock(building,width+.32,.28,depth+.32,M.sidewalk,0,height+.14,0,true,false);
+  // Parapet wall around all 4 roof edges
+  addSculptedBlock(building,width+.24,.58,.16,M.sidewalk,0,height+.46,depth/2+.06,false,true);
+  addSculptedBlock(building,width+.24,.58,.16,M.sidewalk,0,height+.46,-depth/2-.06,false,true);
+  addSculptedBlock(building,0.16,.58,depth+.20,M.sidewalk,-width/2-.06,height+.46,0,false,true);
+  addSculptedBlock(building,0.16,.58,depth+.20,M.sidewalk,width/2+.06,height+.46,0,false,true);
   // Stepped upper penthouse / stairwell bulkhead (chhat-er shiri ghor)
   if(height>16&&r2>0.42){
    const stepH=3.2+r2*3.8;
-   addBox(building,width*0.58,stepH,depth*0.62,mat,0,height+stepH*0.5,0);
-   addBox(building,width*0.60,.22,depth*0.64,M.sidewalk,0,height+stepH+0.11,0);
+   addSculptedBlock(building,width*0.58,stepH,depth*0.62,mat,0,height+stepH*0.5,0,true,false);
+   addSculptedBlock(building,width*0.60,.22,depth*0.64,M.sidewalk,0,height+stepH+0.11,0,false,true);
   }
-  // Upper-floor balconies, window sun-breaker chajjas, AC units & external PVC drain pipes (Phase 04)
+  // Authentic Chattogram Rooftop Unfinished Rebar Columns (অসমাপ্ত রড) on midrise/shophouse roofs
+  if(height<26&&r3>0.38){
+   const rodX=[-width*0.36,0,width*0.36];
+   for(const rx of rodX){
+    for(const rz of [-depth*0.34,depth*0.34]){
+     addSculptedBlock(building,0.28,0.45,0.28,M.flyoverConcrete,rx,height+0.42,rz,false,true);
+     addCylinder(building,0.022,1.15,M.steel,rx-0.06,height+1.05,rz-0.06,false);
+     addCylinder(building,0.022,1.25,M.steel,rx+0.06,height+1.10,rz+0.06,false);
+    }
+   }
+  }
+  // Upper-floor balconies, sculpted sun-breaker chajjas, AC units & external PVC drain pipes
   const floors=Math.floor(height/3.1);
   if(height>7.5){
    for(let floor=1;floor<Math.min(11,floors);floor++){
     const fy=floor*3.0;
     if(cat==="residential_block"||cat==="coastal_resort"){
-     // Projecting balcony slab + glass/steel balustrade + corner stanchions
      if(floor%2===1||r>0.45){
-      addBox(building,width*0.82,0.14,0.88,M.sidewalk,0,fy,depth/2+0.42,false);
-      addBox(building,width*0.80,0.68,0.06,M.glass,0,fy+0.41,depth/2+0.82,false);
-      addBox(building,width*0.82,0.08,0.09,M.steel,0,fy+0.78,depth/2+0.82,false);
+      addSculptedBlock(building,width*0.82,0.14,0.88,M.sidewalk,0,fy,depth/2+0.42,false,true);
+      addSculptedBlock(building,width*0.80,0.68,0.06,M.glass,0,fy+0.41,depth/2+0.82,false,true);
+      addSculptedBlock(building,width*0.82,0.08,0.09,M.steel,0,fy+0.78,depth/2+0.82,false,true);
      }
     }else{
-     // Deep concrete sun-breaker chajja + side mullions + AC outdoor unit
-     addBox(building,width*0.90,0.10,0.46,M.sidewalk,0,fy+1.52,depth/2+0.22,false);
-     addBox(building,0.16,1.45,0.22,M.sidewalk,-width*0.44,fy+0.82,depth/2+0.10,false);
-     addBox(building,0.16,1.45,0.22,M.sidewalk,width*0.44,fy+0.82,depth/2+0.10,false);
+     addSculptedBlock(building,width*0.90,0.10,0.46,M.sidewalk,0,fy+1.52,depth/2+0.22,false,true);
+     addSculptedBlock(building,0.16,1.45,0.22,M.sidewalk,-width*0.44,fy+0.82,depth/2+0.10,false,true);
+     addSculptedBlock(building,0.16,1.45,0.22,M.sidewalk,width*0.44,fy+0.82,depth/2+0.10,false,true);
      if(r2>0.34&&floor<=6){
-      addBox(building,0.76,0.54,0.36,M.white,(floor%3===1?1:-1)*width*0.28,fy+0.82,depth/2+0.20,false);
-      addBox(building,0.36,0.36,0.06,M.black,(floor%3===1?1:-1)*width*0.28-0.12,fy+0.82,depth/2+0.39,false);
+      addSculptedBlock(building,0.76,0.54,0.36,M.white,(floor%3===1?1:-1)*width*0.28,fy+0.82,depth/2+0.20,false,true);
+      addCylinder(building,0.16,0.06,M.black,(floor%3===1?1:-1)*width*0.28-0.12,fy+0.82,depth/2+0.39,false);
      }
     }
    }
    addCylinder(building,0.07,height*0.94,M.sidewalk,width*0.48,height*0.47,depth*0.48,false);
   }
-  // Ground-floor commercial retail bay, concrete steps, rolling shutters, awnings & Bengali signboards
+  // Ground-floor recessed commercial retail bay, verandah columns, rolling shutters & perpendicular hanging signboards
   const isComm=(r < (aProf?.commercialRatio ?? 0.6)) || cat==="shophouse" || cat==="market_corridor" || cat==="beach_cafe";
   if(isComm){
    const shopCount=width>11?2:1;
    const bayW=(width*0.86)/shopCount;
-   // Concrete shopfront entrance step & framing columns
-   addBox(building,width*0.94,0.22,0.72,M.sidewalk,0,0.11,depth/2+0.36,false);
-   for(const cx of [-width*0.46,width*0.46]){
-    addBox(building,0.32,2.6,0.32,M.sidewalk,cx,1.30,depth/2+0.12,false);
+   addSculptedBlock(building,width*0.98,0.22,0.85,M.sidewalk,0,0.11,depth/2+0.42,false,true);
+   for(const cx of [-width*0.46,0,width*0.46]){
+    if(cx===0&&shopCount===1)continue;
+    addCylinder(building,0.18,2.65,M.sidewalk,cx,1.32,depth/2+0.26,false);
    }
    for(let s=0;s<shopCount;s++){
     const bx=(shopCount===1)?0:((s===0?-0.5:0.5)*(bayW+0.35));
-    addBox(building,bayW*0.92,2.1,.12,(s===1&&r3>0.55)?M.glass:M.steel,bx,1.15,depth/2+.12,false);
+    addSculptedBlock(building,bayW*0.90,2.15,.10,(s===1&&r3>0.55)?M.glass:M.steel,bx,1.15,depth/2+.04,false,true);
    }
    const awningMat=(cat==="market_corridor")?M.green:(r2>0.5?M.tarpBlue:M.tarpOrange);
-   const awning=addBox(building,width*.92,.14,.95,awningMat,0,2.32,depth/2+.48,false);
-   awning.rotation.x=0.22;
-   addBox(building,width*.76,.07,.12,M.shopSignGlow,0,2.08,depth/2+.48,false);
+   const awning=new THREE.Mesh(sg.slopedCanopy,awningMat);
+   awning.scale.set(width*.94,0.65,1.05);
+   awning.position.set(0,2.45,depth/2+.48);
+   building.add(awning);
+   addSculptedBlock(building,width*.76,.07,.12,M.shopSignGlow,0,2.08,depth/2+.48,false,true);
    if(seeded(index+11)>.18){
     createShopBanner(building,width,depth,index+31);
    }
+   // Perpendicular hanging Bengali shop/coaching signboard projecting toward road
+   if(r3>0.44){
+    const hangX=(r2>0.5?1:-1)*(width*0.46);
+    addCylinder(building,0.03,0.95,M.steel,hangX,3.6,depth/2+0.55,false);
+    const pSign=addSculptedBlock(building,0.08,0.95,1.15,r>0.5?M.tarpBlue:M.shopSignGlow,hangX,3.4,depth/2+0.75,false,true);
+    pSign.rotation.y=0;
+   }
   }else if(r2>0.32||cat==="campus_academic"||cat==="colonial_civic"){
-   // Boundary wall + entrance gate pillars
-   addBox(building,width*1.08,1.55,0.28,M.brickWall,0,0.78,depth/2+1.2,false);
-   addBox(building,0.45,1.95,0.45,M.sidewalk,-1.4,0.98,depth/2+1.22,false);
-   addBox(building,0.45,1.95,0.45,M.sidewalk,1.4,0.98,depth/2+1.22,false);
+   // Boundary wall + chamfered entrance gate pillars
+   addSculptedBlock(building,width*1.08,1.55,0.28,M.brickWall,0,0.78,depth/2+1.2,false,true);
+   addSculptedBlock(building,0.45,1.95,0.45,M.sidewalk,-1.4,0.98,depth/2+1.22,false);
+   addSculptedBlock(building,0.45,1.95,0.45,M.sidewalk,1.4,0.98,depth/2+1.22,false);
   }
   // Style-specific accents (Glass CBD, Colonial Civic, Coastal Resorts, Neighborhood Mosque)
   if(cat==="glass_tower"||bStyle==="glass_commercial"||bStyle==="highrise_urban"){
@@ -7358,12 +7784,20 @@ function createBuilding(parent,x,y,z,index,area,roadAngle=null,side=null){
    addCylinder(building,0.34,5.4,M.white,width*0.34,height+2.7,depth*0.28,false);
    addSphere(building,0.42,0.52,0.42,M.gold,width*0.34,height+5.55,depth*0.28,false);
   }
-  // Rooftop Gazi-style water tank (blue/black) & dish/aerial
+  // Rooftop sculpted Gazi-style ribbed water tank (LatheGeometry) & parabolic dish antenna
   if(height>9&&seeded(index)>.38){
-   addCylinder(building,.68,1.35,r2>0.5?M.policeBlue:M.black,-width*.22,height+.72,-depth*0.15,false);
+   const tk=new THREE.Mesh(sg.waterTank,r2>0.5?M.policeBlue:M.black);
+   tk.scale.set(1.45,1.35,1.45);
+   tk.position.set(-width*.22,height+0.25,-depth*0.15);
+   building.add(tk);
   }
-  if(height>11&&r>0.62){
-   addCylinder(building,0.04,1.6,M.steel,width*0.28,height+0.85,-depth*0.22,false);
+  if(height>11&&r>0.48){
+   addCylinder(building,0.04,1.35,M.steel,width*0.28,height+0.72,-depth*0.22,false);
+   const dish=new THREE.Mesh(sg.dishAntenna,M.white);
+   dish.scale.set(0.95,0.95,0.95);
+   dish.position.set(width*0.28,height+1.35,-depth*0.22);
+   dish.rotation.y=r*Math.PI;
+   building.add(dish);
   }
   if(height>24&&seeded(index+9)>.66){
    createGiantBillboard(building,0,height+.2,depth*.25,0,index*13,true);
@@ -8209,6 +8643,14 @@ function buildContinuousFlyoverStrip(startM,endM,chunkCenter,steps,deckMat){
    const curFz=getFlyoverZone(m);
    const withAlpona=(i%8===3);
    createRealisticFlyoverPier(group,cx,baseRoadY,localZ,relDeckY,flyW,ang,curFz?curFz.style:"akhtaruzzaman",withAlpona,true);
+   // Monsoon algae/moss weathering collar at pier base + occasional parked under-flyover CNG/Leguna
+   const mossCollar=new THREE.Mesh(cylGeo,M.bushDarkMat);
+   mossCollar.scale.set(1.06,0.58,1.06);
+   mossCollar.position.set(cx,baseRoadY+0.29,localZ);
+   group.add(mossCollar);
+   if(relDeckY>4.8&&i%12===3&&typeof createLocalVehicleStand==="function"){
+    createLocalVehicleStand(group,cx+Math.cos(ang)*1.8,baseRoadY,localZ-Math.sin(ang)*1.8,ang,Math.round(m));
+   }
   }
  }
 
@@ -8222,16 +8664,16 @@ function buildContinuousFlyoverStrip(startM,endM,chunkCenter,steps,deckMat){
 
 
 const BIOME_GROUND_COLORS={
- urban_bazaar:[0.44,0.50,0.36],
- historic_civic:[0.46,0.54,0.38],
- urban_academic:[0.45,0.58,0.36],
- urban_hill_pass:[0.36,0.52,0.28],
- urban_expressway:[0.44,0.52,0.38],
- civic_boulevard:[0.42,0.58,0.34],
- modern_cbd:[0.44,0.52,0.38],
- transit_interchange:[0.44,0.52,0.37],
- dense_urban:[0.43,0.49,0.35],
- terminal_junction:[0.45,0.50,0.36],
+ urban_bazaar:[0.38,0.37,0.35],
+ historic_civic:[0.41,0.40,0.37],
+ urban_academic:[0.40,0.41,0.37],
+ urban_hill_pass:[0.43,0.36,0.30],
+ urban_expressway:[0.40,0.40,0.39],
+ civic_boulevard:[0.41,0.41,0.39],
+ modern_cbd:[0.39,0.39,0.38],
+ transit_interchange:[0.40,0.39,0.37],
+ dense_urban:[0.37,0.36,0.34],
+ terminal_junction:[0.39,0.38,0.36],
  industrial_suburban:[0.48,0.56,0.34],
  university_suburban:[0.42,0.60,0.34],
  rural_agricultural:[0.50,0.66,0.32],
@@ -8248,16 +8690,16 @@ const BIOME_GROUND_COLORS={
 };
 
 const ROAD_BIOME_TINTS={
- urban_bazaar:[0.15,0.16,0.18],
- historic_civic:[0.16,0.17,0.19],
- urban_academic:[0.16,0.17,0.19],
- urban_hill_pass:[0.18,0.18,0.19],
+ urban_bazaar:[0.22,0.21,0.20],
+ historic_civic:[0.21,0.20,0.19],
+ urban_academic:[0.18,0.18,0.19],
+ urban_hill_pass:[0.22,0.20,0.18],
  urban_expressway:[0.15,0.16,0.18],
- civic_boulevard:[0.15,0.16,0.18],
- modern_cbd:[0.14,0.15,0.17],
- transit_interchange:[0.15,0.16,0.18],
- dense_urban:[0.16,0.17,0.19],
- terminal_junction:[0.16,0.17,0.18],
+ civic_boulevard:[0.16,0.17,0.18],
+ modern_cbd:[0.15,0.16,0.18],
+ transit_interchange:[0.18,0.18,0.19],
+ dense_urban:[0.21,0.20,0.19],
+ terminal_junction:[0.20,0.19,0.18],
  industrial_suburban:[0.18,0.18,0.19],
  university_suburban:[0.17,0.18,0.19],
  rural_agricultural:[0.19,0.19,0.18],
@@ -10161,21 +10603,33 @@ function createRoadChunk(index){
      if(isClearOfRoadCorridor(standPos.x,center+standPos.z,5.0)){
       createLocalVehicleStand(group,standPos.x,standPos.y,standPos.z,f.angle,index*29+i);
      }
-    }else{
+    }
+    // Always evaluate Front-Row + Second-Row Urban Buildings (never leave empty grassy gaps behind stalls/bus sheds!)
+    {
      const bEnv=resolveEnvironmentAt(worldM);
      const aProf=getArchitectureProfileAt(worldM);
      const isRuralZone=(bEnv.weights.rural>0.5);
      const isCoastalZone=(bEnv.weights.marine>0.5);
+     const isDenseUrban=(bEnv.weights.urban>0.65&&(aProf.density||0)>=0.72);
      const bRoll=seeded(index*47+i*13+side);
-     // Marine Drive & Inani: keep left (-1) sea side clear of buildings!
      if(!(isCoastalZone&&side===-1)&&bRoll>(1.0-(aProf.density||0.5))){
       const sb=aProf.setback||[11.5,16.0];
-      const bOff=rWidth*0.5+THREE.MathUtils.lerp(sb[0],sb[1],seeded(index*11+i));
+      const extraBack=(pedRoleHint!==null||(i===1&&side===1))?2.4:0;
+      const bOff=rWidth*0.5+THREE.MathUtils.lerp(sb[0],sb[1],seeded(index*11+i))+extraBack;
       const bPos=placeAt(bOff,0);
       if(isClearOfRoadCorridor(bPos.x,center+bPos.z,8.5)){
        const terrY=f.y+getContinuousTerrainOffset(bPos.x,center+bPos.z,worldM,side,bOff,rWidth,bEnv);
        const placeY=isRuralZone?(terrY+0.25):Math.max(f.y-0.15,terrY);
        createBuilding(group,bPos.x,placeY,bPos.z,index*40+i,localArea,f.angle,side);
+      }
+     }
+     // Second-row background city buildings in Chattogram Metro so skyline has true urban depth
+     if(isDenseUrban&&graphicsQuality!=="low"&&(i%2===0||seeded(index*59+i+side)>0.42)){
+      const backOff=rWidth*0.5+28.0+seeded(index*61+i)*9.0;
+      const backPos=placeAt(backOff,0);
+      if(isClearOfRoadCorridor(backPos.x,center+backPos.z,10.0)){
+       const backTerrY=f.y+getContinuousTerrainOffset(backPos.x,center+backPos.z,worldM,side,backOff,rWidth,bEnv);
+       createBuilding(group,backPos.x,Math.max(f.y-0.2,backTerrY),backPos.z,index*97+i+700,localArea,f.angle,side);
       }
      }
     }
@@ -10196,13 +10650,16 @@ function createRoadChunk(index){
      }
      const dupPed=animatedPedestrians.some(ep=>ep.group.parent===group&&Math.hypot(ep.baseX-pPos.x,ep.baseZ-pPos.z)<2.2);
      if(!dupPed){
+      const isMarketPed=(localArea.zone==="newmarket"||localArea.zone==="kotwali"||localArea.zone==="chawkbazar"||localArea.zone==="muradpur"||localArea.zone==="bahaddarhat");
+      const isJaywalk=(!nearCrossSig)&&isMarketPed&&seeded(index*37+i+side)>0.82;
       createPedestrian(group,pPos.x,pPos.y,pPos.z,f.angle,index*19+i,{
        side,
        worldM,
        roadW:rWidth,
        role:pedRoleHint||undefined,
-       canCross:nearCrossSig>0&&seeded(index*29+i+side)>0.45,
-       crossSigM:nearCrossSig
+       canCross:(nearCrossSig>0&&seeded(index*29+i+side)>0.45)||isJaywalk,
+       crossSigM:nearCrossSig||(isJaywalk?worldM:0),
+       jaywalk:isJaywalk
       });
      }
     }
@@ -10240,16 +10697,18 @@ function createRoadChunk(index){
   lampGroup.position.set(f.cx,f.y,f.z-center);
   lampGroup.rotation.y=f.angle;
 
+  const isRuralLampZone=(getArea(worldM).density<0.72);
   for(const side of [-1,1]){
    const lx=side*(rWidth/2+1.2);
-   addBox(lampGroup,.18,5.6,.18,M.black,lx,2.8,0,false);
-   addBox(lampGroup,2.1,.12,.12,M.black,lx-side*.9,5.6,0,false);
-   addBox(lampGroup,.58,.18,.34,M.streetLampBulb,lx-side*1.55,5.5,0,false);
+   addCylinder(lampGroup,0.09,5.6,M.black,lx,2.8,0,false);
+   addSculptedBlock(lampGroup,2.1,.12,.12,M.black,lx-side*.9,5.6,0,false,true);
+   addSculptedBlock(lampGroup,.58,.18,.34,M.streetLampBulb,lx-side*1.55,5.5,0,false,true);
 
    const pool=new THREE.Mesh(streetPoolGeo,M.streetPool);
    pool.rotation.x=-Math.PI/2;
    pool.position.set(lx-side*4.2,0.035,0);
    pool.visible=streetLightFactor>0.02;
+   pool.userData.isRuralLamp=isRuralLampZone;
    lampGroup.add(pool);
    streetLightPools.push(pool);
   }
@@ -10264,9 +10723,16 @@ function createRoadChunk(index){
   group.add(lampGroup);
  }
 
- // Overhead Tangled Electric & Cable Wires along city utility poles (hidden on low quality)
+ // Overhead Tangled 12-Strand Electric & Dish/Fiber Cable Bundles (Batched LineSegments for 60 FPS)
  if(!isMountain&&graphicsQuality!=="low"){
-  const wireMat=M.wire;
+  const wireVerts=[];
+  const strandConfigs=[
+   [5.4,0.45,0.0],[5.35,0.52,0.18],[5.35,0.50,-0.18],
+   [4.75,0.78,0.12],[4.72,0.88,-0.14],[4.68,0.96,0.22],
+   [4.45,1.12,-0.08],[4.40,1.22,0.16],[4.35,1.34,-0.22],
+   [4.22,1.42,0.05],[4.18,1.52,-0.12],[4.15,1.60,0.20]
+  ];
+  const strandCount=graphicsQuality==="high"?12:6;
   for(const side of [-1,1]){
    for(let wIdx=0;wIdx<3;wIdx++){
     const mA=startM+26+wIdx*52;
@@ -10278,21 +10744,28 @@ function createRoadChunk(index){
     const rwA=getZoneRoadWidth(mA),rwB=getZoneRoadWidth(mB);
     const xA=fA.cx+fA.rightX*(side*(rwA/2+1.2)),zA=(fA.z-center)+fA.rightZ*(side*(rwA/2+1.2));
     const xB=fB.cx+fB.rightX*(side*(rwB/2+1.2)),zB=(fB.z-center)+fB.rightZ*(side*(rwB/2+1.2));
-    for(const sagOffset of [0.55,1.05]){
-     const pts=[];
-     for(let t=0;t<=4;t++){
-      const u=t/4;
-      const sag=Math.sin(u*Math.PI)*sagOffset;
-      pts.push(new THREE.Vector3(
-       THREE.MathUtils.lerp(xA,xB,u),
-       THREE.MathUtils.lerp(fA.y+5.1,fB.y+5.1,u)-sag,
-       THREE.MathUtils.lerp(zA,zB,u)
-      ));
+    for(let sIdx=0;sIdx<strandCount;sIdx++){
+     const [baseH,sagOffset,latJit]=strandConfigs[sIdx];
+     for(let t=0;t<4;t++){
+      const u0=t/4, u1=(t+1)/4;
+      const sag0=Math.sin(u0*Math.PI)*sagOffset;
+      const sag1=Math.sin(u1*Math.PI)*sagOffset;
+      wireVerts.push(
+       THREE.MathUtils.lerp(xA,xB,u0)+fA.rightX*latJit,
+       THREE.MathUtils.lerp(fA.y+baseH,fB.y+baseH,u0)-sag0,
+       THREE.MathUtils.lerp(zA,zB,u0)+fA.rightZ*latJit,
+       THREE.MathUtils.lerp(xA,xB,u1)+fB.rightX*latJit,
+       THREE.MathUtils.lerp(fA.y+baseH,fB.y+baseH,u1)-sag1,
+       THREE.MathUtils.lerp(zA,zB,u1)+fB.rightZ*latJit
+      );
      }
-     const wGeo=new THREE.BufferGeometry().setFromPoints(pts);
-     group.add(new THREE.Line(wGeo,wireMat));
     }
    }
+  }
+  if(wireVerts.length>0){
+   const wGeo=new THREE.BufferGeometry();
+   wGeo.setAttribute("position",new THREE.Float32BufferAttribute(wireVerts,3));
+   group.add(new THREE.LineSegments(wGeo,M.wire));
   }
  }
 
@@ -10312,6 +10785,11 @@ function createRoadChunk(index){
  for(const cp of policeCheckpoints){
   if(cp.meters>=startM&&cp.meters<endM){
    createPoliceCheckpoint3D(cp,group,center);
+  }
+ }
+ for(const fob of CHATTOGRAM_FOOTOVER_BRIDGES){
+  if(fob.meters>=startM&&fob.meters<endM){
+   createFootoverBridge3D(fob,group,center);
   }
  }
 
@@ -10863,18 +11341,19 @@ function updatePedestrians(dt){
   const distToPlayer=Math.hypot(px-player.position.x,pz-player.position.z);
   const playerThreat=distToPlayer<14&&Math.abs(speed)>10&&!onFlyover&&!onExpresswayViaduct&&!(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp);
 
-  if(ped.canCross&&ped.crossSigM>0){
-   const sigPhase=getTrafficSignalPhase(ped.crossSigM);
-   const crossSpan=ped.roadW+3.4;
-   const pedWorldZ=-ped.crossSigM;
-   if(ped.crossState==="sidewalk"){
-    if(sigPhase==="red"&&isCrossingClearForPed(ped.crossSigM,pedWorldZ)){
-     ped.crossState="crossing";
-     ped.crossOffset=0;
-    }
+   if(ped.canCross&&ped.crossSigM>0){
+    const sigPhase=ped.jaywalk?"red":getTrafficSignalPhase(ped.crossSigM);
+    const crossSpan=ped.roadW+3.4;
+    const pedWorldZ=-ped.crossSigM;
+    const safeGap=!ped.jaywalk||(distToPlayer>26&&isCrossingClearForPed(ped.crossSigM,pedWorldZ));
+    if(ped.crossState==="sidewalk"){
+     if(sigPhase==="red"&&safeGap&&isCrossingClearForPed(ped.crossSigM,pedWorldZ)){
+      ped.crossState="crossing";
+      ped.crossOffset=0;
+     }
    }else if(ped.crossState==="crossing"){
-    const clearNow=isCrossingClearForPed(ped.crossSigM,pedWorldZ);
-    const speedMult=clearNow?1.45:(ped.crossOffset>crossSpan*0.35&&ped.crossOffset<crossSpan*0.85?2.1:0);
+    const clearNow=isCrossingClearForPed(ped.crossSigM,pedWorldZ)&&!(ped.jaywalk&&playerThreat);
+    const speedMult=(ped.jaywalk&&playerThreat)?0:(clearNow?1.45:(ped.crossOffset>crossSpan*0.35&&ped.crossOffset<crossSpan*0.85?2.1:0));
     if(speedMult>0){
      ped.crossOffset+=ped.walkSpeed*speedMult*dt;
      ped.phase+=dt*7.5;
@@ -12096,8 +12575,10 @@ function createTraffic(){
   const m=Math.max(0,-z);
   const type=typeof pickZoneTrafficType==="function"?pickZoneTrafficType(m):trafficTypes[Math.floor(Math.random()*trafficTypes.length)];
   const useFlyover=(i%4===0)&&type!=="RICKSHAW"&&type!=="BUS"&&type!=="CITYBUS"&&type!=="LEGUNA"&&type!=="TRUCK"&&type!=="CONTAINER";
-  const wrongWayMarket=false;
-  const lane=wrongWayMarket?-10.6:pickPreferredLane(type,direction,useFlyover,m);
+  const areaT=getArea(m);
+  const isMarketT=(areaT.zone==="newmarket"||areaT.zone==="kotwali"||areaT.zone==="chawkbazar"||areaT.zone==="muradpur"||areaT.zone==="bahaddarhat");
+  const wrongWayMarket=isMarketT&&!useFlyover&&(type==="RICKSHAW"||type==="VAN")&&direction===-1&&(i%7===0);
+  const lane=wrongWayMarket?(getZoneRoadWidth(m)*0.5-1.45):pickPreferredLane(type,direction,useFlyover,m);
 
   if(isSpawnClear(lane,z,20)){
    const v=createTrafficVehicle(type,lane,z,direction,useFlyover);
@@ -12694,7 +13175,10 @@ function updateTraffic(dt){
       continue;
      }
     }else{
-     const newLane=car.wrongWayMarket?-10.6:pickPreferredLane(car.type,car.direction,spawnOnFly,newM);
+     const newAreaT=getArea(newM);
+     const isMarketNew=(newAreaT.zone==="newmarket"||newAreaT.zone==="kotwali"||newAreaT.zone==="chawkbazar"||newAreaT.zone==="muradpur"||newAreaT.zone==="bahaddarhat");
+     car.wrongWayMarket=isMarketNew&&!spawnOnFly&&(car.type==="RICKSHAW"||car.type==="VAN")&&car.direction===-1&&Math.random()<0.15;
+     const newLane=car.wrongWayMarket?(getZoneRoadWidth(newM)*0.5-1.45):pickPreferredLane(car.type,car.direction,spawnOnFly,newM);
      if(isSpawnClear(newLane,newZ,26)){
       car.z=newZ;
       car.onFlyover=spawnOnFly;
@@ -13215,8 +13699,8 @@ function spawnImpactParticles(x,z,count=18,isSpark=true){
 function spawnWaterSplash(x,z,count=6){
  if(particles.length>95)return;
  for(let i=0;i<count;i++){
-  const isMud=(i%2===1);
-  const sp=acquireSmokeSprite(isMud?0x7c6850:0xdbeafe,isMud?0.52:0.45);
+  const isMud=(i%4!==0);
+  const sp=acquireSmokeSprite(isMud?0x6b563c:0xcbd5e1,isMud?0.58:0.42);
   const sc=0.45+Math.random()*0.35;
   sp.scale.set(sc,sc*1.15,1);
   sp.position.set(x+(Math.random()-.5)*1.7,playerY+0.25,z+(Math.random()-.5)*1.7);
@@ -13464,8 +13948,15 @@ function updateStreetAndBuildingLights(factor){
  M.buildingComm.emissiveIntensity=Math.max(0.10,winGlow*1.20);
 
  const showPools=f>0.02;
- for(const pool of streetLightPools){
-  pool.visible=showPools;
+ const flickerTick=Math.floor(performance.now()*0.012);
+ for(let pi=0;pi<streetLightPools.length;pi++){
+  const pool=streetLightPools[pi];
+  if(!showPools){pool.visible=false;continue;}
+  if(pool.userData.isRuralLamp&&pi%7===3){
+   pool.visible=((flickerTick+pi*3)%11)>1;
+  }else{
+   pool.visible=true;
+  }
  }
 }
 
@@ -13477,7 +13968,7 @@ function getWeatherLightingProfile(){
  if(weather==="rain")return{sunMult:0.65,hemiMult:0.94,fogDensity:0.0018,wetEnv:0.98,isStorm:false,cloudHex:0x94a3b8};
  if(weather==="cloudy")return{sunMult:0.74,hemiMult:0.98,fogDensity:0.00085,wetEnv:1.05,isStorm:false,cloudHex:0xdbe4ee};
  if(weather==="fog")return{sunMult:0.58,hemiMult:1.02,fogDensity:0.0105,wetEnv:0.88,isStorm:false,cloudHex:0xe2e8f0};
- return{sunMult:1.0,hemiMult:1.0,fogDensity:0.00062,wetEnv:1.15,isStorm:false,cloudHex:0xf8fafc};
+ return{sunMult:1.0,hemiMult:1.0,fogDensity:0.00072,wetEnv:1.15,isStorm:false,cloudHex:0xf8fafc};
 }
 
 function applyEnvironment(autoLights=false){
@@ -14695,7 +15186,11 @@ function updateEngine(){
  const targetVol=engineAlive?(idleLevel+loadLevel)*sfxVolume:0;
  engineGain.gain.setTargetAtTime(targetVol,now,0.09);
  if(window._tunnelEchoWet){
-  window._tunnelEchoWet.gain.setTargetAtTime(inTunnelAudio&&engineAlive?0.42:0.0,now,0.18);
+  const underFlyoverAudio=!inTunnelAudio&&!onFlyover&&typeof getFlyoverDeckY==="function"&&getFlyoverDeckY(distance)>2.2;
+  const canyonArea=getArea(distance);
+  const inMarketCanyon=!inTunnelAudio&&!underFlyoverAudio&&(canyonArea.zone==="newmarket"||canyonArea.zone==="kotwali"||canyonArea.zone==="chawkbazar"||canyonArea.zone==="muradpur");
+  const echoWet=engineAlive?(inTunnelAudio?0.42:(underFlyoverAudio?0.22:(inMarketCanyon?0.09:0.0))):0.0;
+  window._tunnelEchoWet.gain.setTargetAtTime(echoWet,now,0.18);
  }
 
  // 2. Vehicle Movement, Tire Rolling, Gravel, Wet Spray, Brake/Skid & Wind Audio
@@ -18485,6 +18980,7 @@ function animate(now){
    updateChunkLodTiers(false);
    updateTraffic(dt);
    updatePedestrians(dt);
+ updateFootoverPedestrians(dt);
    updateHighwayEvents(dt);
    updatePolicePursuit(dt);
    updateRailwaySystem(dt);
@@ -28414,14 +28910,33 @@ function create3DRoundaboutLandmark(rb, parent, chunkCenter) {
  const lz = f.z - chunkCenter;
  const rw = getZoneRoadWidth(rb.meters);
 
+ // Wide drivable asphalt roundabout plaza & circular lane markings connecting into the main corridor
+ const plaza = new THREE.Mesh(cylGeo, M.road);
+ plaza.scale.set(rb.radius + rw * 0.65, 0.04, rb.radius + rw * 0.65);
+ plaza.position.set(f.cx + f.rightX * (rw * 0.42), f.y + 0.014, lz + f.rightZ * (rw * 0.42));
+ plaza.receiveShadow = true;
+ parent.add(plaza);
+
+ window._rbRingCache = window._rbRingCache || new Map();
+ let ringGeo = window._rbRingCache.get(rb.id);
+ if (!ringGeo) {
+  ringGeo = new THREE.RingGeometry(rb.radius + 1.2, rb.radius + 1.55, 28);
+  ringGeo.rotateX(-Math.PI / 2);
+  window._rbRingCache.set(rb.id, ringGeo);
+  if (typeof protectedGeos !== "undefined") protectedGeos.add(ringGeo);
+ }
+ const ringMark = new THREE.Mesh(ringGeo, M.yellow);
+ ringMark.position.set(f.cx + f.rightX * (rw * 0.5 + rb.radius + 2.8), f.y + 0.04, lz + f.rightZ * (rw * 0.5 + rb.radius + 2.8));
+ parent.add(ringMark);
+
  const g = new THREE.Group();
  addCylinder(g, rb.radius, 0.55, M.flyoverConcrete, 0, 0.28, 0);
  addCylinder(g, rb.radius - 0.35, 0.16, M.gold, 0, 0.62, 0);
  addCylinder(g, rb.radius - 0.65, 0.22, M.grass, 0, 0.72, 0);
 
  if (rb.style === "clock_tower") {
-  addBox(g, 1.8, 5.2, 1.8, M.buildingTerra, 0, 3.2, 0);
-  addBox(g, 2.0, 0.4, 2.0, M.gold, 0, 5.9, 0);
+  addSculptedBlock(g, 1.9, 5.2, 1.9, M.buildingTerra, 0, 3.2, 0, true, false);
+  addSculptedBlock(g, 2.1, 0.42, 2.1, M.gold, 0, 5.9, 0, true, false);
   addSphere(g, 0.9, 0.9, 0.9, M.white, 0, 6.8, 0);
  } else if (rb.style === "fountain") {
   addCylinder(g, 3.4, 0.24, M.lake, 0, 0.86, 0);
@@ -28432,8 +28947,7 @@ function create3DRoundaboutLandmark(rb, parent, chunkCenter) {
   addSphere(g, 1.3, 1.3, 1.3, M.gold, 0, 5.8, 0);
  }
 
- // Place just beside main traffic lanes on the wide plaza island so road lanes remain smooth
- g.position.set(f.cx + f.rightX * (rw * 0.5 + rb.radius + 3.5), f.y, lz + f.rightZ * (rw * 0.5 + rb.radius + 3.5));
+ g.position.set(f.cx + f.rightX * (rw * 0.5 + rb.radius + 2.8), f.y, lz + f.rightZ * (rw * 0.5 + rb.radius + 2.8));
  g.rotation.y = f.angle;
  parent.add(g);
 }
@@ -29484,24 +29998,28 @@ function createBataliHillTerracedSettlements(parent, startM, endM, chunkCenter) 
   const rw = getZoneRoadWidth(midM);
   const lz = f.z - chunkCenter;
 
-  for (let h = 0; h < 4; h++) {
+  const sg = ensureSculptedArchGeos();
+  for (let h = 0; h < 6; h++) {
    const side = h % 2 === 0 ? 1 : -1;
-   const hm = startM + 32 + h * 46;
+   const hm = startM + 22 + h * 32;
    const hf = getRoadFrame(hm);
    const hlz = hf.z - chunkCenter;
-   const latOff = side * (rw * 0.5 + 24 + (h % 3) * 6);
+   const latOff = side * (rw * 0.5 + 22 + (h % 3) * 6.5);
    const wx = hf.cx + hf.rightX * latOff;
    const wz = hlz + hf.rightZ * latOff;
    if (!isClearOfRoadCorridor(wx, chunkCenter + wz, 9)) continue;
 
-   const tierY = hf.y + 4.5 + (h % 3) * 4.2;
+   const tierY = hf.y + 4.2 + (h % 3) * 4.0;
    const house = new THREE.Group();
-   addBox(house, 6.2, 2.2, 5.4, M.brickWall, 0, -1.1, 0, false); // stone retaining foundation
-   addBox(house, 5.4, 2.8, 4.6, h % 2 === 0 ? M.buildingTerra : M.white, 0, 1.4, 0);
-   const roof = addBox(house, 6.0, 0.22, 5.2, M.tinRoof, 0, 2.95, 0);
+   addSculptedBlock(house, 6.4, 2.6, 5.6, M.brickWall, 0, -1.2, 0, false, true);
+   addSculptedBlock(house, 5.4, 2.8, 4.6, h % 2 === 0 ? M.buildingTerra : M.white, 0, 1.4, 0, true, false);
+   const roof = new THREE.Mesh(sg.corrugatedSheet, M.tinRoof);
+   roof.scale.set(6.0, 1, 5.2);
+   roof.position.set(0, 2.95, 0);
    roof.rotation.z = side * 0.14;
-   addBox(house, 0.7, 0.8, 0.1, M.windowLight, -1.2, 1.5, 2.34, false);
-   addBox(house, 0.7, 0.8, 0.1, M.windowLight, 1.2, 1.5, 2.34, false);
+   house.add(roof);
+   addSculptedBlock(house, 0.7, 0.8, 0.1, M.windowLight, -1.2, 1.5, 2.34, false, true);
+   addSculptedBlock(house, 0.7, 0.8, 0.1, M.windowLight, 1.2, 1.5, 2.34, false, true);
    house.position.set(wx, tierY, wz);
    house.rotation.y = hf.angle + (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
    parent.add(house);
