@@ -2198,13 +2198,20 @@ function ensureFootoverGeos(){
  // Tapered octagonal concrete column footing
  const footingGeo=new THREE.CylinderGeometry(0.42,0.58,0.65,8);
 
- // Sculpted signboard frame (ExtrudeGeometry)
- const signFrameGeo=new THREE.PlaneGeometry(8.6,1.38);
+ // Centered walkway floor slab (ExtrudeGeometry, ZERO BoxGeometry)
+ const walkShape=new THREE.Shape();
+ walkShape.moveTo(-0.5,-0.5);walkShape.lineTo(0.5,-0.5);walkShape.lineTo(0.5,0.5);walkShape.lineTo(-0.5,0.5);walkShape.closePath();
+ const walkGeo=new THREE.ExtrudeGeometry(walkShape,{depth:1.0,bevelEnabled:false});
+ walkGeo.rotateX(Math.PI/2);
+ walkGeo.translate(0,0.5,0);
 
- [deckGeo,stairGeo,canopyGeo,archGeo,glassGeo,footingGeo,signFrameGeo].forEach(g=>{
+ // Sculpted signboard frame (PlaneGeometry)
+ const signFrameGeo=new THREE.PlaneGeometry(8.6,1.32);
+
+ [deckGeo,stairGeo,canopyGeo,archGeo,glassGeo,footingGeo,walkGeo,signFrameGeo].forEach(g=>{
   if(typeof protectedGeos!=="undefined")protectedGeos.add(g);
  });
- _footoverGeoCache={deckGeo,stairGeo,canopyGeo,archGeo,glassGeo,footingGeo,signFrameGeo};
+ _footoverGeoCache={deckGeo,stairGeo,canopyGeo,archGeo,glassGeo,footingGeo,walkGeo,signFrameGeo};
  return _footoverGeoCache;
 }
 function createFootoverBridge3D(fob,parent,chunkCenter){
@@ -2227,14 +2234,13 @@ function createFootoverBridge3D(fob,parent,chunkCenter){
  deck.receiveShadow=true;
  g.add(deck);
 
- // Walkway textured concrete floor strip inside deck
- const walkStrip=new THREE.Mesh(fg.glassGeo,M.sidewalk);
- walkStrip.rotation.x=Math.PI/2;
- walkStrip.scale.set(span,2.1,0.08);
- walkStrip.position.set(0,clearH+0.24,0);
+ // Centered Walkway textured concrete floor strip inside deck
+ const walkStrip=new THREE.Mesh(fg.walkGeo,M.sidewalk);
+ walkStrip.scale.set(span,0.08,2.1);
+ walkStrip.position.set(0,clearH+0.20,0);
  g.add(walkStrip);
 
- // 2. Sculpted Circular Columns, Octagonal Footings & Angled Staircases on both sidewalks
+ // 2. Sculpted Circular Columns, Octagonal Footings & Connected 3D Sawtooth Staircases
  for(const side of [-1,1]){
   const colX=side*(halfSpan-0.35);
   for(const colZ of [-1.05,1.05]){
@@ -2247,25 +2253,36 @@ function createFootoverBridge3D(fob,parent,chunkCenter){
    col.castShadow=true;
    g.add(col);
   }
-  // Sculpted 3D Sawtooth Staircase descending parallel to sidewalk
+  // Top staircase landing slab connecting bridge deck end flush to staircase top
+  const landing=new THREE.Mesh(fg.walkGeo,M.sidewalk);
+  landing.scale.set(1.85,0.28,2.1);
+  landing.position.set(colX+side*0.55,clearH-0.02,0);
+  g.add(landing);
+  // Sculpted 3D Sawtooth Staircase: top (x=6.8,y=6.2) flush at z=0, bottom (x=0,y=0) on sidewalk at z=+-6.8
   const stair=new THREE.Mesh(fg.stairGeo,M.sidewalk);
-  stair.position.set(colX+side*0.65,0,0.4);
-  stair.rotation.y=side>0?-Math.PI/2:Math.PI/2;
+  stair.position.set(colX+side*0.65,0,side>0?6.8:-6.8);
+  stair.rotation.y=side>0?Math.PI/2:-Math.PI/2;
   stair.castShadow=true;
   stair.receiveShadow=true;
   g.add(stair);
-  // Stair tubular handrail posts
+  // Stair tubular handrail posts & sloped handrail aligned exactly with stairs
   for(const st of [0.15,0.5,0.85]){
    const post=new THREE.Mesh(cylGeo,M.steel);
    post.scale.set(0.035,1.05,0.035);
-   post.position.set(colX+side*0.65,st*clearH+0.52,0.4+(side>0?1:-1)*(6.8*(1-st)));
+   post.position.set(colX+side*0.65,st*6.2+0.52,(side>0?1:-1)*(6.8*(1-st)));
    g.add(post);
   }
+  const railLen=Math.hypot(6.8,6.2);
+  const sRail=new THREE.Mesh(cylGeo,M.steel);
+  sRail.scale.set(0.035,railLen,0.035);
+  sRail.position.set(colX+side*0.65,3.1+0.98,side>0?3.4:-3.4);
+  sRail.rotation.x=side>0?-Math.atan2(6.8,6.2):Math.atan2(6.8,6.2);
+  g.add(sRail);
  }
 
- // 3. Style-Specific Superstructure (Type A: CCC Steel Truss + Canopy | Type B: Modern Parabolic Arch)
+ // 3. Style-Specific Superstructure (Type A: CCC Full X-Truss + Canopy | Type B: Modern Parabolic Arch)
  if(!isModern){
-  // Diagonal X-Bracing Steel Truss along both sides of deck + Curved Corrugated Canopy
+  // Full Diagonal X-Bracing Steel Truss along both sides of deck + Curved Corrugated Canopy
   const bays=Math.max(6,Math.round(span/3.2));
   const bayW=span/bays;
   const trussH=2.35;
@@ -2284,10 +2301,15 @@ function createFootoverBridge3D(fob,parent,chunkCenter){
     vPost.position.set(bx-bayW*0.5,clearH+trussH*0.5,gz);
     g.add(vPost);
     const d1=new THREE.Mesh(cylGeo,M.steel);
-    d1.scale.set(0.032,diagLen,0.032);
+    d1.scale.set(0.03,diagLen,0.03);
     d1.position.set(bx,clearH+trussH*0.5,gz);
     d1.rotation.z=diagAng-Math.PI/2;
     g.add(d1);
+    const d2=new THREE.Mesh(cylGeo,M.steel);
+    d2.scale.set(0.03,diagLen,0.03);
+    d2.position.set(bx,clearH+trussH*0.5,gz);
+    d2.rotation.z=-(diagAng-Math.PI/2);
+    g.add(d2);
    }
   }
   // Curved Corrugated Tin Canopy Roof
@@ -2338,9 +2360,10 @@ function createFootoverBridge3D(fob,parent,chunkCenter){
   ctx.fillText(fob.sub+" • সাবধানে ওভারব্রিজ ব্যবহার করুন",512,116);
  });
  const bMat=getCachedCanvasMaterial("fob-sign:"+fob.id,bTex);
- for(const sz of [-1.34,1.34]){
+ const boardY=isModern?(clearH+0.72):(clearH+1.25);
+ for(const sz of [-1.42,1.42]){
   const board=new THREE.Mesh(fg.signFrameGeo,bMat);
-  board.position.set(0,clearH+1.25,sz);
+  board.position.set(0,boardY,sz);
   if(sz<0)board.rotation.y=Math.PI;
   g.add(board);
  }
@@ -4147,10 +4170,10 @@ skyGroup.add(skyDome);
 const realSky=new Sky();
 realSky.scale.setScalar(4500);
 const skyUniforms=realSky.material.uniforms;
-skyUniforms["turbidity"].value=0.85;
-skyUniforms["rayleigh"].value=1.25;
-skyUniforms["mieCoefficient"].value=0.0005;
-skyUniforms["mieDirectionalG"].value=0.82;
+skyUniforms["turbidity"].value=1.75;
+skyUniforms["rayleigh"].value=1.55;
+skyUniforms["mieCoefficient"].value=0.0018;
+skyUniforms["mieDirectionalG"].value=0.80;
 const skySunVec=new THREE.Vector3();
 skyGroup.add(realSky);
 
@@ -4191,8 +4214,8 @@ const cloudShaderMat=new THREE.ShaderMaterial({
   uSunDir:{value:new THREE.Vector3(-0.4,0.7,-0.5).normalize()},
   uCloudColor:{value:new THREE.Color(0xf8fafc)},
   uShadowColor:{value:new THREE.Color(0x8899ad)},
-  uCoverage:{value:0.46},
-  uDensity:{value:0.86}
+  uCoverage:{value:0.52},
+  uDensity:{value:0.92}
  },
  vertexShader:`
   varying vec3 vLocalDir;
@@ -4249,12 +4272,14 @@ const cloudShaderMat=new THREE.ShaderMaterial({
    alpha*=horizonFade*uDensity;
    if(alpha<0.01)discard;
 
+   vec2 sun2D=normalize(uSunDir.xz+vec2(0.001));
+   float sunSample=fbm((p+sun2D*0.075)*1.15+wind);
+   float lightDiff=clamp((cloudVal-sunSample)*3.8+0.55,0.0,1.0);
    float sunAlign=max(dot(dir,normalize(uSunDir)),0.0);
-   float rim=pow(sunAlign,4.0)*0.45+0.15;
-   float shade=smoothstep(edge0,edge0+0.26,cloudVal);
-   vec3 col=mix(uCloudColor,uShadowColor,shade*0.48);
-   col+=uCloudColor*rim*(1.0-shade*0.55);
-   gl_FragColor=vec4(col,clamp(alpha,0.0,0.92));
+   float silverLining=pow(sunAlign,5.0)*0.32;
+   vec3 col=mix(uShadowColor,uCloudColor,smoothstep(0.15,0.85,lightDiff));
+   col+=vec3(1.0)*silverLining*smoothstep(0.0,0.4,alpha);
+   gl_FragColor=vec4(col,clamp(alpha,0.0,0.90));
   }
  `,
  side:THREE.BackSide,
@@ -4265,6 +4290,48 @@ const cloudShaderMat=new THREE.ShaderMaterial({
 const cloudCanopyGeo=new THREE.SphereGeometry(1120,32,16,0,Math.PI*2,0,Math.PI*0.47);
 const cloudCanopyMesh=new THREE.Mesh(cloudCanopyGeo,cloudShaderMat);
 cloudGroup.add(cloudCanopyMesh);
+// Real 3D Volumetric-Look Floating Cumulus Cloud Clusters (1 Draw Call InstancedMesh for 60 FPS)
+const cloudPuffGeo=new THREE.SphereGeometry(1,12,9);
+const cloudPuffs3DMat=new THREE.MeshStandardMaterial({
+ color:0xffffff,
+ emissive:0xdbeafe,
+ emissiveIntensity:0.32,
+ roughness:0.96,
+ metalness:0.0,
+ transparent:true,
+ opacity:0.92,
+ depthWrite:false,
+ fog:true
+});
+const cloudClusterCount=22;
+const puffsPerCluster=5;
+const cloudPuffs3D=new THREE.InstancedMesh(cloudPuffGeo,cloudPuffs3DMat,cloudClusterCount*puffsPerCluster);
+cloudPuffs3D.frustumCulled=false;
+{
+ const dm=new THREE.Object3D();
+ let idx=0;
+ for(let c=0;c<cloudClusterCount;c++){
+  const ang=(c/cloudClusterCount)*Math.PI*2+((c*17)%10)*0.03;
+  const dist=320+(c%5)*110;
+  const cy=145+(c%4)*26;
+  const cx=Math.cos(ang)*dist;
+  const cz=Math.sin(ang)*dist;
+  for(let p=0;p<puffsPerCluster;p++){
+   const pAng=(p/puffsPerCluster)*Math.PI*2;
+   const pOff=(p===0)?0:(16+(p%2)*10);
+   dm.position.set(cx+Math.cos(pAng)*pOff,cy+(p===0?9:-3+(p%2)*5),cz+Math.sin(pAng)*pOff);
+   const sx=(p===0?38:24+(p%3)*7);
+   const sy=(p===0?19:13+(p%2)*4);
+   const sz=(p===0?32:20+(p%3)*6);
+   dm.scale.set(sx,sy,sz);
+   dm.rotation.set(0,ang,0);
+   dm.updateMatrix();
+   cloudPuffs3D.setMatrixAt(idx++,dm.matrix);
+  }
+ }
+ cloudPuffs3D.instanceMatrix.needsUpdate=true;
+}
+cloudGroup.add(cloudPuffs3D);
 const cloudMat={color:cloudShaderMat.uniforms.uCloudColor.value};
 const clouds=[];
 skyGroup.add(cloudGroup);
@@ -4993,8 +5060,8 @@ const M={
  }),
  green:material(0x1b5235,.72,.04),
  legunaTeal:material(0x175e58,.52,.15),
- tarpBlue:material(0x24467a,.88,.02),
- tarpOrange:material(0xb56522,.88,.02),
+ tarpBlue:new THREE.MeshStandardMaterial({color:0x24467a,roughness:.88,metalness:.02,side:THREE.DoubleSide}),
+ tarpOrange:new THREE.MeshStandardMaterial({color:0xb56522,roughness:.88,metalness:.02,side:THREE.DoubleSide}),
  puddleWater:new THREE.MeshPhysicalMaterial({
   color:0x16242b,roughness:0.07,metalness:0.12,clearcoat:0.78,clearcoatRoughness:0.08,
   transparent:true,opacity:0.80,envMapIntensity:1.15,
@@ -5015,9 +5082,9 @@ const M={
  yellow:new THREE.MeshStandardMaterial({color:0xe5be3a,roughness:0.72,metalness:0.0,emissive:0x221a06,emissiveIntensity:0.35,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),
  wire:new THREE.LineBasicMaterial({color:0x16181c}),
  distantHill:new THREE.MeshStandardMaterial({color:0x384f4a,roughness:0.97,metalness:0.0,normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.35,0.35)}),
- tinRoof:new THREE.MeshStandardMaterial({color:0x5d6b72,roughness:0.58,metalness:0.42,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.28,0.28)}),
+ tinRoof:new THREE.MeshStandardMaterial({color:0x5d6b72,roughness:0.58,metalness:0.42,side:THREE.DoubleSide,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.28,0.28)}),
  brickWall:new THREE.MeshStandardMaterial({color:0x854938,roughness:0.93,metalness:0.0,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.45,0.45)}),
- tarpGreen:material(0x1f5434,.88,.02),
+ tarpGreen:new THREE.MeshStandardMaterial({color:0x1f5434,roughness:.88,metalness:.02,side:THREE.DoubleSide}),
  wood:new THREE.MeshStandardMaterial({color:0x6e4a2b,roughness:0.90,metalness:0.02,normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.35,0.35)})
 };
 
@@ -10610,7 +10677,7 @@ function createRoadChunk(index){
      const aProf=getArchitectureProfileAt(worldM);
      const isRuralZone=(bEnv.weights.rural>0.5);
      const isCoastalZone=(bEnv.weights.marine>0.5);
-     const isDenseUrban=(bEnv.weights.urban>0.65&&(aProf.density||0)>=0.72);
+     const isDenseUrban=(bEnv.weights.urban>0.65&&(aProf.density||0)>=0.72&&localArea.zone!=="tigerpass");
      const bRoll=seeded(index*47+i*13+side);
      if(!(isCoastalZone&&side===-1)&&bRoll>(1.0-(aProf.density||0.5))){
       const sb=aProf.setback||[11.5,16.0];
@@ -14087,9 +14154,10 @@ function applyEnvironment(autoLights=false){
   skySunVec.setFromSphericalCoords(1,phi,theta);
   if(useRealSky){
    skyUniforms["sunPosition"].value.copy(skySunVec);
-   skyUniforms["turbidity"].value=(timeOfDay==="evening")?4.6:0.95;
-   skyUniforms["rayleigh"].value=(timeOfDay==="evening")?2.9:1.25;
-   skyUniforms["mieCoefficient"].value=0.0005;
+   skyUniforms["turbidity"].value=(timeOfDay==="evening")?4.8:1.75;
+   skyUniforms["rayleigh"].value=(timeOfDay==="evening")?2.4:1.55;
+   skyUniforms["mieCoefficient"].value=(timeOfDay==="evening")?0.0055:0.0018;
+   skyUniforms["mieDirectionalG"].value=(timeOfDay==="evening")?0.86:0.80;
   }
  }
 
@@ -14108,6 +14176,9 @@ function applyEnvironment(autoLights=false){
   scene.fog.density=fogDensity*zoneFogMult*valleyFogMult;
  }
  scene.fog.color.copy(scene.background);
+ if(typeof realSky!=="undefined"&&realSky.visible&&weather==="clear"){
+  scene.fog.color.lerp(new THREE.Color(timeOfDay==="evening"?0xe39e74:0xb3d3eb),0.45);
+ }
 
  if(typeof bloomPass!=="undefined"){
   const allowBloom=(graphicsQuality!=="low");
@@ -14135,13 +14206,18 @@ function applyEnvironment(autoLights=false){
    skyMat.map=nextSkyTex;
    skyMat.needsUpdate=true;
   }
-  sunDisc.visible=(timeOfDay!=="night"&&!isStorm);
+  sunDisc.visible=(timeOfDay!=="night"&&!isStorm&&!(typeof realSky!=="undefined"&&realSky.visible));
   sunDisc.material.color.setHex(timeOfDay==="evening"?0xff9955:0xfff3c4);
   moonDisc.visible=(timeOfDay==="night"&&!isStorm);
   starPoints.visible=(timeOfDay==="night"&&weather==="clear");
   starPoints.material.opacity=0.85;
   cloudGroup.visible=(timeOfDay!=="night");
-  cloudMat.color.setHex(wp.cloudHex);
+  cloudMat.color.setHex(isStorm?wp.cloudHex:0xffffff);
+  if(typeof cloudPuffs3DMat!=="undefined"){
+   cloudPuffs3DMat.color.setHex(isStorm?0x64748b:(timeOfDay==="evening"?0xffd6b3:0xffffff));
+   cloudPuffs3DMat.emissive.setHex(isStorm?0x334155:(timeOfDay==="evening"?0xd97746:0xdbeafe));
+   cloudPuffs3DMat.opacity=isStorm?0.85:0.92;
+  }
   if(typeof cloudShaderMat!=="undefined"){
    cloudShaderMat.uniforms.uSunDir.value.copy(skySunVec).normalize();
    cloudShaderMat.uniforms.uCoverage.value=isStorm?0.78:(weather==="cloudy"?0.62:(weather==="fog"?0.55:0.46));
@@ -22769,32 +22845,39 @@ function updateAutoEnvironment(dt){
   const useRealSky=(elev>-4&&!isStorm);
   realSky.visible=useRealSky;
   skyDome.visible=!useRealSky;
-  if(useRealSky){
-   skyUniforms["sunPosition"].value.copy(skySunVec);
-   const lowSun=1-THREE.MathUtils.clamp((elev+4)/28,0,1);
-   skyUniforms["turbidity"].value=0.9+lowSun*3.8;
-   skyUniforms["rayleigh"].value=1.25+lowSun*1.7;
+   if(useRealSky){
+    skyUniforms["sunPosition"].value.copy(skySunVec);
+    const lowSun=1-THREE.MathUtils.clamp((elev+4)/28,0,1);
+    skyUniforms["turbidity"].value=1.75+lowSun*3.1;
+    skyUniforms["rayleigh"].value=1.55+lowSun*0.95;
+    skyUniforms["mieCoefficient"].value=0.0018+lowSun*0.0038;
+    skyUniforms["mieDirectionalG"].value=0.80+lowSun*0.06;
+   }
   }
- }
- if(typeof skyMat!=="undefined"){
-  const targetTex=elev<=-4?skyTexNight:(isStorm?skyTexStorm:(elev<=12?skyTexEve:skyTexDay));
-  if(skyMat.map!==targetTex){
-   skyMat.map=targetTex;
-   skyMat.needsUpdate=true;
-  }
-  sunDisc.visible=(elev>-2&&!isStorm);
-  sunDisc.material.color.copy(sun.color);
-  moonDisc.visible=(elev<=-2&&!isStorm);
-  starPoints.visible=(elev<=-2&&weather==="clear");
-  starPoints.material.opacity=THREE.MathUtils.clamp((-elev-2)/12,0,0.88);
-  cloudGroup.visible=(elev>-8);
-  cloudMat.color.setHex(wp.cloudHex);
-  if(typeof cloudShaderMat!=="undefined"){
-   cloudShaderMat.uniforms.uSunDir.value.copy(skySunVec).normalize();
-   cloudShaderMat.uniforms.uCoverage.value=isStorm?0.78:(weather==="cloudy"?0.62:(weather==="fog"?0.55:0.46));
-   cloudShaderMat.uniforms.uDensity.value=isStorm?0.92:(elev<=12?0.84:0.86);
-   cloudShaderMat.uniforms.uShadowColor.value.setHex(isStorm?0x2b333d:(elev<=12?0x6e4e5c:0x8899ad));
-  }
+  if(typeof skyMat!=="undefined"){
+   const targetTex=elev<=-4?skyTexNight:(isStorm?skyTexStorm:(elev<=12?skyTexEve:skyTexDay));
+   if(skyMat.map!==targetTex){
+    skyMat.map=targetTex;
+    skyMat.needsUpdate=true;
+   }
+   sunDisc.visible=(elev>-2&&!isStorm&&!(typeof realSky!=="undefined"&&realSky.visible));
+   sunDisc.material.color.copy(sun.color);
+   moonDisc.visible=(elev<=-2&&!isStorm);
+   starPoints.visible=(elev<=-2&&weather==="clear");
+   starPoints.material.opacity=THREE.MathUtils.clamp((-elev-2)/12,0,0.88);
+   cloudGroup.visible=(elev>-8);
+   cloudMat.color.setHex(isStorm?wp.cloudHex:0xffffff);
+   if(typeof cloudPuffs3DMat!=="undefined"){
+    cloudPuffs3DMat.color.setHex(isStorm?0x64748b:(elev<=12?0xffd6b3:0xffffff));
+    cloudPuffs3DMat.emissive.setHex(isStorm?0x334155:(elev<=12?0xd97746:0xdbeafe));
+    cloudPuffs3DMat.opacity=isStorm?0.85:0.92;
+   }
+   if(typeof cloudShaderMat!=="undefined"){
+    cloudShaderMat.uniforms.uSunDir.value.copy(skySunVec).normalize();
+    cloudShaderMat.uniforms.uCoverage.value=isStorm?0.78:(weather==="cloudy"?0.62:(weather==="fog"?0.55:0.46));
+    cloudShaderMat.uniforms.uDensity.value=isStorm?0.92:(elev<=12?0.86:0.90);
+    cloudShaderMat.uniforms.uShadowColor.value.setHex(isStorm?0x394452:(elev<=12?0xa37882:0xc4dbf2));
+   }
  }
  if(window.colorGradePass){
   const u=window.colorGradePass.uniforms;
