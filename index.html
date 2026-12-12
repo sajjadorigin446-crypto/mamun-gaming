@@ -1,5 +1,3 @@
-```html
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -19,23 +17,23 @@
  --sab:env(safe-area-inset-bottom,0px);
  --sal:env(safe-area-inset-left,0px);
  --sar:env(safe-area-inset-right,0px);
- --gold:#d4af37;
- --gold2:#f2d477;
- --gold-dim:#7e6222;
- --gold-glow:rgba(212,175,55,0.24);
- --black:#06070a;
- --charcoal:#0e1117;
- --panel:rgba(12,15,21,0.94);
- --glass:rgba(10,13,18,0.88);
- --surface-card:rgba(18,22,30,0.92);
- --border-subtle:rgba(212,175,55,0.28);
- --border-strong:rgba(242,212,119,0.58);
- --text:#f4f6f9;
- --muted:#9aa3b2;
- --danger:#e04848;
- --success:#39b970;
- --nitro:#00e5ff;
- --police:#3b82f6;
+ --gold:#e2be58;
+ --gold2:#f7df94;
+ --gold-dim:#8a6c28;
+ --gold-glow:rgba(226,190,88,0.28);
+ --black:#05070c;
+ --charcoal:#0c111b;
+ --panel:rgba(10,14,22,0.92);
+ --glass:rgba(11,16,26,0.72);
+ --surface-card:rgba(16,22,34,0.88);
+ --border-subtle:rgba(255,255,255,0.13);
+ --border-strong:rgba(226,190,88,0.55);
+ --text:#f8fafc;
+ --muted:#94a3b8;
+ --danger:#ef4444;
+ --success:#22c55e;
+ --nitro:#22d3ee;
+ --police:#38bdf8;
  --amber:#f59e0b;
 }
 *{margin:0;padding:0;box-sizing:border-box}
@@ -1169,6 +1167,185 @@ body.clean-hud #statsBox{
  transition:opacity .22s ease, transform .22s ease;
 }
 body.clean-hud #cleanHudBtn{background:rgba(16,185,129,0.22);border-color:#7ee0a3;color:#7ee0a3;}
+
+/* === PREMIUM COCKPIT HUD RECONSTRUCTION === */
+.hud-box, .hud-action, .extra, .gear-btn, .dmode-btn, #statsBox, #gpsNavStrip, #eventBanner, #toast, #hudToolsDrawer {
+ backdrop-filter: blur(14px) saturate(150%);
+ -webkit-backdrop-filter: blur(14px) saturate(150%);
+}
+.hud-box {
+ background: linear-gradient(155deg, rgba(16,23,36,0.82), rgba(8,12,20,0.78));
+ border: 1px solid rgba(255,255,255,0.12);
+ box-shadow: 0 8px 28px rgba(0,0,0,0.52), inset 0 1px 0 rgba(255,255,255,0.10);
+}
+#speedBox {
+ background: linear-gradient(180deg, rgba(16,24,38,0.88), rgba(7,10,18,0.86));
+ border: 1px solid rgba(226,190,88,0.46);
+ box-shadow: 0 10px 30px rgba(0,0,0,0.62), 0 0 22px rgba(226,190,88,0.10), inset 0 1px 0 rgba(255,255,255,0.14);
+}
+.hud-action, .extra, .gear-btn {
+ background: linear-gradient(160deg, rgba(22,31,48,0.84), rgba(10,15,25,0.88));
+ border: 1px solid rgba(255,255,255,0.15);
+ color: #e2e8f0;
+ box-shadow: 0 4px 14px rgba(0,0,0,0.48), inset 0 1px 0 rgba(255,255,255,0.10);
+}
+.hud-action:hover, .extra:hover, .gear-btn:hover {
+ border-color: rgba(247,223,148,0.6);
+ color: var(--gold2);
+}
+.hud-action.active, .extra.active, .gear-btn.active, .dmode-btn.active {
+ background: linear-gradient(135deg, #f7df94, #d4a638);
+ color: #06080e;
+ border-color: rgba(255,255,255,0.72);
+ box-shadow: 0 4px 16px rgba(226,190,88,0.45);
+}
+
+/* Signature Premium Category Colors for Top-Right & Action Buttons */
+#fullMapBtn, #gpsBtn {
+ border-color: rgba(52,211,153,0.42);
+ color: #6ee7b7;
+}
+#radioBtn {
+ border-color: rgba(167,139,250,0.45);
+ color: #c4b5fd;
+}
+#cameraBtn {
+ border-color: rgba(148,163,184,0.40);
+ color: #e2e8f0;
+}
+#pauseBtn {
+ border-color: rgba(244,63,94,0.45);
+ color: #fda4af;
+}
+
+/* Distinct Signature Royal Sapphire-Cyan Hub Style for the Multi-Button Tools Menu (#hudToolsBtn) */
+#hudToolsBtn {
+ background: linear-gradient(145deg, #253b80, #121e46) !important;
+ border: 1.5px solid rgba(56,189,248,0.72) !important;
+ color: #7dd3fc !important;
+ box-shadow: 0 4px 16px rgba(14,165,233,0.34), inset 0 1px 0 rgba(255,255,255,0.22) !important;
+}
+#hudToolsBtn:hover {
+ border-color: #bae6fd !important;
+ color: #ffffff !important;
+ box-shadow: 0 4px 20px rgba(56,189,248,0.52) !important;
+}
+#hudToolsBtn.active {
+ background: linear-gradient(135deg, #38bdf8, #4f46e5) !important;
+ border-color: #ffffff !important;
+ color: #ffffff !important;
+ box-shadow: 0 0 22px rgba(56,189,248,0.65) !important;
+}
+
+/* Distinct Premium Accents for Bottom-Right Action Buttons */
+.extra.nitro-btn {
+ border-color: rgba(34,211,238,0.55);
+ color: #22d3ee;
+}
+.extra.nitro-btn.active {
+ background: linear-gradient(135deg, #38bdf8, #06b6d4);
+ color: #05080f;
+ box-shadow: 0 0 18px rgba(34,211,238,0.55);
+}
+#parkBtn {
+ border-color: rgba(52,211,153,0.50);
+ color: #6ee7b7;
+}
+#refuelBtn {
+ border-color: rgba(251,191,36,0.55);
+ color: #fcd34d;
+}
+#handbrakeBtn {
+ border-color: rgba(248,113,113,0.48);
+ color: #fca5a5;
+}
+#leftIndBtn, #rightIndBtn, #hornBtn, #lightBtn {
+ border-color: rgba(226,190,88,0.34);
+ color: #f7df94;
+}
+
+/* Tools Drawer Premium Container & Inner Tiles */
+#hudToolsDrawer {
+ background: linear-gradient(160deg, rgba(11,18,34,0.95), rgba(6,10,20,0.97)) !important;
+ border: 1.5px solid rgba(56,189,248,0.48) !important;
+ box-shadow: 0 16px 40px rgba(0,0,0,0.8), 0 0 24px rgba(56,189,248,0.14), inset 0 1px 0 rgba(255,255,255,0.10) !important;
+}
+#hudToolsDrawer .hud-action, #hudToolsDrawer .extra {
+ width: 38px; height: 38px; border-radius: 10px;
+}
+
+/* Clean 4x2 Extras Grid above Pedals */
+#extras {
+ right: max(10px,var(--sar));
+ bottom: calc(max(14px,var(--sab)) + clamp(114px,26vw,138px) * var(--ctrl-scale));
+ grid-template-columns: repeat(4, 38px);
+ gap: 6px;
+}
+.extra { width: 38px; height: 38px; border-radius: 11px; }
+.hud-action { width: 36px; height: 36px; border-radius: 10px; }
+#hudRight { gap: 6px; flex-wrap: nowrap; }
+
+/* Hide Unnecessary Clutter */
+#mobileHint, #autoSaveBadge, #driverHudChip, #distanceBox, #missionBox, #liveFpsBadge {
+ display: none !important;
+}
+
+/* Professional Desktop & Mobile Positioning (Zero Overlap) */
+#statsBox {
+ top: calc(max(8px,var(--sat)) + 74px) !important;
+ left: max(8px,var(--sal));
+ padding: 7px 10px;
+ border-radius: 12px;
+}
+#zoneSpeedLimitSign {
+ top: calc(max(8px,var(--sat)) + 196px) !important;
+ left: max(8px,var(--sal));
+ box-shadow: 0 4px 14px rgba(0,0,0,0.5);
+}
+#minimap {
+ top: calc(max(8px,var(--sat)) + 60px) !important;
+ right: max(8px,var(--sar));
+ border: 2px solid rgba(226,190,88,0.72);
+ box-shadow: 0 8px 24px rgba(0,0,0,0.72), 0 0 16px rgba(226,190,88,0.16);
+}
+#gpsNavStrip {
+ top: calc(max(8px,var(--sat)) + 98px) !important;
+ background: linear-gradient(135deg, rgba(10,24,20,0.88), rgba(8,18,16,0.90));
+ border-color: rgba(34,197,94,0.55);
+}
+#eventBanner {
+ top: calc(max(8px,var(--sat)) + 128px) !important;
+ border-radius: 999px;
+ padding: 5px 15px;
+}
+#toast {
+ top: 18%;
+ background: linear-gradient(145deg, rgba(14,20,32,0.92), rgba(8,12,20,0.94));
+ border: 1px solid rgba(226,190,88,0.52);
+ border-radius: 999px;
+ padding: 8px 18px;
+ font-size: 11px;
+ letter-spacing: 0.3px;
+ box-shadow: 0 10px 30px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.08);
+}
+
+@media(max-width:520px) and (orientation:portrait) {
+ #hudRight { flex-wrap: wrap; max-width: 114px; gap: 4px; }
+ .hud-action { width: 33px; height: 33px; border-radius: 9px; }
+ #hudToolsDrawer { top: calc(max(8px,var(--sat)) + 78px) !important; }
+ #minimap { top: calc(max(8px,var(--sat)) + 84px) !important; width: 78px; height: 78px; }
+ #statsBox { top: calc(max(8px,var(--sat)) + 84px) !important; }
+ #zoneSpeedLimitSign { top: calc(max(8px,var(--sat)) + 202px) !important; }
+ #gpsNavStrip { top: calc(max(8px,var(--sat)) + 98px) !important; max-width: 56vw; }
+ #eventBanner { top: calc(max(8px,var(--sat)) + 168px) !important; }
+ #extras {
+  right: max(6px,var(--sar));
+  bottom: calc(max(12px,var(--sab)) + clamp(104px,25vw,126px) * var(--ctrl-scale));
+  grid-template-columns: repeat(4, 34px);
+  gap: 5px;
+ }
+ .extra { width: 34px; height: 34px; border-radius: 9px; }
+}
 </style>
 </head>
 <body>
@@ -1502,7 +1679,7 @@ body.clean-hud #cleanHudBtn{background:rgba(16,185,129,0.22);border-color:#7ee0a
    <button class="hud-action" id="photoBtn" title="Photo Mode">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M3 9a2 2 0 0 1 2-2h.93a2 2 0 0 0 1.664-.89l.812-1.22A2 2 0 0 1 10.07 4h3.86a2 2 0 0 1 1.664.89l.812 1.22A2 2 0 0 0 18.07 7H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9z"/></svg>
    </button>
-   <button class="hud-action active" id="musicBtn" title="Background Music">
+   <button class="hud-action" id="musicBtn" title="Background Music">
     <svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
    </button>
    <button class="hud-action" id="cameraBtn" title="Camera View">
@@ -1653,7 +1830,7 @@ body.clean-hud #cleanHudBtn{background:rgba(16,185,129,0.22);border-color:#7ee0a
    </button>
   </div>
  </div>
- <button id="cleanHudBtn" title="Toggle Minimalist Pro HUD [U]">👁 CLEAN HUD [U]</button>
+ <button id="cleanHudBtn" class="hud-action" title="Toggle Minimalist Pro HUD [U]" style="position:static;border-radius:10px;padding:0;width:36px;height:36px;font-size:13px;">👁</button>
 <div id="mobileHint">STEER • PEDALS • [Q/E] SIGNAL • [H] HORN</div>
 </div>
 
@@ -2982,7 +3159,7 @@ let highBeam=false;
 let turnSignal=0; // -1 = left, 0 = off, 1 = right
 let turnSignalCancelDist=0;
 let hazard=false;
-let musicEnabled=true;
+let musicEnabled=false;
 let sfxVolume=0.85;
 let bgmVolume=0.30;
 let AUDIO_MIXER={
@@ -3304,7 +3481,7 @@ function loadSave(){
   fuel=THREE.MathUtils.clamp(finiteOr(d.fuel,100),0,100);
   damage=THREE.MathUtils.clamp(finiteOr(d.damage,0),0,100);
   cameraMode=clampInt(d.camera,0,3);
-  if(typeof d.music==="boolean")musicEnabled=d.music;
+  /* auto-music disabled on startup */
   if(typeof d.sfxVolume==="number")sfxVolume=THREE.MathUtils.clamp(d.sfxVolume,0,1);
   if(typeof d.bgmVolume==="number")bgmVolume=THREE.MathUtils.clamp(d.bgmVolume,0,1);
   if(d.audioMixer&&typeof d.audioMixer==="object"){
@@ -3694,7 +3871,7 @@ let glbReflectiveMats=[];
 function renderOnce(){
  if(rendererReady&&!webglContextLost&&renderer&&scene&&camera){
   if(renderer.shadowMap.enabled){
-   if(graphicsQuality==="high"){
+   if(graphicsQuality==="high"||graphicsQuality==="ultra"){
     renderer.shadowMap.needsUpdate=true;
    }else if(graphicsQuality==="medium"){
     shadowUpdateTick=(shadowUpdateTick+1)%2;
@@ -3803,15 +3980,15 @@ const sun=new THREE.DirectionalLight(0xffe9cc,2.65);
 sun.position.set(-100,140,80);
 sun.castShadow=true;
 sun.shadow.mapSize.set(2048,2048);
-sun.shadow.camera.left=-96;
-sun.shadow.camera.right=96;
-sun.shadow.camera.top=96;
-sun.shadow.camera.bottom=-96;
-sun.shadow.camera.near=15;
-sun.shadow.camera.far=440;
-sun.shadow.bias=-0.00022;
-sun.shadow.normalBias=0.025;
-sun.shadow.radius=1.8;
+sun.shadow.camera.left=-58;
+sun.shadow.camera.right=58;
+sun.shadow.camera.top=58;
+sun.shadow.camera.bottom=-58;
+sun.shadow.camera.near=12;
+sun.shadow.camera.far=320;
+sun.shadow.bias=-0.00018;
+sun.shadow.normalBias=0.018;
+sun.shadow.radius=1.5;
 scene.add(sun);
 scene.add(sun.target);
 
@@ -4750,7 +4927,7 @@ const M={
  lake:new THREE.MeshPhysicalMaterial({color:0x1b5c6e,roughness:0.16,metalness:0.08,clearcoat:0.68,clearcoatRoughness:0.12,map:waterTexture,normalMap:waterNormalTex,normalScale:new THREE.Vector2(0.38,0.38),envMapIntensity:1.15,transparent:true,opacity:0.92}),
  hillSlopeDark:new THREE.MeshStandardMaterial({color:0x254722,roughness:0.95,metalness:0.0,normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.5,0.5)}),
  hillRockCut:new THREE.MeshStandardMaterial({color:0x6b5c49,roughness:0.93,metalness:0.02,normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.6,0.6)}),
- sand:new THREE.MeshStandardMaterial({color:0xc49f66,roughness:0.95,metalness:0.0,normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.35,0.35)}),
+ sand:new THREE.MeshStandardMaterial({color:0xd2bc92,roughness:0.95,metalness:0.0,normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.35,0.35)}),
  railSteel:material(0x70777b,.32,.8),
  railSleeper:material(0x493a2c,.95),
  trainGreen:material(0x0b5d2b,.42,.25),
@@ -8637,7 +8814,7 @@ const BIOME_GROUND_COLORS={
  n1_highway:[0.48,0.62,0.34],
  river_agro_industrial:[0.48,0.58,0.34],
  tropical_wildlife_forest:[0.24,0.42,0.20],
- coastal_plain:[0.54,0.62,0.38],
+ coastal_plain:[0.64,0.62,0.46],
  coastal_resort_cbd:[0.72,0.66,0.48],
  marine_coast:[0.82,0.74,0.54]
 };
@@ -13552,6 +13729,10 @@ function triggerHornReaction(){
     if(freeLane!==undefined&&isLaneSafeForChange(car,freeLane,carOnFlyover,carM)){
      car.targetLaneOffset=freeLane;
      car.overtakeCooldown=6;
+    }else if(car.type==="RICKSHAW"||car.type==="CNG"||car.type==="LEGUNA"||car.type==="CYCLE"){
+     const shoulderPush=car.direction===-1?-0.85:0.85;
+     car.targetLaneOffset=THREE.MathUtils.clamp(car.homeLaneOffset+shoulderPush,-11.5,11.5);
+     car.overtakeCooldown=4;
     }
    }
   }
@@ -14432,10 +14613,16 @@ function updateCamera(dt){
   const targetLookY=hillSlope*0.45;
   smoothedCockpitLookX=THREE.MathUtils.lerp(smoothedCockpitLookX,targetLookX,1-Math.exp(-8*dt));
   smoothedCockpitLookY=THREE.MathUtils.lerp(smoothedCockpitLookY,targetLookY,1-Math.exp(-8*dt));
-  const localEye=new THREE.Vector3(cfgCam.seatX,cfgCam.seatY+0.36,cfgCam.seatZ+0.14);
+  const gBobZ=THREE.MathUtils.clamp(-(smoothLongG||0)*0.018,-0.04,0.05);
+  const gBobY=(suspCompression||0)*0.16;
+  const spdVib=(Math.abs(speed)>110?Math.sin(performance.now()*0.055)*0.004*speedRatio:0);
+  const shkX=(cameraShake>0.01?(Math.random()-0.5)*cameraShake*0.18:0);
+  const shkY=(cameraShake>0.01?(Math.random()-0.5)*cameraShake*0.14:0);
+  if(cameraShake>0)cameraShake=Math.max(0,cameraShake-dt*2.4);
+  const localEye=new THREE.Vector3(cfgCam.seatX+shkX,cfgCam.seatY+0.36+gBobY+spdVib+shkY,cfgCam.seatZ+0.14+gBobZ);
   const localTgt=new THREE.Vector3(
-   cfgCam.seatX+smoothedCockpitLookX,
-   cfgCam.seatY+0.36-2.4+smoothedCockpitLookY,
+   cfgCam.seatX+smoothedCockpitLookX+shkX*0.5,
+   cfgCam.seatY+0.36-2.4+smoothedCockpitLookY+gBobY*0.5+shkY*0.5,
    cfgCam.seatZ+0.14-26
   );
   vehicleBody.localToWorld(localEye);
@@ -16507,6 +16694,17 @@ function updatePlayerStep(dt,isFinalStep){
  }
 
 
+ if(isFinalStep&&damage>55&&!parked&&Math.random()<(damage>80?0.35:0.14)){
+  const sinDmg=Math.sin(carHeading),cosDmg=Math.cos(carHeading);
+  if(typeof spawnImpactParticles==="function"){
+   spawnImpactParticles(player.position.x-sinDmg*1.85,player.position.z-cosDmg*1.85,1,false);
+  }
+ }
+ if(isFinalStep&&damage>78&&headlights&&typeof headLamps!=="undefined"&&headLamps.length>0){
+  headLamps[0].visible=(Math.sin(performance.now()*0.045)>-0.25);
+ }else if(isFinalStep&&typeof headLamps!=="undefined"&&headLamps.length>0){
+  headLamps[0].visible=headlights;
+ }
  if(!parked&&fuel>0){
   if(accelerator&&Math.abs(speed)>1){
    const loadMult=0.85+0.35*throttleInput+(roadSlope>0.02?0.15:0);
@@ -17307,7 +17505,9 @@ function resetControls(){
  $("steering").classList.remove("steering-active");
 }
 
+const _SUPPRESSED_TOAST_RE = /^(HEADLIGHTS|HAZARD LIGHTS|🟡 YELLOW FOG|FOG LIGHTS|WIPERS |HANDBRAKE |HORN ACTIVATED|DIPPER FLASH|MUSIC |RADAR:|GEAR M|MODE:|HANDLING MODE|CLEAN PRO HUD|FULL HUD RESTORED|ASCENDING FLYOVER|ENTERING |CRUISE |📷 FILTER:|📍 TRIP A RESET|📊 PRO TELEMETRY|💾 )/i;
 function showToast(message){
+ if(typeof message==="string"&&_SUPPRESSED_TOAST_RE.test(message.trim()))return;
  const el=$("toast");
  el.textContent=message;
  el.classList.add("show");
@@ -19395,7 +19595,7 @@ vec3 cliffMix = mix(redLaterite, cliffRock, smoothstep(0.45, 0.85, strata * 0.6 
 float biomeSand = smoothstep(2.1, 2.9, uBiomeMode);
 float biomeForest = smoothstep(1.1, 1.9, uBiomeMode) * (1.0 - biomeSand);
 float rippleSand = sin(vUltraWorldPos.x * 1.8 + macroN * 3.0) * 0.5 + 0.5;
-vec3 coastalSandCol = vec3(0.78, 0.63, 0.38) * (0.90 + 0.12 * rippleSand);
+vec3 coastalSandCol = vec3(0.83, 0.75, 0.58) * (0.92 + 0.10 * rippleSand);
 float biomeRural = smoothstep(0.35, 0.95, uBiomeMode) * (1.0 - smoothstep(1.15, 1.85, uBiomeMode));
 vec2 warpedXZ = vUltraWorldPos.xz + vec2((macroN - 0.5) * 14.0, (detailN - 0.5) * 8.0);
 vec2 ruralCell = floor(warpedXZ * vec2(0.024, 0.018));
@@ -19458,6 +19658,7 @@ function enhanceWaterMaterialShader(mat) {
   shader.uniforms.uValleyFogDensity = u.uValleyFogDensity;
   shader.uniforms.uValleyFogBaseY = u.uValleyFogBaseY;
   shader.uniforms.uValleyFogColor = u.uValleyFogColor;
+  shader.uniforms.uNightFactor = u.uNightFactor;
 
   shader.vertexShader = shader.vertexShader
    .replace(
@@ -19493,6 +19694,7 @@ uniform vec3 uSkyZenith;
 uniform float uValleyFogDensity;
 uniform float uValleyFogBaseY;
 uniform vec3 uValleyFogColor;
+uniform float uNightFactor;
 varying vec3 vUltraWorldPos;`
    )
    .replace(
@@ -19501,14 +19703,13 @@ varying vec3 vUltraWorldPos;`
 vec3 viewDirW = normalize(cameraPosition - vUltraWorldPos);
 float fresnel = pow(1.0 - clamp(abs(viewDirW.y), 0.0, 1.0), 3.2);
 vec3 skyRefl = mix(uSkyHorizon, uSkyZenith, clamp(fresnel, 0.0, 1.0));
-float offshoreT = clamp(abs(vUltraWorldPos.x - cameraPosition.x) / 180.0, 0.0, 1.0);
-vec3 shallowBay = vec3(0.04, 0.38, 0.52);
-vec3 deepBay = vec3(0.02, 0.15, 0.32);
-vec3 bayBase = mix(shallowBay, deepBay, smoothstep(0.08, 0.85, offshoreT));
-diffuseColor.rgb = mix(diffuseColor.rgb, bayBase, 0.74);
+float waterVar = smoothstep(-0.75, 0.75, sin(vUltraWorldPos.x * 0.014 + vUltraWorldPos.z * 0.009) * 0.5 + cos(vUltraWorldPos.x * 0.006 - vUltraWorldPos.z * 0.016) * 0.5);
+vec3 shallowTint = diffuseColor.rgb * vec3(1.12, 1.24, 1.18);
+vec3 deepTint = diffuseColor.rgb * vec3(0.58, 0.74, 0.92);
+diffuseColor.rgb = mix(shallowTint, deepTint, waterVar * 0.55);
 float ripple = sin(vUltraWorldPos.x * 0.38 + uTime * 1.9) * cos(vUltraWorldPos.z * 0.32 - uTime * 1.4);
-float shimmer = pow(max(0.0, ripple), 8.0) * 0.12;
-diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, clamp(fresnel * 0.32, 0.04, 0.32)) + vec3(shimmer);`
+float shimmer = pow(max(0.0, ripple), 8.0) * 0.09 * (1.0 - uNightFactor * 0.75);
+diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, clamp(fresnel * 0.42, 0.05, 0.42)) + vec3(shimmer);`
    )
    .replace(
     "#include <fog_fragment>",
@@ -19770,13 +19971,20 @@ function updateUltraShadersAndBiomeIBL(dt) {
  // Height-Based Valley Mist in Mountain / Lake / Forest Zones
  const isHillOrLake = (area.zone === "kaptai" || area.zone === "ghagra_sitapahar" || area.zone === "rangamati" || area.zone === "chunati" || area.zone === "tigerpass" || activeBranch?.theme === "foys" || activeBranch?.theme === "kaptai_dam" || activeBranch?.theme === "bandarban");
  const fogWeatherBoost = (weather === "fog") ? 1.45 : ((weather === "rain" || weather === "heavy_rain") ? 1.15 : 0.85);
- const targetValleyDensity = isHillOrLake ? (0.72 * fogWeatherBoost) : (weather === "fog" ? 0.60 : 0.0);
+ const targetValleyDensity = isHillOrLake ? (0.72 * fogWeatherBoost) : (weather === "fog" ? 0.60 : (isCoastal ? 0.28 * fogWeatherBoost : 0.0));
  u.uValleyFogDensity.value = THREE.MathUtils.lerp(u.uValleyFogDensity.value, targetValleyDensity, Math.min(1, dt * 0.9));
  u.uValleyFogBaseY.value = THREE.MathUtils.lerp(u.uValleyFogBaseY.value, getBaseRoadY(distance), Math.min(1, dt * 1.5));
+ u.uNightFactor.value = (timeOfDay === "night") ? 1.0 : (timeOfDay === "evening" ? 0.35 : 0.0);
  if (scene && scene.background) {
   u.uValleyFogColor.value.copy(scene.background).lerp(_zoneColorTmp.setHex(timeOfDay === "night" ? 0x101c2e : 0xd8e6f2), 0.45);
   u.uSkyHorizon.value.copy(scene.background);
-  u.uSkyZenith.value.setHex(timeOfDay === "night" ? 0x040914 : (timeOfDay === "evening" ? 0x3b2c54 : 0x2464b0));
+  const isStormSky = (weather === "heavy_rain" || weather === "thunderstorm" || weather === "kalboishakhi");
+  if (timeOfDay === "night") u.uSkyZenith.value.setHex(0x040914);
+  else if (timeOfDay === "evening") u.uSkyZenith.value.setHex(isStormSky ? 0x2c2832 : 0x3b2c54);
+  else if (isStormSky) u.uSkyZenith.value.setHex(0x3a4654);
+  else if (weather === "cloudy") u.uSkyZenith.value.setHex(0x5d748a);
+  else if (weather === "fog") u.uSkyZenith.value.setHex(0x9fb2c2);
+  else u.uSkyZenith.value.setHex(0x2464b0);
  }
 
  // Update GPU Biome Mode & 4-Way Distant Horizon Silhouette
@@ -19792,7 +20000,7 @@ function updateUltraShadersAndBiomeIBL(dt) {
   const cg = window.colorGradePass.uniforms;
   const lerpK = Math.min(1, dt * 1.4);
   let tR = 1.0, tG = 1.0, tB = 1.0, tSat = 1.14, tCon = 1.03;
-  if (isCoastal) { tR = 1.01; tG = 1.01; tB = 1.02; tSat = 1.18; tCon = 1.03; }
+  if (isCoastal) { tR = 1.00; tG = 1.00; tB = 1.00; tSat = 1.07; tCon = 1.03; }
   else if (isLakeZone) { tR = 0.97; tG = 1.01; tB = 1.03; tSat = 1.09; tCon = 1.07; }
   else if (isHillOrLake) { tR = 0.97; tG = 1.02; tB = 0.99; tSat = 1.06; tCon = 1.08; }
   else if (isRuralOrFoot) { tR = 1.00; tG = 1.02; tB = 0.98; tSat = 1.16; tCon = 1.03; }
@@ -19909,11 +20117,11 @@ function ensureBiomeHorizonBackdrop() {
  g.add(ruralRing);
 
  // 4. Open Bay of Bengal Distant Ocean Band
- const seaMatFar = new THREE.MeshBasicMaterial({ color: 0x0d4368, transparent: true, opacity: 0.78, fog: true, side: THREE.DoubleSide });
+ const seaMatFar = new THREE.MeshBasicMaterial({ color: 0x1b6d8a, transparent: false, opacity: 1.0, fog: true, side: THREE.DoubleSide });
  protectedMats.add(seaMatFar);
  const seaRing = new THREE.Mesh(new THREE.RingGeometry(340, 1180, 36), seaMatFar);
  seaRing.rotation.x = -Math.PI / 2;
- seaRing.position.y = -4.2;
+ seaRing.position.y = -1.2;
  seaRing.visible = false;
  g.add(seaRing);
 
@@ -19946,19 +20154,19 @@ function updateBiomeHorizonBackdrop(isCoastal, isHillOrLake, isRuralOrFoot) {
   BIOME_HORIZON.hillMatFar.color.setHex(0x111d28);
   BIOME_HORIZON.cityMatFar.color.setHex(0x101722);
   BIOME_HORIZON.ruralMatFar.color.setHex(0x0b1510);
-  BIOME_HORIZON.seaMatFar.color.setHex(0x091d2e);
+  if (M && M.lake) BIOME_HORIZON.seaMatFar.color.copy(M.lake.color).multiplyScalar(0.78); else BIOME_HORIZON.seaMatFar.color.setHex(0x091d2e);
  } else if (timeOfDay === "evening") {
   BIOME_HORIZON.hillMatNear.color.setHex(0x2a312c);
   BIOME_HORIZON.hillMatFar.color.setHex(0x63484c);
   BIOME_HORIZON.cityMatFar.color.setHex(0x4c3d46);
   BIOME_HORIZON.ruralMatFar.color.setHex(0x3a402a);
-  BIOME_HORIZON.seaMatFar.color.setHex(0x463f4e);
+  if (M && M.lake) BIOME_HORIZON.seaMatFar.color.copy(M.lake.color).lerp(_zoneColorTmp.setHex(0x463f4e), 0.35); else BIOME_HORIZON.seaMatFar.color.setHex(0x463f4e);
  } else {
   BIOME_HORIZON.hillMatNear.color.setHex(0x264433);
   BIOME_HORIZON.hillMatFar.color.setHex(0x456372);
   BIOME_HORIZON.cityMatFar.color.setHex(0x3b4654);
   BIOME_HORIZON.ruralMatFar.color.setHex(0x2e4a2b);
-  BIOME_HORIZON.seaMatFar.color.setHex(0x0d4368);
+  if (M && M.lake) BIOME_HORIZON.seaMatFar.color.copy(M.lake.color).lerp(ULTRA_SHADERS.uniforms.uSkyHorizon.value, 0.22); else BIOME_HORIZON.seaMatFar.color.setHex(0x0d4368);
  }
 }
 
@@ -20029,6 +20237,11 @@ function updateEndToEndRealism(dt) {
   if (scene.fog instanceof THREE.FogExp2) {
    scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, 0.0038, Math.min(1, dt * 5));
   }
+  if (typeof engineFilter !== "undefined" && engineFilter && typeof audioContext !== "undefined" && audioContext) {
+   engineFilter.Q.setTargetAtTime(4.2, audioContext.currentTime, 0.12);
+  }
+ } else if (typeof engineFilter !== "undefined" && engineFilter && typeof audioContext !== "undefined" && audioContext) {
+  engineFilter.Q.setTargetAtTime(1.2, audioContext.currentTime, 0.15);
  }
 
  // 3. Camera G-Force Horizon Lean is now unified inside updateCamera() after lookAt()
@@ -35517,14 +35730,16 @@ ULTRA_ENGINE.getSystemSummary = function() {
  const secondaryIds = [
   "codexHudBtn", "careerRankBtn", "serviceGarageBtn", "zoneExplorerBtn",
   "careerAppBtn", "proTelemetryBtn", "logbookHudBtn", "quickEnvBtn",
-  "weatherRadarHudBtn", "musicBtn"
+  "weatherRadarHudBtn", "musicBtn", "photoBtn",
+  "hazardBtn", "fogLightBtn", "wiperBtn", "cruiseBtn",
+  "carWashBtn", "teaBreakBtn", "resetCarBtn", "cleanHudBtn"
  ];
 
  const drawer = document.createElement("div");
  drawer.id = "hudToolsDrawer";
  drawer.className = "hud-box hidden";
  drawer.style.cssText =
-  "position:absolute;top:calc(max(8px,var(--sat)) + 44px);right:max(8px,var(--sar));z-index:28;display:grid;grid-template-columns:repeat(5,36px);gap:6px;padding:8px;background:rgba(10,13,19,0.96);border:1px solid var(--gold);border-radius:12px;pointer-events:auto;";
+  "position:absolute;top:calc(max(8px,var(--sat)) + 50px);right:max(8px,var(--sar));z-index:28;display:grid;grid-template-columns:repeat(4,38px);gap:7px;padding:10px;border-radius:14px;pointer-events:auto;";
  hud.appendChild(drawer);
 
  const btn = document.createElement("button");
@@ -36313,7 +36528,7 @@ registerFrameTicker(updateZoneLivingSoundscape);
   metalness: 0.0
  });
  const matWetSand = new THREE.MeshStandardMaterial({
-  color: 0x9b8662,
+  color: 0xb49f79,
   roughness: 0.18,
   metalness: 0.08
  });
@@ -37311,7 +37526,7 @@ registerFrameTicker(updateZoneLivingSoundscape);
   P6_ASSETS.geos.drySandStrip.rotateX(-Math.PI * 0.5);
 
   const drySandTex = getCachedCanvasTexture("p6-dry-sand", 256, 256, (ctx) => {
-   ctx.fillStyle = "#dec9a1"; ctx.fillRect(0, 0, 256, 256);
+   ctx.fillStyle = "#d8c39b"; ctx.fillRect(0, 0, 256, 256);
    for (let i = 0; i < 650; i++) {
     const x = (i * 47) % 256, y = (i * 73) % 256;
     ctx.fillStyle = i % 3 === 0 ? "rgba(182, 152, 112, 0.35)" : "rgba(242, 228, 198, 0.35)";
@@ -38046,7 +38261,7 @@ boot();
  const btn = document.getElementById("cleanHudBtn");
  function toggleCleanHud() {
   const active = document.body.classList.toggle("clean-hud");
-  if (btn) btn.textContent = active ? "👁 FULL HUD [U]" : "👁 CLEAN HUD [U]";
+  if (btn) btn.classList.toggle("active", active);
   if (typeof showToast === "function") {
    showToast(active ? "CLEAN PRO HUD ENABLED [U]" : "FULL HUD RESTORED [U]");
   }
@@ -38062,5 +38277,3 @@ boot();
 </script>
 </body>
  </html>
-
-```
