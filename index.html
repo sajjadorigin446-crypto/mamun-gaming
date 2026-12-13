@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -3050,6 +3051,7 @@ let activeBranch=null;
 let branchSteerPrompted=null;
 let carDirt=0;
 let manualWiper=false;
+let wipersOn=false;
 let minimapRotate=false;
 let cargoStability=100;
 let triggeredRangamatiEnd=false;
@@ -3440,7 +3442,8 @@ function loadSave(){
   if(typeof d.minimapRotate==="boolean")minimapRotate=d.minimapRotate;
   if(Array.isArray(d.unlockedAchievements))unlockedAchievements=new Set(d.unlockedAchievements);
   if(Array.isArray(d.discoveredZones)){
-   d.discoveredZones.forEach(z=>discoveredZones.add(z));
+   discoveredZones.clear();
+   d.discoveredZones.forEach(z=>{if(typeof z==="string")discoveredZones.add(z);});
    if(discoveredZones.has("rangamati")&&!discoveredZones.has("ghagra_sitapahar")){
     const savedDist=Number.isFinite(Number(d.distance))?Number(d.distance):0;
     const savedTotal=Number.isFinite(Number(d.totalDistance))?Number(d.totalDistance):0;
@@ -3491,6 +3494,7 @@ function loadSave(){
     if(typeof d.audioMixer[k]==="number")AUDIO_MIXER[k]=THREE.MathUtils.clamp(d.audioMixer[k],0,1);
    }
    if(typeof d.audioMixer.muted==="boolean")AUDIO_MIXER.muted=d.audioMixer.muted;
+   if(typeof applyAudioMixer==="function")applyAudioMixer();
   }
   if(Number.isInteger(d.gpsDestinationIndex)&&d.gpsDestinationIndex>=0&&d.gpsDestinationIndex<locations.length+BRANCH_ROUTES.length){
    gpsDestinationIndex=d.gpsDestinationIndex;
@@ -3754,6 +3758,7 @@ try{
  console.error("WebGL/Renderer initialization failed:",err);
 }
 function syncRendererResolution(dprCap=1.5){
+ if(typeof _mirrorRectCache!=="undefined")_mirrorRectCache=null;
  if(!rendererReady||!renderer)return;
  const targetDpr=Math.max(0.85,Math.min(devicePixelRatio||1,dprCap));
  camera.aspect=innerWidth/innerHeight;
@@ -3906,7 +3911,7 @@ function renderOnce(){
   if(use3DMirror||show2DMirror){
    mirrorRenderTick=(mirrorRenderTick+1)%3;
    const ang=player.rotation.y;
-   const targetRearFar=graphicsQuality==="low"?110:(graphicsQuality==="medium"?150:(graphicsQuality==="high"?190:240));
+   const targetRearFar=graphicsQuality==="low"?85:(graphicsQuality==="medium"?110:(graphicsQuality==="high"?135:165));
    if(use3DMirror){
     if(mirrorRenderTick===0){
      if(Math.abs(rearCamera.aspect-2.8)>0.01||rearCamera.far!==targetRearFar){
@@ -10720,7 +10725,7 @@ function createRoadChunk(index){
  // 3. Normal-Vector Aligned Roadside Buildings, Trees, Hills & Landmarks (ZERO road/building overlap!)
  for(const side of [-1,1]){
   for(let i=0;i<6;i++){
-   const localZ=-CONFIG.CHUNK_LENGTH/2+18+i*35;
+   const localZ=-18-i*35;
    const worldZ=center+localZ;
    const worldM=Math.max(0,-worldZ);
    if(isIntersectionAt(worldM)||isSpecialZoneAt(worldM))continue;
@@ -10896,7 +10901,7 @@ function createRoadChunk(index){
        }
       }
      }
-     const midLocalZ=localZ+17.5;
+     const midLocalZ=localZ-17.5;
      const midWorldM=Math.max(0,-(center+midLocalZ));
      if(isUrbanMetroZoneAt(midWorldM)&&!isIntersectionAt(midWorldM)&&!isSpecialZoneAt(midWorldM)&&seeded(index*71+i*19+side)>0.22){
       const mf=getRoadFrame(midWorldM);
@@ -10950,7 +10955,7 @@ function createRoadChunk(index){
   }
 
   if(seeded(index*7+side)>.38){
-   const bbLocalZ=-CONFIG.CHUNK_LENGTH/2+65+side*45;
+   const bbLocalZ=-112-side*45;
    const bbWorldZ=center+bbLocalZ;
    const bbWorldM=Math.max(0,-bbWorldZ);
    const bbArea=getArea(bbWorldM);
@@ -10968,7 +10973,7 @@ function createRoadChunk(index){
 
  // 4. Streetlights
  for(let i=0;i<4;i++){
-  const localZ=-CONFIG.CHUNK_LENGTH/2+26+i*52;
+  const localZ=-26-i*52;
   const worldZ=center+localZ;
   const worldM=Math.max(0,-worldZ);
   const nearBranchMouth=BRANCH_ROUTES.some(br=>(worldM>=br.entryM-12&&worldM<=br.entryM+70)||(worldM>=br.exitM-70&&worldM<=br.exitM+12));
@@ -12851,7 +12856,10 @@ function clearTraffic(){
  for(const c of traffic)if(c&&c.group)disposeGroup(c.group);
  traffic=[];
  if(typeof clearUltraTrafficPools==="function")clearUltraTrafficPools();
- if(typeof pursuitUnits!=="undefined")pursuitUnits.length=0;
+ if(typeof pursuitUnits!=="undefined"){
+  for(const pu of pursuitUnits){if(pu&&pu.group&&pu.group.parent)disposeGroup(pu.group);}
+  pursuitUnits.length=0;
+ }
  if(typeof crossTrafficPool!=="undefined"){
   for(const ct of crossTrafficPool){if(ct.group&&ct.group.parent)disposeGroup(ct.group);}
   crossTrafficPool.length=0;
@@ -13433,7 +13441,9 @@ function updateTraffic(dt){
     const newM=Math.max(0,-newZ);
     const spawnOnFly=Boolean(car.useFlyover&&getFlyoverDeckY(newM)>0.5);
     // Re-pick vehicle type if crossing into incompatible highway/mountain zones (Phase 06-B/C)
-    const needsZoneSwap=(newM>54000&&(car.type==="RICKSHAW"||car.type==="TOMTOM"));
+    const _newZoneEnv=(typeof getZoneEnvironment==="function")?getZoneEnvironment(newM):null;
+    const _newWeights=_newZoneEnv&&_newZoneEnv.trafficWeights;
+    const needsZoneSwap=(_newWeights?!(_newWeights[car.type]>0):(newM>54000&&(car.type==="RICKSHAW"||car.type==="TOMTOM")));
     if(needsZoneSwap&&typeof pickZoneTrafficType==="function"){
      const nextType=pickZoneTrafficType(newM);
      const nextLane=pickPreferredLane(nextType,car.direction,spawnOnFly,newM);
@@ -16138,7 +16148,11 @@ function updatePlayerStep(dt,isFinalStep){
   }
  }
 
- nitroActive=false;const topSpeedBoost=1.0;
+ if(nitroActive&&(nitro<=0||parked||gear!=="D"||fuel<=0||damage>=100)){
+  nitroActive=false;
+  if($("nitroBtn"))$("nitroBtn").classList.remove("active");
+ }
+ const topSpeedBoost=nitroActive?1.16:1.0;
  const MANUAL_GEAR_CAP=[0,0.22,0.40,0.58,0.76,0.91,1.0];
  const manualCapMult=(gear==="D"&&transmissionMode==="manual")?(MANUAL_GEAR_CAP[manualGear]||1.0):1.0;
  const maxSpeed=gear==="R"?
@@ -16210,7 +16224,7 @@ function updatePlayerStep(dt,isFinalStep){
      engineStallTimer=1.5;
      speed*=0.6;
      playBumpThumpSound(0.9);
-     showToast("⚠️ ENGINE STALLED! DOWNSHIFT TO 1ST GEAR [Q]");
+     showToast("⚠️ ENGINE STALLED! DOWNSHIFT TO 1ST GEAR [[]");
     }
     const gearTorque=(0.42+gearRatio*0.42)*lugPenalty;
     const rpmNorm=THREE.MathUtils.clamp((engineRPM-750)/6400,0,1);
@@ -17000,7 +17014,7 @@ function updatePlayerStep(dt,isFinalStep){
    const rNorm=THREE.MathUtils.clamp((engineRPM-700)/7100,0,1);
    cockpitRpmNeedle.rotation.z=2.1-rNorm*4.2;
   }
-  const wipersOn=showCockpit&&(manualWiper||weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm");
+  wipersOn=showCockpit&&(manualWiper||weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm"||weather==="kalboishakhi");
   if(wiperLeftPivot&&wiperRightPivot){
    wiperLeftPivot.visible=showCockpit;
    wiperRightPivot.visible=showCockpit;
@@ -17581,7 +17595,7 @@ function applyGraphics(){
 
  const shadowsOn=graphicsQuality!=="low";
  renderer.shadowMap.enabled=shadowsOn;
- renderer.shadowMap.autoUpdate=(graphicsQuality==="ultra");
+ renderer.shadowMap.autoUpdate=false;
  if(shadowsOn)renderer.shadowMap.needsUpdate=true;
  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
  sun.castShadow=shadowsOn&&(timeOfDay!=="night");
@@ -17614,7 +17628,7 @@ function applyGraphics(){
   bloomPass.threshold=0.94;
  }
  if(window.colorGradePass){
-  window.colorGradePass.enabled=(graphicsQuality==="high"||graphicsQuality==="ultra");
+  window.colorGradePass.enabled=(graphicsQuality==="ultra");
  }
  createRain();
 }
@@ -17719,7 +17733,7 @@ function triggerGameOver(title,reason){
  $("resultTitle").textContent=title;
  $("resultTitle").style.color="var(--danger)";
  $("resultSubtitle").textContent=reason;
- $("resultContinueBtn").textContent="CONTINUE DRIVING";
+ $("resultContinueBtn").textContent=(damage>=100)?(coins>=350?"CALL TOW TRUCK & REPAIR (-350 BDT)":"FREE EMERGENCY TOW (-0 BDT)"):"CONTINUE DRIVING";
  $("resultDetails").innerHTML=`
   <div class="info-row"><span>DRIVER</span><span>${characters[selectedCharacter].name}</span></div>
   <div class="info-row"><span>LOCATION</span><span>${getArea(distance).name}</span></div>
@@ -18643,7 +18657,15 @@ steeringElement.addEventListener("lostpointercapture",releaseSteering);
 window.addEventListener("pointerup",e=>{if(steeringPointer===e.pointerId)releaseSteering(e);});
 window.addEventListener("pointercancel",e=>{if(steeringPointer===e.pointerId)releaseSteering(e);});
 
+function isTextInputFocused(e){
+ const t=e&&e.target;
+ if(!t)return false;
+ if(t.isContentEditable)return true;
+ const tag=t.tagName;
+ return tag==="INPUT"||tag==="SELECT"||tag==="TEXTAREA";
+}
 window.addEventListener("keydown",e=>{
+ if(isTextInputFocused(e)&&e.key!=="Escape")return;
  const key=e.key.toLowerCase();
  if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(key))e.preventDefault();
  if(e.repeat)return;
@@ -19490,926 +19512,6 @@ function showBootRecoveryUI(err){
   $("bootRetryBtn").addEventListener("click",()=>{
    recBox.remove();
    
-/* =========================================================================
-   MODULE 44: MASTERCLASS ULTRA-REALISTIC SHADERS & ZONE ENVIRONMENT PACK
-   - GPU Procedural Road Puddle & Tire-Track Wear Shader (onBeforeCompile)
-   - GPU Terrain Slope/Height Splatting (Red Laterite Clay + Rock) & Valley Mist
-   - GPU Animated Ocean/Lake/River Wave & Fresnel Sky Reflection Shader
-   - GPU Vertex Wind-Sway for All Foliage, Palms & Grass Blades
-   - Zone-Specific Shoulder Micro-Geometry (shoulderType) & Biome IBL Sync
-   ========================================================================= */
-
-const ULTRA_SHADERS = {
- uniforms: {
-  uTime: { value: 0.0 },
-  uWetness: { value: 0.0 },
-  uWindStrength: { value: 0.40 },
-  uValleyFogDensity: { value: 0.0 },
-  uValleyFogBaseY: { value: 0.0 },
-  uValleyFogColor: { value: new THREE.Color(0xc8d8e8) },
-  uWaveAmp: { value: 0.14 },
-  uSkyHorizon: { value: new THREE.Color(0x9bc5e8) },
-  uSkyZenith: { value: new THREE.Color(0x2e6fb8) },
-  uNightFactor: { value: 0.0 },
-  uBiomeMode: { value: 0.0 } // 0 = urban, 1 = rural/foothill, 2 = hill/forest, 3 = coastal
- },
- patched: false,
- lastBiomeCategory: ""
-};
-
-function injectWorldPosVertex(shader) {
- shader.vertexShader = shader.vertexShader
-  .replace(
-   "#include <common>",
-   `#include <common>
-varying vec3 vUltraWorldPos;`
-  )
-  .replace(
-   "#include <project_vertex>",
-   `vec4 ultraWp = vec4(transformed, 1.0);
-#ifdef USE_INSTANCING
- ultraWp = instanceMatrix * ultraWp;
-#endif
-ultraWp = modelMatrix * ultraWp;
-vUltraWorldPos = ultraWp.xyz;
-#include <project_vertex>`
-  );
-}
-
-function enhanceRoadMaterialShader(mat, isRoadDeck) {
- if (!mat || mat.userData.ultraRoadPatched) return;
- mat.userData.ultraRoadPatched = true;
- const u = ULTRA_SHADERS.uniforms;
- mat.customProgramCacheKey = () => isRoadDeck ? "ultra_road_deck_v2" : "ultra_road_base_v2";
- mat.onBeforeCompile = (shader) => {
-  shader.uniforms.uTime = u.uTime;
-  shader.uniforms.uWetness = u.uWetness;
-  shader.uniforms.uNightFactor = u.uNightFactor;
-  shader.uniforms.uSkyHorizon = u.uSkyHorizon;
-  shader.uniforms.uSkyZenith = u.uSkyZenith;
-  injectWorldPosVertex(shader);
-  if (isRoadDeck) {
-   shader.vertexShader = shader.vertexShader
-    .replace(
-     "#include <common>",
-     `#include <common>
-attribute vec4 aRoadProfile;
-attribute vec2 aRoadMeta;
-varying vec4 vRoadProfile;
-varying vec2 vRoadMeta;`
-    )
-    .replace(
-     "#include <project_vertex>",
-     `vRoadProfile = aRoadProfile;
-vRoadMeta = aRoadMeta;
-#include <project_vertex>`
-    );
-  }
-
-  shader.fragmentShader = shader.fragmentShader
-   .replace(
-    "#include <common>",
-    `#include <common>
-uniform float uTime;
-uniform float uWetness;
-uniform float uNightFactor;
-uniform vec3 uSkyHorizon;
-uniform vec3 uSkyZenith;
-varying vec3 vUltraWorldPos;
-${isRoadDeck ? "varying vec4 vRoadProfile; varying vec2 vRoadMeta;" : ""}
-float ultraHash21(vec2 p) {
- p = fract(p * vec2(123.34, 456.21));
- p += dot(p, p + 45.32);
- return fract(p.x * p.y);
-}
-float ultraNoise2D(vec2 p) {
- vec2 i = floor(p);
- vec2 f = fract(p);
- f = f * f * (3.0 - 2.0 * f);
- float a = ultraHash21(i);
- float b = ultraHash21(i + vec2(1.0, 0.0));
- float c = ultraHash21(i + vec2(0.0, 1.0));
- float d = ultraHash21(i + vec2(1.0, 1.0));
- return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-}`
-   )
-   .replace(
-    "#include <color_fragment>",
-    `#include <color_fragment>
-float roadN1 = ultraNoise2D(vUltraWorldPos.xz * 0.045);
-float roadN2 = ultraNoise2D(vUltraWorldPos.xz * 0.16);
-float roadDistFade = smoothstep(42.0, 5.0, length(vViewPosition));
-float coarseAggregate = mix(0.5, ultraNoise2D(vUltraWorldPos.xz * 2.2), roadDistFade);
-float microGrain = (ultraNoise2D(vUltraWorldPos.xz * 1.4) - 0.5) * 0.022 * roadDistFade;
-${isRoadDeck ? `
-float laneEdge = smoothstep(0.62, 0.98, abs(vRoadMeta.y));
-float tireWear = smoothstep(0.18, 0.52, abs(vRoadMeta.y)) * (1.0 - smoothstep(0.55, 0.85, abs(vRoadMeta.y)));
-// A. Urban Chattogram: dense dark asphalt + subtle tire polish
-vec3 urbanMod = vec3(0.96 - tireWear * 0.08 + microGrain);
-// B. Rural Bangladesh: weathered sun-bleached bitumen + dusty shoulder edge
-vec3 ruralDust = mix(vec3(1.04, 1.00, 0.94), vec3(1.18, 1.08, 0.90), laneEdge * (0.45 + 0.55 * roadN2));
-// C. Hill Roads: coarse chip-seal + laterite red-earth edge dusting
-vec3 hillMod = mix(vec3(0.98 + (coarseAggregate - 0.5) * 0.14), vec3(1.22, 0.92, 0.78), laneEdge * (0.4 + 0.6 * roadN1));
-// D. Coastal Roads: salt-bleached grey + wind-blown sand edge drift
-vec3 coastMod = mix(vec3(1.08, 1.07, 1.03), vec3(1.30, 1.22, 1.02), laneEdge * smoothstep(0.42, 0.82, roadN2));
-vec3 profileMod = urbanMod * vRoadProfile.x + ruralDust * vRoadProfile.y + hillMod * vRoadProfile.z + coastMod * vRoadProfile.w;
-// E. Bridge & Elevated Expansion Joints every 18m
-float bridgeJoint = smoothstep(0.965, 0.998, 1.0 - abs(fract(vUltraWorldPos.z * 0.0555) - 0.5) * 2.0) * vRoadMeta.x;
-profileMod = mix(profileMod, vec3(0.72), bridgeJoint * 0.45);
-diffuseColor.rgb *= profileMod;
-` : `diffuseColor.rgb *= (1.0 + microGrain);`}
-float puddleField = roadN1 * 0.72 + roadN2 * 0.28;
-float puddleMask = smoothstep(0.54, 0.67, puddleField) * uWetness;
-vec3 rViewDir = normalize(cameraPosition - vUltraWorldPos);
-float rFresnel = pow(1.0 - clamp(abs(rViewDir.y), 0.0, 1.0), 3.0);
-vec3 puddleSkyRefl = mix(uSkyHorizon, uSkyZenith, clamp(rFresnel * 0.75, 0.0, 1.0));
-diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.48, puddleMask * 0.85);
-diffuseColor.rgb = mix(diffuseColor.rgb, puddleSkyRefl, puddleMask * clamp(rFresnel * 0.58 + 0.08, 0.0, 0.62));
-float mineralGlint = pow(coarseAggregate, 6.0) * 0.022 * roadDistFade * (1.0 - puddleMask);
-diffuseColor.rgb += vec3(mineralGlint);
-float streakX = sin(vUltraWorldPos.x * 1.45) * 0.5 + 0.5;
-float streakZ = ultraNoise2D(vec2(vUltraWorldPos.x * 0.25, vUltraWorldPos.z * 0.045 + uTime * 0.12));
-float neonGlint = smoothstep(0.66, 0.95, streakX * streakZ) * uWetness * uNightFactor;
-vec3 lampReflCol = mix(vec3(1.0, 0.72, 0.28), vec3(0.45, 0.82, 1.0), step(0.55, ultraNoise2D(vUltraWorldPos.xz * 0.08)));
-diffuseColor.rgb += lampReflCol * neonGlint * 0.48;
-float streetCycle = abs(fract(vUltraWorldPos.z / 44.0) - 0.5) * 2.0;
-float streetSpread = smoothstep(1.0, 0.08, streetCycle) * uNightFactor;
-float wetStreak = smoothstep(0.55, 0.98, 1.0 - streetCycle) * uWetness * uNightFactor;
-diffuseColor.rgb += vec3(0.11, 0.085, 0.055) * streetSpread + vec3(0.22, 0.16, 0.09) * wetStreak;`
-   )
-   .replace(
-    "#include <roughnessmap_fragment>",
-    `#include <roughnessmap_fragment>
-float rN1 = ultraNoise2D(vUltraWorldPos.xz * 0.065);
-float rN2 = ultraNoise2D(vUltraWorldPos.xz * 0.24);
-float rPuddle = smoothstep(0.56, 0.68, rN1 * 0.72 + rN2 * 0.28) * uWetness;
-float rippleCell = length(fract(vUltraWorldPos.xz * 0.85) - 0.5);
-float rippleRing = sin(rippleCell * 28.0 - uTime * 9.5) * smoothstep(0.45, 0.05, rippleCell) * step(0.35, uWetness);
-float baseRough = roughnessFactor;
-${isRoadDeck ? `baseRough = clamp(baseRough + vRoadProfile.z * 0.07 + vRoadProfile.y * 0.04 - vRoadProfile.x * 0.03, 0.45, 0.98);` : ""}
-float dampRough = mix(baseRough, 0.34, uWetness * 0.85);
-roughnessFactor = mix(dampRough, clamp(0.035 + rippleRing * 0.045, 0.02, 0.12), rPuddle);`
-   );
- };
- mat.needsUpdate = true;
-}
-
-function enhanceUrbanApronShader(mat) {
- if (!mat || mat.userData.ultraUrbanApronPatched) return;
- mat.userData.ultraUrbanApronPatched = true;
- const u = ULTRA_SHADERS.uniforms;
- mat.customProgramCacheKey = () => "ultra_urban_apron_v1";
- mat.onBeforeCompile = (shader) => {
-  shader.uniforms.uWetness = u.uWetness;
-  shader.vertexShader = shader.vertexShader
-   .replace("#include <common>", `#include <common>
-varying vec3 vUrbanWorldPos;
-varying float vUrbanNormalY;`)
-   .replace("#include <project_vertex>", `vec4 urbanWp = vec4(transformed, 1.0);
-#ifdef USE_INSTANCING
- urbanWp = instanceMatrix * urbanWp;
-#endif
-urbanWp = modelMatrix * urbanWp;
-vUrbanWorldPos = urbanWp.xyz;
-vUrbanNormalY = normalize(mat3(modelMatrix) * objectNormal).y;
-#include <project_vertex>`);
-  shader.fragmentShader = shader.fragmentShader
-   .replace("#include <common>", `#include <common>
-uniform float uWetness;
-varying vec3 vUrbanWorldPos;
-varying float vUrbanNormalY;
-float uUHash(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.2);return fract(p.x*p.y);}
-float uUNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(uUHash(i),uUHash(i+vec2(1,0)),f.x),mix(uUHash(i+vec2(0,1)),uUHash(i+vec2(1,1)),f.x),f.y);}`)
-   .replace("#include <color_fragment>", `#include <color_fragment>
-float uMacro = uUNoise(vUrbanWorldPos.xz * 0.04);
-float uFine = uUNoise(vUrbanWorldPos.xz * 0.35);
-float alleyCycle = abs(fract(vUrbanWorldPos.z / 44.0) - 0.5) * 44.0;
-float alleyMask = 1.0 - smoothstep(2.0, 3.6, alleyCycle);
-vec3 asphaltAlley = vec3(0.20, 0.21, 0.23) * (0.88 + 0.22 * uFine);
-vec2 slabFrac = fract(vUrbanWorldPos.xz * 0.25);
-float slabJoint = 1.0 - smoothstep(0.015, 0.045, min(min(slabFrac.x, 1.0 - slabFrac.x), min(slabFrac.y, 1.0 - slabFrac.y)));
-float slopeHill = smoothstep(0.84, 0.54, abs(vUrbanNormalY));
-vec3 hillLaterite = mix(vec3(0.42, 0.26, 0.16), vec3(0.24, 0.36, 0.18), uMacro);
-diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.80, slabJoint * 0.45 * (1.0 - slopeHill));
-diffuseColor.rgb = mix(diffuseColor.rgb, asphaltAlley, alleyMask * 0.72 * (1.0 - slopeHill));
-diffuseColor.rgb = mix(diffuseColor.rgb, hillLaterite, slopeHill * 0.85);
-diffuseColor.rgb *= mix(1.0, 0.66, uWetness * 0.85);`);
- };
-}
-
-function enhanceTerrainMaterialShader(mat, applySlopeSplat, isHillOnly = false) {
- if (!mat || mat.userData.ultraTerrainPatched) return;
- mat.userData.ultraTerrainPatched = true;
- const u = ULTRA_SHADERS.uniforms;
- mat.customProgramCacheKey = () => (applySlopeSplat ? (isHillOnly ? "ultra_terrain_hill_v2" : "ultra_terrain_splat_v2") : "ultra_terrain_mist_v1");
- mat.onBeforeCompile = (shader) => {
-  shader.uniforms.uValleyFogDensity = u.uValleyFogDensity;
-  shader.uniforms.uValleyFogBaseY = u.uValleyFogBaseY;
-  shader.uniforms.uValleyFogColor = u.uValleyFogColor;
-
-  shader.vertexShader = shader.vertexShader
-   .replace(
-    "#include <common>",
-    `#include <common>
-varying vec3 vUltraWorldPos;
-varying float vUltraNormalY;`
-   )
-   .replace(
-    "#include <project_vertex>",
-    `vec4 ultraWp = vec4(transformed, 1.0);
-#ifdef USE_INSTANCING
- ultraWp = instanceMatrix * ultraWp;
-#endif
-ultraWp = modelMatrix * ultraWp;
-vUltraWorldPos = ultraWp.xyz;
-vUltraNormalY = normalize(mat3(modelMatrix) * objectNormal).y;
-#include <project_vertex>`
-   );
-
-  shader.uniforms.uBiomeMode = u.uBiomeMode;
-  shader.uniforms.uWetness = u.uWetness;
-  let frag = shader.fragmentShader.replace(
-   "#include <common>",
-   `#include <common>
-uniform float uValleyFogDensity;
-uniform float uValleyFogBaseY;
-uniform vec3 uValleyFogColor;
-uniform float uBiomeMode;
-uniform float uWetness;
-varying vec3 vUltraWorldPos;
-varying float vUltraNormalY;
-float uTHash(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.2);return fract(p.x*p.y);}
-float uTNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(uTHash(i),uTHash(i+vec2(1,0)),f.x),mix(uTHash(i+vec2(0,1)),uTHash(i+vec2(1,1)),f.x),f.y);}`
-  );
-
-  if (applySlopeSplat) {
-   frag = frag.replace(
-    "#include <color_fragment>",
-    `#include <color_fragment>
-float macroN = uTNoise(vUltraWorldPos.xz * 0.035);
-float detailN = uTNoise(vUltraWorldPos.xz * 0.28);
-float strata = sin(vUltraWorldPos.y * 1.45 + macroN * 4.5) * 0.5 + 0.5;
-float slopeFactor = smoothstep(0.84, 0.56, abs(vUltraNormalY));
-vec3 redLaterite = vec3(0.45, 0.27, 0.17) * (0.82 + 0.25 * detailN);
-vec3 cliffRock = vec3(0.26, 0.25, 0.23) * (0.78 + 0.32 * strata);
-vec3 cliffMix = mix(redLaterite, cliffRock, smoothstep(0.45, 0.85, strata * 0.6 + slopeFactor * 0.5));
-float biomeSand = smoothstep(2.1, 2.9, uBiomeMode);
-float biomeForest = smoothstep(1.1, 1.9, uBiomeMode) * (1.0 - biomeSand);
-float rippleSand = sin(vUltraWorldPos.x * 1.8 + macroN * 3.0) * 0.5 + 0.5;
-vec3 coastalSandCol = vec3(0.83, 0.75, 0.58) * (0.92 + 0.10 * rippleSand);
-float biomeRural = smoothstep(0.35, 0.95, uBiomeMode) * (1.0 - smoothstep(1.15, 1.85, uBiomeMode));
-vec2 warpedXZ = vUltraWorldPos.xz + vec2((macroN - 0.5) * 14.0, (detailN - 0.5) * 8.0);
-vec2 ruralCell = floor(warpedXZ * vec2(0.024, 0.018));
-float cellId = uTHash(ruralCell);
-vec2 cellFrac = fract(warpedXZ * vec2(0.024, 0.018));
-float edgeDistX = min(cellFrac.x, 1.0 - cellFrac.x);
-float edgeDistY = min(cellFrac.y, 1.0 - cellFrac.y);
-float bundLine = 1.0 - smoothstep(0.018, 0.055, min(edgeDistX, edgeDistY));
-float microBlade = uTNoise(vUltraWorldPos.xz * 1.35);
-vec3 lushPaddy = mix(vec3(0.19, 0.42, 0.12), vec3(0.36, 0.56, 0.16), smoothstep(0.15, 0.85, detailN * 0.6 + microBlade * 0.4));
-vec3 goldenPaddy = vec3(0.62, 0.52, 0.18) * (0.85 + 0.25 * microBlade);
-vec3 mustardPatch = vec3(0.78, 0.65, 0.15) * (0.88 + 0.20 * microBlade);
-vec3 wetBeelMud = vec3(0.18, 0.24, 0.14) * (0.84 + 0.24 * macroN);
-vec3 ruralPlotCol = cellId < 0.18 ? wetBeelMud : (cellId < 0.68 ? lushPaddy : (cellId < 0.86 ? goldenPaddy : mustardPatch));
-vec3 grassyBund = mix(vec3(0.28, 0.24, 0.15), vec3(0.26, 0.36, 0.16), microBlade);
-ruralPlotCol = mix(ruralPlotCol, grassyBund, bundLine * 0.85);
-float beelMask = smoothstep(0.55, 0.95, macroN) * 0.18 + 0.82;
-${isHillOnly ? "" : `
-diffuseColor.rgb = mix(diffuseColor.rgb, ruralPlotCol, biomeRural * beelMask * 0.82);
-float flatBeachMask = smoothstep(0.88, 0.97, abs(vUltraNormalY)) * smoothstep(2.2, 0.2, vUltraWorldPos.y - uValleyFogBaseY);
-diffuseColor.rgb = mix(diffuseColor.rgb, coastalSandCol, biomeSand * flatBeachMask * (0.80 + 0.18 * macroN));
-`}
-vec3 forestLitterCol = vec3(0.24, 0.22, 0.14) * (0.82 + 0.34 * detailN);
-diffuseColor.rgb = mix(diffuseColor.rgb, forestLitterCol, biomeForest * smoothstep(0.45, 0.78, detailN) * 0.45);
-diffuseColor.rgb *= (0.88 + 0.24 * macroN);
-float strataAO = 0.82 + 0.18 * strata;
-diffuseColor.rgb = mix(diffuseColor.rgb, cliffMix * strataAO, slopeFactor * ${isHillOnly ? "0.85" : "(1.0 - biomeSand * 0.65) * 0.85"});
-diffuseColor.rgb *= mix(1.0, 0.68, uWetness * 0.85);`
-   );
-  }
-
-  frag = frag.replace(
-   "#include <fog_fragment>",
-   `#include <fog_fragment>
-if (uValleyFogDensity > 0.001) {
- float hAbove = max(0.0, vUltraWorldPos.y - (uValleyFogBaseY - 12.0));
- float heightAtten = exp(-hAbove * 0.055);
- float distToCam = length(vViewPosition);
- float distFactor = 1.0 - exp(-distToCam * 0.0065);
- float vMist = clamp(heightAtten * distFactor * uValleyFogDensity, 0.0, 0.82);
- gl_FragColor.rgb = mix(gl_FragColor.rgb, uValleyFogColor, vMist);
-}`
-  );
-
-  shader.fragmentShader = frag;
- };
- mat.needsUpdate = true;
-}
-
-function enhanceWaterMaterialShader(mat) {
- if (!mat || mat.userData.ultraWaterPatched) return;
- mat.userData.ultraWaterPatched = true;
- const u = ULTRA_SHADERS.uniforms;
- mat.customProgramCacheKey = () => "ultra_water_v2";
- mat.onBeforeCompile = (shader) => {
-  shader.uniforms.uTime = u.uTime;
-  shader.uniforms.uWaveAmp = u.uWaveAmp;
-  shader.uniforms.uSkyHorizon = u.uSkyHorizon;
-  shader.uniforms.uSkyZenith = u.uSkyZenith;
-  shader.uniforms.uValleyFogDensity = u.uValleyFogDensity;
-  shader.uniforms.uValleyFogBaseY = u.uValleyFogBaseY;
-  shader.uniforms.uValleyFogColor = u.uValleyFogColor;
-  shader.uniforms.uNightFactor = u.uNightFactor;
-
-  shader.vertexShader = shader.vertexShader
-   .replace(
-    "#include <common>",
-    `#include <common>
-uniform float uTime;
-uniform float uWaveAmp;
-varying vec3 vUltraWorldPos;`
-   )
-   .replace(
-    "#include <begin_vertex>",
-    `#include <begin_vertex>
-vec4 wPosPre = modelMatrix * vec4(transformed, 1.0);
-float w1 = sin(wPosPre.x * 0.14 + uTime * 1.65) * cos(wPosPre.z * 0.11 + uTime * 1.25);
-float w2 = sin((wPosPre.x + wPosPre.z) * 0.27 - uTime * 2.15) * 0.5;
-float w3 = sin(wPosPre.x * 0.065 - uTime * 1.05 + sin(wPosPre.z * 0.04) * 1.2) * 0.75;
-transformed.z += (w1 + w2 + w3) * uWaveAmp;`
-   )
-   .replace(
-    "#include <project_vertex>",
-    `vec4 ultraWp = modelMatrix * vec4(transformed, 1.0);
-vUltraWorldPos = ultraWp.xyz;
-#include <project_vertex>`
-   );
-
-  shader.fragmentShader = shader.fragmentShader
-   .replace(
-    "#include <common>",
-    `#include <common>
-uniform float uTime;
-uniform vec3 uSkyHorizon;
-uniform vec3 uSkyZenith;
-uniform float uValleyFogDensity;
-uniform float uValleyFogBaseY;
-uniform vec3 uValleyFogColor;
-uniform float uNightFactor;
-varying vec3 vUltraWorldPos;`
-   )
-   .replace(
-    "#include <color_fragment>",
-    `#include <color_fragment>
-vec3 viewDirW = normalize(cameraPosition - vUltraWorldPos);
-float fresnel = pow(1.0 - clamp(abs(viewDirW.y), 0.0, 1.0), 3.2);
-vec3 skyRefl = mix(uSkyHorizon, uSkyZenith, clamp(fresnel, 0.0, 1.0));
-float waterVar = smoothstep(-0.75, 0.75, sin(vUltraWorldPos.x * 0.014 + vUltraWorldPos.z * 0.009) * 0.5 + cos(vUltraWorldPos.x * 0.006 - vUltraWorldPos.z * 0.016) * 0.5);
-vec3 shallowTint = diffuseColor.rgb * vec3(1.12, 1.24, 1.18);
-vec3 deepTint = diffuseColor.rgb * vec3(0.58, 0.74, 0.92);
-diffuseColor.rgb = mix(shallowTint, deepTint, waterVar * 0.55);
-float ripple = sin(vUltraWorldPos.x * 0.38 + uTime * 1.9) * cos(vUltraWorldPos.z * 0.32 - uTime * 1.4);
-float shimmer = pow(max(0.0, ripple), 8.0) * 0.09 * (1.0 - uNightFactor * 0.75);
-diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, clamp(fresnel * 0.42, 0.05, 0.42)) + vec3(shimmer);`
-   )
-   .replace(
-    "#include <fog_fragment>",
-    `#include <fog_fragment>
-if (uValleyFogDensity > 0.001) {
- float distToCam = length(vViewPosition);
- float vMist = clamp((1.0 - exp(-distToCam * 0.0055)) * uValleyFogDensity * 0.85, 0.0, 0.78);
- gl_FragColor.rgb = mix(gl_FragColor.rgb, uValleyFogColor, vMist);
-}`
-   );
- };
- mat.needsUpdate = true;
-}
-
-function enhanceFoliageMaterialShader(mat) {
- if (!mat || mat.userData.ultraFoliagePatched) return;
- mat.userData.ultraFoliagePatched = true;
- const u = ULTRA_SHADERS.uniforms;
- mat.customProgramCacheKey = () => "ultra_foliage_wind_v1";
- mat.onBeforeCompile = (shader) => {
-  shader.uniforms.uTime = u.uTime;
-  shader.uniforms.uWindStrength = u.uWindStrength;
-  shader.uniforms.uValleyFogDensity = u.uValleyFogDensity;
-  shader.uniforms.uValleyFogBaseY = u.uValleyFogBaseY;
-  shader.uniforms.uValleyFogColor = u.uValleyFogColor;
-
-  shader.vertexShader = shader.vertexShader
-   .replace(
-    "#include <common>",
-    `#include <common>
-uniform float uTime;
-uniform float uWindStrength;
-varying vec3 vUltraWorldPos;`
-   )
-   .replace(
-    "#include <begin_vertex>",
-    `#include <begin_vertex>
-vec4 fPosPre = vec4(transformed, 1.0);
-#ifdef USE_INSTANCING
- fPosPre = instanceMatrix * fPosPre;
-#endif
-fPosPre = modelMatrix * fPosPre;
-float swayH = clamp(transformed.y, 0.0, 2.0);
-float phase = fPosPre.x * 0.18 + fPosPre.z * 0.16;
-transformed.x += sin(uTime * 1.9 + phase) * 0.09 * uWindStrength * swayH;
-transformed.z += cos(uTime * 1.45 + phase * 1.3) * 0.07 * uWindStrength * swayH;`
-   )
-   .replace(
-    "#include <project_vertex>",
-    `vec4 ultraWp = vec4(transformed, 1.0);
-#ifdef USE_INSTANCING
- ultraWp = instanceMatrix * ultraWp;
-#endif
-ultraWp = modelMatrix * ultraWp;
-vUltraWorldPos = ultraWp.xyz;
-#include <project_vertex>`
-   );
-
-  shader.vertexShader = shader.vertexShader
-   .replace("#include <common>", "#include <common>\nvarying float vFoliageLocalY;")
-   .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFoliageLocalY = transformed.y;");
-
-  shader.fragmentShader = shader.fragmentShader
-   .replace(
-    "#include <common>",
-    `#include <common>
-uniform float uValleyFogDensity;
-uniform float uValleyFogBaseY;
-uniform vec3 uValleyFogColor;
-varying vec3 vUltraWorldPos;
-varying float vFoliageLocalY;`
-   )
-   .replace(
-    "#include <color_fragment>",
-    `#include <color_fragment>
-// Canopy self-occlusion (darker interior/bottom) + warm sunlit subsurface translucency on upper tips
-float crownGrad = clamp((vFoliageLocalY + 0.7) / 1.8, 0.0, 1.0);
-float crownAO = mix(0.62, 1.08, crownGrad);
-diffuseColor.rgb *= crownAO;
-diffuseColor.rgb += vec3(0.05, 0.07, 0.01) * pow(crownGrad, 2.0);`
-   )
-   .replace(
-    "#include <fog_fragment>",
-    `#include <fog_fragment>
-if (uValleyFogDensity > 0.001) {
- float hAbove = max(0.0, vUltraWorldPos.y - (uValleyFogBaseY - 10.0));
- float heightAtten = exp(-hAbove * 0.05);
- float distToCam = length(vViewPosition);
- float vMist = clamp(heightAtten * (1.0 - exp(-distToCam * 0.006)) * uValleyFogDensity, 0.0, 0.78);
- gl_FragColor.rgb = mix(gl_FragColor.rgb, uValleyFogColor, vMist);
-}`
-   );
- };
- mat.needsUpdate = true;
-}
-
-function applyAllUltraShaders() {
- if (ULTRA_SHADERS.patched || typeof M === "undefined") return;
- ULTRA_SHADERS.patched = true;
- const u = ULTRA_SHADERS.uniforms;
-
- enhanceRoadMaterialShader(M.roadVertexDry, true);
- enhanceRoadMaterialShader(M.roadVertexWet, true);
- enhanceRoadMaterialShader(M.road, false);
- enhanceRoadMaterialShader(M.wetRoad, false);
- enhanceRoadMaterialShader(M.flyoverAsphalt, true);
-
- enhanceTerrainMaterialShader(M.hillVertexMat, true, true);
- enhanceTerrainMaterialShader(M.apronVertexMat, true);
- if (typeof enhanceUrbanApronShader === "function") {
-  enhanceUrbanApronShader(M.urbanApronVertexMat);
-  enhanceUrbanApronShader(M.urbanPavedApron);
- }
- enhanceTerrainMaterialShader(M.shoulderVertexMat, false);
- enhanceTerrainMaterialShader(M.hillGrass, true, true);
- enhanceTerrainMaterialShader(M.rockFace, true, true);
- enhanceTerrainMaterialShader(M.coastalSandGrass, false);
- enhanceTerrainMaterialShader(M.forestSoil, false);
- enhanceTerrainMaterialShader(M.ruralSoil, false);
-
- enhanceWaterMaterialShader(M.lake);
-
- enhanceFoliageMaterialShader(M.tree);
- enhanceFoliageMaterialShader(M.treeLight);
- enhanceFoliageMaterialShader(M.sirishTree);
- enhanceFoliageMaterialShader(M.krishnachuraTree);
- enhanceFoliageMaterialShader(M.jarulTree);
- enhanceFoliageMaterialShader(M.palmFrondMat);
- enhanceFoliageMaterialShader(M.coastalShrubMat);
- enhanceFoliageMaterialShader(M.bushDarkMat);
- enhanceFoliageMaterialShader(M.grassBladeMat);
-
- // Global PBR Ground-Contact AO & Atmospheric Aerial Perspective on Architecture & Props
- const contactAOMats = [
-  M.building1, M.building2, M.building3, M.buildingComm, M.buildingTerra,
-  M.buildingRural, M.buildingResort, M.buildingHillWood, M.buildingIndustrial,
-  M.brickWall, M.sidewalk, M.divider, M.trunk
- ];
- for (const cm of contactAOMats) {
-  if (!cm || cm.userData.ultraContactAOPatched) continue;
-  cm.userData.ultraContactAOPatched = true;
-  cm.customProgramCacheKey = () => "ultra_contact_ao_v1";
-  cm.onBeforeCompile = (shader) => {
-   shader.uniforms.uValleyFogColor = u.uValleyFogColor;
-   shader.vertexShader = shader.vertexShader
-    .replace("#include <common>", "#include <common>\nvarying vec3 vAO_WorldPos;\nvarying vec3 vAO_LocalPos;")
-    .replace("#include <project_vertex>", `vAO_LocalPos = transformed;
-vec4 aoWp = vec4(transformed, 1.0);
-#ifdef USE_INSTANCING
- aoWp = instanceMatrix * aoWp;
-#endif
-aoWp = modelMatrix * aoWp;
-vAO_WorldPos = aoWp.xyz;
-#include <project_vertex>`);
-   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\nuniform vec3 uValleyFogColor;\nvarying vec3 vAO_WorldPos;\nvarying vec3 vAO_LocalPos;")
-    .replace("#include <color_fragment>", `#include <color_fragment>
-float baseAO = mix(0.68, 1.0, smoothstep(0.0, 1.35, max(0.0, vAO_LocalPos.y)));
-diffuseColor.rgb *= baseAO;`)
-    .replace("#include <fog_fragment>", `#include <fog_fragment>
-float aoDist = length(vViewPosition);
-float aerialHaze = (1.0 - exp(-max(0.0, aoDist - 240.0) * 0.00055)) * 0.22;
-gl_FragColor.rgb = mix(gl_FragColor.rgb, uValleyFogColor, clamp(aerialHaze, 0.0, 0.18));`);
-  };
-  cm.needsUpdate = true;
- }
-}
-
-// Zone-Specific Shoulder Micro-Props (wires unused shoulderType & bushTypes)
-function createZoneShoulderMicroDetails(parent, startM, endM, chunkCenter) {
- if (graphicsQuality === "low") return;
-
- for (let m = startM + 18; m < endM - 18; m += 38) {
-  if (isIntersectionAt(m) || isSpecialZoneAt(m) || getFlyoverDeckY(m) > 0.2) continue;
-  const env = resolveEnvironmentAt(m);
-  const prof = env.profile;
-  if (!prof) continue;
-  const sType = prof.shoulderType || "";
-  const f = getRoadFrame(m);
-  const rw = getZoneRoadWidth(m);
-  const lz = f.z - chunkCenter;
-
-  if (sType === "beach_sand" || sType === "coral_sand" || sType === "sandy_curb") {
-   // Wind-blown coastal sand drifts on road edge
-   const drift = new THREE.Mesh(puddleGeo, M.sand);
-   drift.scale.set(2.4, 9.5, 1);
-   drift.rotation.x = -Math.PI / 2;
-   drift.rotation.z = f.angle;
-   drift.position.set(f.cx - f.rightX * (rw * 0.5 - 0.6), f.y + 0.022, lz - f.rightZ * (rw * 0.5 - 0.6));
-   parent.add(drift);
-  } else if (sType === "mud_gravel" || sType === "gravel_shoulder") {
-   // Scattered roadside gravel stones
-   for (const s of [-1, 1]) {
-    const rock = new THREE.Mesh(instRockGeo, M.rockFace);
-    rock.scale.set(0.45, 0.22, 0.55);
-    rock.position.set(f.cx + f.rightX * (s * (rw * 0.5 + 1.4)), f.y + 0.05, lz + f.rightZ * (s * (rw * 0.5 + 1.4)));
-    parent.add(rock);
-   }
-  } else if (sType === "concrete_curb_drain" || sType === "drain_curb") {
-   // Urban yellow/black painted curb bollards
-   const bollard = addCylinder(parent, 0.11, 0.72, M.yellow, f.cx + f.rightX * (rw * 0.5 + 0.65), f.y + 0.36, lz + f.rightZ * (rw * 0.5 + 0.65), false);
-   bollard.rotation.y = f.angle;
-  }
- }
-}
-
-const WEATHER_RESPONSIVE_MATS = [];
-function registerWeatherResponsiveMaterial(mat, dryRoughness, wetRoughness) {
- if (mat && !WEATHER_RESPONSIVE_MATS.some(e => e.mat === mat)) {
-  WEATHER_RESPONSIVE_MATS.push({ mat, dryRoughness, wetRoughness });
- }
-}
-let _p8LastWetSync = -1;
-function syncPhase08WeatherMaterials(wet) {
- if (Math.abs(wet - _p8LastWetSync) < 0.04) return;
- _p8LastWetSync = wet;
- const lerp = THREE.MathUtils.lerp;
- for (let i = 0; i < WEATHER_RESPONSIVE_MATS.length; i++) {
-  const e = WEATHER_RESPONSIVE_MATS[i];
-  e.mat.roughness = lerp(e.dryRoughness, e.wetRoughness, wet);
- }
- if (typeof window !== "undefined" && window._p5CoralRockMat) {
-  window._p5CoralRockMat.roughness = lerp(0.92, 0.28, wet);
- }
-}
-
-function updateUltraShadersAndBiomeIBL(dt) {
- applyAllUltraShaders();
- const u = ULTRA_SHADERS.uniforms;
- u.uTime.value += dt;
- const targetNight = (timeOfDay === "night") ? 1.0 : ((timeOfDay === "evening") ? 0.55 : 0.0);
- u.uNightFactor.value = THREE.MathUtils.lerp(u.uNightFactor.value, targetNight, Math.min(1, dt * 1.5));
- if (distance >= 112100 && distance <= 114900) {
-  const tEle = u.uTime.value;
-  for (const grp of chunks.values()) {
-   for (const obj of grp.children) {
-    if (obj.userData && obj.userData.isAnimatedElephant) {
-     obj.position.x = obj.userData.baseX + Math.sin(tEle * 0.45 + obj.userData.elePhase) * 2.2;
-     obj.rotation.z = Math.sin(tEle * 2.2 + obj.userData.elePhase) * 0.035;
-    }
-   }
-  }
- }
-
- // Smooth Wetness + Phase 08 Weather-Responsive Shared Surface Materials
- const targetWet = (weather === "heavy_rain" || weather === "thunderstorm" || weather === "kalboishakhi") ? 1.0 : (weather === "rain" ? 0.68 : 0.0);
- u.uWetness.value = THREE.MathUtils.lerp(u.uWetness.value, targetWet, Math.min(1, dt * 1.5));
- if (typeof syncPhase08WeatherMaterials === "function") syncPhase08WeatherMaterials(u.uWetness.value);
-
- // Dynamic Wind Strength
- const area = getArea(distance);
- const isCoastal = (area.zone === "coxsbazar" || area.zone === "marinedrive" || area.zone === "inani" || activeBranch?.theme === "beach");
- const targetWind = (weather === "kalboishakhi") ? 2.1 : ((weather === "thunderstorm" || weather === "heavy_rain") ? 1.45 : (isCoastal ? 0.95 : 0.45));
- u.uWindStrength.value = THREE.MathUtils.lerp(u.uWindStrength.value, targetWind, Math.min(1, dt * 1.2));
-
- // Ocean vs Lake Wave Amplitude
- u.uWaveAmp.value = THREE.MathUtils.lerp(u.uWaveAmp.value, isCoastal ? 0.42 : 0.14, Math.min(1, dt * 1.5));
-
- // Height-Based Valley Mist in Mountain / Lake / Forest Zones
- const isHillOrLake = (area.zone === "kaptai" || area.zone === "ghagra_sitapahar" || area.zone === "rangamati" || area.zone === "chunati" || area.zone === "tigerpass" || activeBranch?.theme === "foys" || activeBranch?.theme === "kaptai_dam" || activeBranch?.theme === "bandarban");
- const fogWeatherBoost = (weather === "fog") ? 1.45 : ((weather === "rain" || weather === "heavy_rain") ? 1.15 : 0.85);
- const targetValleyDensity = isHillOrLake ? (0.72 * fogWeatherBoost) : (weather === "fog" ? 0.60 : (isCoastal ? 0.28 * fogWeatherBoost : 0.0));
- u.uValleyFogDensity.value = THREE.MathUtils.lerp(u.uValleyFogDensity.value, targetValleyDensity, Math.min(1, dt * 0.9));
- u.uValleyFogBaseY.value = THREE.MathUtils.lerp(u.uValleyFogBaseY.value, getBaseRoadY(distance), Math.min(1, dt * 1.5));
- u.uNightFactor.value = (timeOfDay === "night") ? 1.0 : (timeOfDay === "evening" ? 0.35 : 0.0);
- if (scene && scene.background) {
-  u.uValleyFogColor.value.copy(scene.background).lerp(_zoneColorTmp.setHex(timeOfDay === "night" ? 0x101c2e : 0xd8e6f2), 0.45);
-  u.uSkyHorizon.value.copy(scene.background);
-  const isStormSky = (weather === "heavy_rain" || weather === "thunderstorm" || weather === "kalboishakhi");
-  if (timeOfDay === "night") u.uSkyZenith.value.setHex(0x040914);
-  else if (timeOfDay === "evening") u.uSkyZenith.value.setHex(isStormSky ? 0x2c2832 : 0x3b2c54);
-  else if (isStormSky) u.uSkyZenith.value.setHex(0x3a4654);
-  else if (weather === "cloudy") u.uSkyZenith.value.setHex(0x5d748a);
-  else if (weather === "fog") u.uSkyZenith.value.setHex(0x9fb2c2);
-  else u.uSkyZenith.value.setHex(0x2464b0);
- }
-
- // Update GPU Biome Mode & 4-Way Distant Horizon Silhouette
- const isRuralOrFoot = (area.zone === "hathazari" || area.zone === "raozan" || area.zone === "patiya" || area.zone === "dohazari" || area.zone === "chakaria");
- const isLakeZone = (area.zone === "rangamati" || activeBranch?.theme === "kaptai_dam");
- const targetBiomeMode = isCoastal ? 3.0 : (isHillOrLake ? 2.0 : (isRuralOrFoot ? 1.0 : 0.0));
- if (Math.abs(u.uBiomeMode.value - targetBiomeMode) > 1.4) u.uBiomeMode.value = targetBiomeMode;
- else u.uBiomeMode.value = THREE.MathUtils.lerp(u.uBiomeMode.value, targetBiomeMode, Math.min(1, dt * 1.6));
- if (typeof updateBiomeHorizonBackdrop === "function") updateBiomeHorizonBackdrop(isCoastal, isHillOrLake, isRuralOrFoot);
-
- // 6-Biome Smooth Atmospheric Color Grading Sync (Vector3-safe, zero NaN)
- if (window.colorGradePass && timeOfDay === "day" && weather !== "thunderstorm" && weather !== "heavy_rain") {
-  const cg = window.colorGradePass.uniforms;
-  const lerpK = Math.min(1, dt * 1.4);
-  let tR = 1.0, tG = 1.0, tB = 1.0, tSat = 1.14, tCon = 1.03;
-  if (isCoastal) { tR = 1.00; tG = 1.00; tB = 1.00; tSat = 1.07; tCon = 1.03; }
-  else if (isLakeZone) { tR = 0.97; tG = 1.01; tB = 1.03; tSat = 1.09; tCon = 1.07; }
-  else if (isHillOrLake) { tR = 0.97; tG = 1.02; tB = 0.99; tSat = 1.06; tCon = 1.08; }
-  else if (isRuralOrFoot) { tR = 1.00; tG = 1.02; tB = 0.98; tSat = 1.16; tCon = 1.03; }
-  const curX = Number.isFinite(cg.uTint.value.x) ? cg.uTint.value.x : 1.0;
-  const curY = Number.isFinite(cg.uTint.value.y) ? cg.uTint.value.y : 1.0;
-  const curZ = Number.isFinite(cg.uTint.value.z) ? cg.uTint.value.z : 1.0;
-  cg.uTint.value.set(
-   THREE.MathUtils.lerp(curX, tR, lerpK),
-   THREE.MathUtils.lerp(curY, tG, lerpK),
-   THREE.MathUtils.lerp(curZ, tB, lerpK)
-  );
-  cg.uSaturation.value = THREE.MathUtils.lerp(Number.isFinite(cg.uSaturation.value) ? cg.uSaturation.value : tSat, tSat, lerpK);
-  cg.uContrast.value = THREE.MathUtils.lerp(Number.isFinite(cg.uContrast.value) ? cg.uContrast.value : tCon, tCon, lerpK);
- }
-
- // Biome-Aware IBL Refresh across Urban / Rural / Forest-Hill / Lake / Coastal
- const biomeCat = isCoastal ? "coastal" : (isLakeZone ? "kaptai_lake" : (isHillOrLake ? "forest_hill" : (isRuralOrFoot ? "rural_beel" : "urban")));
- if (biomeCat !== ULTRA_SHADERS.lastBiomeCategory && typeof updateSceneEnvironmentIBL === "function" && timeOfDay === "day" && (weather === "clear" || weather === "cloudy" || weather === "fog")) {
-  ULTRA_SHADERS.lastBiomeCategory = biomeCat;
-  if (biomeCat === "coastal") updateSceneEnvironmentIBL("#1670c8", "#88c8f5", "#c2b086", 0.72);
-  else if (biomeCat === "kaptai_lake") updateSceneEnvironmentIBL("#1864b8", "#74bce4", "#285866", 0.64);
-  else if (biomeCat === "forest_hill") updateSceneEnvironmentIBL("#1d5c9e", "#76b0c8", "#2d4c26", 0.56);
-  else if (biomeCat === "rural_beel") updateSceneEnvironmentIBL("#216ab8", "#88bde8", "#586b3a", 0.60);
-  else updateSceneEnvironmentIBL("#1d64b8", "#78b5e8", "#55644e", 0.58);
- }
-}
-
-
-/* =========================================================================
-   STEP 1: BIOME DISTANT HORIZON SILHOUETTE BACKDROP (CITY / HILLS / SEA)
-   ========================================================================= */
-const BIOME_HORIZON = {
- group: null,
- hillRing: null,
- hillMatNear: null,
- hillMatFar: null,
- cityRing: null,
- cityMatFar: null,
- ruralRing: null,
- ruralMatFar: null,
- seaRing: null,
- seaMatFar: null
-};
-
-function ensureBiomeHorizonBackdrop() {
- if (BIOME_HORIZON.group || typeof scene === "undefined") return;
- const g = new THREE.Group();
-
- // 1. Two-Layer Rounded Chittagong Hill Tracts / Sitapahar Ridge Silhouette
- const hillRing = new THREE.Group();
- const hillMatNear = new THREE.MeshStandardMaterial({ color: 0x264433, roughness: 0.96, metalness: 0.0, transparent: true, opacity: 0.68, fog: true });
- const hillMatFar = new THREE.MeshStandardMaterial({ color: 0x456372, roughness: 0.98, metalness: 0.0, transparent: true, opacity: 0.54, fog: true });
- protectedMats.add(hillMatNear);
- protectedMats.add(hillMatFar);
- for (let i = 0; i < 20; i++) {
-  const ang = (i / 20) * Math.PI * 2;
-  const distFar = 880 + (i % 3) * 85;
-  const wFar = 230 + (i % 4) * 65;
-  const hFar = 95 + (i % 5) * 28;
-  const mFar = new THREE.Mesh(sphereGeo, hillMatFar);
-  mFar.scale.set(wFar, hFar, wFar * 0.55);
-  mFar.position.set(Math.cos(ang) * distFar, hFar * 0.22 - 14, Math.sin(ang) * distFar);
-  mFar.rotation.y = ang + 0.4;
-  hillRing.add(mFar);
-
-  if (i % 2 === 0) {
-   const distNear = 690 + (i % 4) * 45;
-   const wNear = 165 + (i % 3) * 45;
-   const hNear = 58 + (i % 4) * 22;
-   const mNear = new THREE.Mesh(sphereGeo, hillMatNear);
-   mNear.scale.set(wNear, hNear, wNear * 0.58);
-   mNear.position.set(Math.cos(ang + 0.14) * distNear, hNear * 0.18 - 12, Math.sin(ang + 0.14) * distNear);
-   mNear.rotation.y = ang;
-   hillRing.add(mNear);
-  }
- }
- hillRing.visible = false;
- g.add(hillRing);
-
- // 2. Distant Urban Chattogram Skyline Haze Ring (2-Tier Towers)
- const cityRing = new THREE.Group();
- const cityMatFar = new THREE.MeshStandardMaterial({ color: 0x3b4654, roughness: 0.92, metalness: 0.06, transparent: true, opacity: 0.52, fog: true });
- protectedMats.add(cityMatFar);
- for (let i = 0; i < 28; i++) {
-  const ang = (i / 28) * Math.PI * 2;
-  const dist = 740 + (i % 3) * 65;
-  const bw = 24 + (i % 4) * 10;
-  const bh = 38 + (i % 7) * 16;
-  const b = new THREE.Mesh(boxGeo, cityMatFar);
-  b.scale.set(bw, bh, bw * 0.85);
-  b.position.set(Math.cos(ang) * dist, bh * 0.42 - 10, Math.sin(ang) * dist);
-  b.rotation.y = ang;
-  cityRing.add(b);
- }
- cityRing.visible = false;
- g.add(cityRing);
-
- // 3. Rural & Beel Horizon Tree-Line Mist Ring (Hathazari / Patiya / Dohazari)
- const ruralRing = new THREE.Group();
- const ruralMatFar = new THREE.MeshBasicMaterial({ color: 0x2e4a2b, transparent: true, opacity: 0.46, fog: true });
- protectedMats.add(ruralMatFar);
- for (let i = 0; i < 24; i++) {
-  const ang = (i / 24) * Math.PI * 2;
-  const dist = 760 + (i % 3) * 55;
-  const rw = 140 + (i % 4) * 40;
-  const rh = 18 + (i % 3) * 9;
-  const rMesh = new THREE.Mesh(sphereGeo, ruralMatFar);
-  rMesh.scale.set(rw, rh, rw * 0.45);
-  rMesh.position.set(Math.cos(ang) * dist, rh * 0.25 - 8, Math.sin(ang) * dist);
-  rMesh.rotation.y = ang;
-  ruralRing.add(rMesh);
- }
- ruralRing.visible = false;
- g.add(ruralRing);
-
- // 4. Open Bay of Bengal Distant Ocean Band
- const seaMatFar = new THREE.MeshBasicMaterial({ color: 0x1b6d8a, transparent: false, opacity: 1.0, fog: true, side: THREE.DoubleSide });
- protectedMats.add(seaMatFar);
- const seaRing = new THREE.Mesh(new THREE.RingGeometry(340, 1180, 36), seaMatFar);
- seaRing.rotation.x = -Math.PI / 2;
- seaRing.position.y = -1.2;
- seaRing.visible = false;
- g.add(seaRing);
-
- scene.add(g);
- BIOME_HORIZON.group = g;
- BIOME_HORIZON.hillRing = hillRing;
- BIOME_HORIZON.hillMatNear = hillMatNear;
- BIOME_HORIZON.hillMatFar = hillMatFar;
- BIOME_HORIZON.cityRing = cityRing;
- BIOME_HORIZON.cityMatFar = cityMatFar;
- BIOME_HORIZON.ruralRing = ruralRing;
- BIOME_HORIZON.ruralMatFar = ruralMatFar;
- BIOME_HORIZON.seaRing = seaRing;
- BIOME_HORIZON.seaMatFar = seaMatFar;
-}
-
-function updateBiomeHorizonBackdrop(isCoastal, isHillOrLake, isRuralOrFoot) {
- ensureBiomeHorizonBackdrop();
- if (!BIOME_HORIZON.group) return;
- BIOME_HORIZON.group.position.set(player.position.x, playerY * 0.35, player.position.z);
- const cat = isCoastal ? "coastal" : (isHillOrLake ? "hill" : (isRuralOrFoot ? "rural" : "urban"));
- BIOME_HORIZON.hillRing.visible = (cat === "hill");
- BIOME_HORIZON.cityRing.visible = (cat === "urban");
- BIOME_HORIZON.ruralRing.visible = (cat === "rural");
- BIOME_HORIZON.seaRing.visible = (cat === "coastal");
-
- // Sync horizon silhouette colors with timeOfDay
- if (timeOfDay === "night") {
-  BIOME_HORIZON.hillMatNear.color.setHex(0x0c1614);
-  BIOME_HORIZON.hillMatFar.color.setHex(0x111d28);
-  BIOME_HORIZON.cityMatFar.color.setHex(0x101722);
-  BIOME_HORIZON.ruralMatFar.color.setHex(0x0b1510);
-  if (M && M.lake) BIOME_HORIZON.seaMatFar.color.copy(M.lake.color).multiplyScalar(0.78); else BIOME_HORIZON.seaMatFar.color.setHex(0x091d2e);
- } else if (timeOfDay === "evening") {
-  BIOME_HORIZON.hillMatNear.color.setHex(0x2a312c);
-  BIOME_HORIZON.hillMatFar.color.setHex(0x63484c);
-  BIOME_HORIZON.cityMatFar.color.setHex(0x4c3d46);
-  BIOME_HORIZON.ruralMatFar.color.setHex(0x3a402a);
-  if (M && M.lake) BIOME_HORIZON.seaMatFar.color.copy(M.lake.color).lerp(_zoneColorTmp.setHex(0x463f4e), 0.35); else BIOME_HORIZON.seaMatFar.color.setHex(0x463f4e);
- } else {
-  BIOME_HORIZON.hillMatNear.color.setHex(0x264433);
-  BIOME_HORIZON.hillMatFar.color.setHex(0x456372);
-  BIOME_HORIZON.cityMatFar.color.setHex(0x3b4654);
-  BIOME_HORIZON.ruralMatFar.color.setHex(0x2e4a2b);
-  if (M && M.lake) BIOME_HORIZON.seaMatFar.color.copy(M.lake.color).lerp(ULTRA_SHADERS.uniforms.uSkyHorizon.value, 0.22); else BIOME_HORIZON.seaMatFar.color.setHex(0x0d4368);
- }
-}
-
-applyAllUltraShaders();
-registerChunkBuilder(createZoneShoulderMicroDetails);
-registerFrameTicker(updateUltraShadersAndBiomeIBL);
-
-
-/* =========================================================================
-   MODULE 45: END-TO-END REALISM (IGNITION CHIME, TUNNEL LIGHTING,
-   CAMERA G-FORCE LEAN & DESTINATION ARRIVAL CINEMATIC)
-   ========================================================================= */
-
-let _ignitionSweepTimer = 0;
-
-function playSeatbeltAndIgnitionChime() {
- if (!audioContext || paused || !running) return;
- try {
-  const now = audioContext.currentTime;
-  const bus = audioBuses.ui || audioContext.destination;
-  const notes = [880, 1174.66, 880];
-  for (let i = 0; i < notes.length; i++) {
-   const osc = audioContext.createOscillator();
-   const g = audioContext.createGain();
-   osc.type = "sine";
-   osc.frequency.setValueAtTime(notes[i], now + i * 0.22);
-   g.gain.setValueAtTime(Math.max(0.002, 0.028 * sfxVolume), now + i * 0.22);
-   g.gain.exponentialRampToValueAtTime(0.0002, now + i * 0.22 + 0.18);
-   osc.connect(g);
-   g.connect(bus);
-   osc.start(now + i * 0.22);
-   osc.stop(now + i * 0.22 + 0.19);
-  }
- } catch (_) {}
-}
-
-const _e2eBaseStartGame = startGame;
-startGame = function() {
- _e2eBaseStartGame();
- _ignitionSweepTimer = 0.65;
- playSeatbeltAndIgnitionChime();
-};
-
-function updateEndToEndRealism(dt) {
- if (!running || paused) return;
-
- // 1. Dashboard Ignition Needle & Gauge Arc Sweep on Start
- if (_ignitionSweepTimer > 0) {
-  _ignitionSweepTimer = Math.max(0, _ignitionSweepTimer - dt);
-  const sweepPhase = Math.sin((_ignitionSweepTimer / 0.65) * Math.PI);
-  const arcEl = $("speedGaugeArc");
-  if (arcEl) {
-   arcEl.style.strokeDashoffset = (125.6 * (1 - sweepPhase)).toFixed(1);
-   arcEl.style.stroke = "#38bdf8";
-  }
- }
-
- // 2. Karnaphuli Underwater Tunnel Dynamic Darkness & Headlight Auto-Boost
- const inTunnel = isInKarnaphuliTunnel(distance);
- if (inTunnel) {
-  if (!headlights) {
-   headlights = true;
-   syncHeadlightVisuals();
-   showToast("🚇 কর্ণফুলী টানেল: অটো-হেডলাইট চালু হয়েছে");
-  }
-  sun.intensity = THREE.MathUtils.lerp(sun.intensity, 0.08, Math.min(1, dt * 6));
-  hemi.intensity = THREE.MathUtils.lerp(hemi.intensity, 0.26, Math.min(1, dt * 6));
-  if (scene.fog instanceof THREE.FogExp2) {
-   scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, 0.0038, Math.min(1, dt * 5));
-  }
-  if (typeof engineFilter !== "undefined" && engineFilter && typeof audioContext !== "undefined" && audioContext) {
-   engineFilter.Q.setTargetAtTime(4.2, audioContext.currentTime, 0.12);
-  }
- } else if (typeof engineFilter !== "undefined" && engineFilter && typeof audioContext !== "undefined" && audioContext) {
-  engineFilter.Q.setTargetAtTime(1.2, audioContext.currentTime, 0.15);
- }
-
- // 3. Camera G-Force Horizon Lean is now unified inside updateCamera() after lookAt()
-}
-
-registerFrameTicker(updateEndToEndRealism);
-
 boot();
   });
  }
@@ -20466,6 +19568,12 @@ const cachedCanvasMaterials=new Map();
 function getCachedCanvasMaterial(key,texture){
  if(cachedCanvasMaterials.has(key))return cachedCanvasMaterials.get(key);
  const mat=new THREE.MeshBasicMaterial({map:texture});
+ if(cachedCanvasMaterials.size>=160){
+  const oldestKey=cachedCanvasMaterials.keys().next().value;
+  const oldestMat=cachedCanvasMaterials.get(oldestKey);
+  cachedCanvasMaterials.delete(oldestKey);
+  if(oldestMat)protectedMats.delete(oldestMat);
+ }
  cachedCanvasMaterials.set(key,mat);
  protectedMats.add(mat);
  return mat;
@@ -20484,6 +19592,12 @@ function getCachedCanvasTexture(key,width,height,drawFn){
  tex.anisotropy=getMaxAniso();
  tex.needsUpdate=true;
  sharedTextures.add(tex);
+ if(signTextureCache.size>=160){
+  const oldestKey=signTextureCache.keys().next().value;
+  const oldestTex=signTextureCache.get(oldestKey);
+  signTextureCache.delete(oldestKey);
+  if(oldestTex)sharedTextures.delete(oldestTex);
+ }
  signTextureCache.set(key,tex);
  return tex;
 }
@@ -29347,6 +28461,7 @@ if ($("fogLightBtn")) {
 }
 
 window.addEventListener("keydown", (e) => {
+ if (isTextInputFocused(e)) return;
  if (e.key && e.key.toLowerCase() === "g" && running && !paused && !e.repeat) {
   if ($("fogLightBtn")) $("fogLightBtn").click();
  }
@@ -30233,6 +29348,7 @@ window.toggleTrafficGpsDebug = function() {
 
 registerFrameTicker(updateTrafficGpsDebugOverlay);
 window.addEventListener("keydown", (e) => {
+ if (isTextInputFocused(e)) return;
  if (e.key === "F10") {
   e.preventDefault();
   window.toggleTrafficGpsDebug();
@@ -30240,6 +29356,7 @@ window.addEventListener("keydown", (e) => {
 });
 
 window.addEventListener("keydown", (e) => {
+ if (isTextInputFocused(e)) return;
  if (e.key === "F9") {
   e.preventDefault();
   window.toggleWorldDebug();
@@ -30343,11 +29460,24 @@ function updateBranchAndExpresswayTraffic(dt) {
    }
   }
   curSpd = THREE.MathUtils.lerp(curSpd, targetSpd, Math.min(1, dt * (targetSpd < curSpd ? 6.5 : 2.5)));
+  for (let j = 0; j < branchTrafficPool.length; j++) {
+   if (j === i) continue;
+   const o = branchTrafficPool[j];
+   if (o.branchRef !== br || o.direction !== v.direction || Math.abs(o.branchLane - v.branchLane) > 1.4) continue;
+   const gap = (o.branchMeters - v.branchMeters) * (-v.direction);
+   if (gap > 0 && gap < 18) targetSpd = Math.min(targetSpd, (o.curSpeed ?? o.speed) * THREE.MathUtils.clamp((gap - 4) / 14, 0, 1));
+  }
   v.curSpeed = curSpd;
 
   v.branchMeters += (-v.direction) * curSpd * dt;
-  if (v.branchMeters > br.exitM - 35 && Math.abs(distance - (br.entryM + 35)) > 45) v.branchMeters = br.entryM + 35;
-  if (v.branchMeters < br.entryM + 35 && Math.abs(distance - (br.exitM - 35)) > 45) v.branchMeters = br.exitM - 35;
+  if (v.branchMeters > br.exitM - 35) {
+   if (Math.abs(distance - (br.entryM + 35)) > 45) v.branchMeters = br.entryM + 35;
+   else { v.branchMeters = br.exitM - 35; v.curSpeed = 0; }
+  }
+  if (v.branchMeters < br.entryM + 35) {
+   if (Math.abs(distance - (br.exitM - 35)) > 45) v.branchMeters = br.exitM - 35;
+   else { v.branchMeters = br.entryM + 35; v.curSpeed = 0; }
+  }
 
   const p = getBranchWorldPos(br, v.branchMeters);
   const pAhead = getBranchWorldPos(br, v.branchMeters + 2);
@@ -30413,11 +29543,24 @@ function updateBranchAndExpresswayTraffic(dt) {
    }
   }
   curSpd = THREE.MathUtils.lerp(curSpd, targetSpd, Math.min(1, dt * (targetSpd < curSpd ? 6.5 : 2.5)));
+  for (let j = 0; j < expresswayTrafficPool.length; j++) {
+   if (j === i) continue;
+   const o = expresswayTrafficPool[j];
+   if (o.direction !== v.direction || Math.abs(o.expLaneOffset - v.expLaneOffset) > 1.4) continue;
+   const gap = (o.expMeters - v.expMeters) * (-v.direction);
+   if (gap > 0 && gap < 22) targetSpd = Math.min(targetSpd, (o.curSpeed ?? o.speed) * THREE.MathUtils.clamp((gap - 5) / 17, 0, 1));
+  }
   v.curSpeed = curSpd;
 
   v.expMeters += (-v.direction) * curSpd * dt;
-  if (v.expMeters > 7020 && Math.abs(distance - 3780) > 45) v.expMeters = 3780;
-  if (v.expMeters < 3780 && Math.abs(distance - 7020) > 45) v.expMeters = 7020;
+  if (v.expMeters > 7020) {
+   if (Math.abs(distance - 3780) > 45) v.expMeters = 3780;
+   else { v.expMeters = 7020; v.curSpeed = 0; }
+  }
+  if (v.expMeters < 3780) {
+   if (Math.abs(distance - 7020) > 45) v.expMeters = 7020;
+   else { v.expMeters = 3780; v.curSpeed = 0; }
+  }
 
   const f2 = getRoadFrame(v.expMeters);
   const rw2 = getZoneRoadWidth(v.expMeters);
@@ -31711,6 +30854,7 @@ function syncCabinDomeLight() {
 }
 
 window.addEventListener("keydown", (e) => {
+ if (isTextInputFocused(e)) return;
  if (e.key && e.key.toLowerCase() === "i" && running && !paused && !e.repeat) {
   cabinDomeOn = !cabinDomeOn;
   syncCabinDomeLight();
@@ -32238,6 +31382,7 @@ function toggleProTelemetry() {
 }
 
 window.addEventListener("keydown", (e) => {
+ if (isTextInputFocused(e)) return;
  if (e.key && e.key.toLowerCase() === "t" && running && !paused && !e.repeat) {
   toggleProTelemetry();
  }
@@ -32551,6 +31696,12 @@ registerFrameTicker(updateCoastalSeagullsAndTeaSteam);
   btn.textContent = "PRO AUDIO MIXER (8-CH)";
   btn.addEventListener("click", () => {
    $("pauseOverlay").classList.add("hidden");
+   for (let i = 0; i < channels.length; i++) {
+    const k = channels[i].key;
+    const pct = Math.round((AUDIO_MIXER[k] ?? 1.0) * 100);
+    if ($("mixRng_" + k)) $("mixRng_" + k).value = pct;
+    if ($("mixLbl_" + k)) $("mixLbl_" + k).textContent = pct + "%";
+   }
    if ($("mixMuteAllBtn")) {
     $("mixMuteAllBtn").textContent = AUDIO_MIXER.muted ? "UNMUTE ALL" : "MUTE ALL";
    }
@@ -33157,6 +32308,7 @@ registerVehicleHook(enhancePlayerVehicleExterior);
 })();
 
 window.addEventListener("keydown", (e) => {
+ if (isTextInputFocused(e)) return;
  if (e.key && e.key.toLowerCase() === "y" && running && !paused && !e.repeat) {
   if ($("quickEnvBar")) $("quickEnvBar").classList.toggle("hidden");
  }
@@ -33654,6 +32806,7 @@ registerFrameTicker(updateActiveBusLineProgress);
 })();
 
 window.addEventListener("keydown", (e) => {
+ if (isTextInputFocused(e)) return;
  if (e.key === "F1") {
   e.preventDefault();
   if (running && !paused) pauseGame();
@@ -34095,25 +33248,29 @@ registerFrameTicker(updateRotatingRadarsAndRushFlow);
    reader.onload = (ev) => {
     try {
      const parsed = JSON.parse(String(ev.target.result || "{}"));
-     const mainData = (parsed && parsed.mainSave && typeof parsed.mainSave === "object") ? parsed.mainSave : parsed;
-     if (!mainData || typeof mainData !== "object" || !Number.isFinite(Number(mainData.coins))) {
+     const mainData = (parsed && parsed.mainSave && typeof parsed.mainSave === "object" && !Array.isArray(parsed.mainSave)) ? parsed.mainSave : parsed;
+     if (!mainData || typeof mainData !== "object" || Array.isArray(mainData) || !Number.isFinite(Number(mainData.coins)) || Number(mainData.coins) < 0) {
       showToast("❌ INVALID SAVE FILE");
       return;
      }
      localStorage.setItem(CONFIG.SAVE_KEY, JSON.stringify(mainData));
-     if (parsed.career && typeof parsed.career === "object") {
+     if (parsed.career && typeof parsed.career === "object" && !Array.isArray(parsed.career)) {
       localStorage.setItem("mamuns_drive_career_v1", JSON.stringify(parsed.career));
      }
      if (Array.isArray(parsed.codex)) {
-      localStorage.setItem("mamuns_drive_codex_v1", JSON.stringify(parsed.codex));
+      const cleanCodex = parsed.codex.filter(id => typeof id === "string");
+      localStorage.setItem("mamuns_drive_codex_v1", JSON.stringify(cleanCodex));
       discoveredLandmarks.clear();
-      parsed.codex.forEach(id => { if (typeof id === "string") discoveredLandmarks.add(id); });
+      cleanCodex.forEach(id => discoveredLandmarks.add(id));
      }
      loadSave();
      if (initialized) {
       buildPlayerVehicle();
       applyEnvironment(false);
       applyGraphics();
+      if (typeof syncDriveModeButtons === "function") syncDriveModeButtons();
+      if (typeof updateStats === "function") updateStats();
+      if (typeof updateGpsHud === "function") updateGpsHud();
      }
      updateMenuSummary();
      showProfile();
@@ -35189,6 +34346,7 @@ function createHighwayCatsEyeStuds(parent, startM, endM, chunkCenter) {
 registerChunkBuilder(createHighwayCatsEyeStuds);
 
 window.addEventListener("keydown", (e) => {
+ if (isTextInputFocused(e)) return;
  if (e.key && e.key.toLowerCase() === "k" && running && !paused && !e.repeat) {
   if (Math.abs(speed) > 6) {
    showToast("🔧 STOP VEHICLE TO CALL ROADSIDE MECHANIC");
@@ -35383,6 +34541,7 @@ function updateLighthouseAndCompass(dt) {
 registerFrameTicker(updateLighthouseAndCompass);
 
 window.addEventListener("keydown", (e) => {
+ if (isTextInputFocused(e)) return;
  if (e.key && e.key.toLowerCase() === "b" && running && !paused && !e.repeat) {
   if ($("cameraBtn")) $("cameraBtn").click();
  }
@@ -35931,6 +35090,927 @@ ULTRA_ENGINE.getSystemSummary = function() {
  if ($("pauseBtn")) $("pauseBtn").addEventListener("click", closeDrawer);
  hudRight.insertBefore(btn, $("pauseBtn"));
 })();
+
+
+/* =========================================================================
+   MODULE 44: MASTERCLASS ULTRA-REALISTIC SHADERS & ZONE ENVIRONMENT PACK
+   - GPU Procedural Road Puddle & Tire-Track Wear Shader (onBeforeCompile)
+   - GPU Terrain Slope/Height Splatting (Red Laterite Clay + Rock) & Valley Mist
+   - GPU Animated Ocean/Lake/River Wave & Fresnel Sky Reflection Shader
+   - GPU Vertex Wind-Sway for All Foliage, Palms & Grass Blades
+   - Zone-Specific Shoulder Micro-Geometry (shoulderType) & Biome IBL Sync
+   ========================================================================= */
+
+const ULTRA_SHADERS = {
+ uniforms: {
+  uTime: { value: 0.0 },
+  uWetness: { value: 0.0 },
+  uWindStrength: { value: 0.40 },
+  uValleyFogDensity: { value: 0.0 },
+  uValleyFogBaseY: { value: 0.0 },
+  uValleyFogColor: { value: new THREE.Color(0xc8d8e8) },
+  uWaveAmp: { value: 0.14 },
+  uSkyHorizon: { value: new THREE.Color(0x9bc5e8) },
+  uSkyZenith: { value: new THREE.Color(0x2e6fb8) },
+  uNightFactor: { value: 0.0 },
+  uBiomeMode: { value: 0.0 } // 0 = urban, 1 = rural/foothill, 2 = hill/forest, 3 = coastal
+ },
+ patched: false,
+ lastBiomeCategory: ""
+};
+
+function injectWorldPosVertex(shader) {
+ shader.vertexShader = shader.vertexShader
+  .replace(
+   "#include <common>",
+   `#include <common>
+varying vec3 vUltraWorldPos;`
+  )
+  .replace(
+   "#include <project_vertex>",
+   `vec4 ultraWp = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+ ultraWp = instanceMatrix * ultraWp;
+#endif
+ultraWp = modelMatrix * ultraWp;
+vUltraWorldPos = ultraWp.xyz;
+#include <project_vertex>`
+  );
+}
+
+function enhanceRoadMaterialShader(mat, isRoadDeck) {
+ if (!mat || mat.userData.ultraRoadPatched) return;
+ mat.userData.ultraRoadPatched = true;
+ const u = ULTRA_SHADERS.uniforms;
+ mat.customProgramCacheKey = () => isRoadDeck ? "ultra_road_deck_v2" : "ultra_road_base_v2";
+ mat.onBeforeCompile = (shader) => {
+  shader.uniforms.uTime = u.uTime;
+  shader.uniforms.uWetness = u.uWetness;
+  shader.uniforms.uNightFactor = u.uNightFactor;
+  shader.uniforms.uSkyHorizon = u.uSkyHorizon;
+  shader.uniforms.uSkyZenith = u.uSkyZenith;
+  injectWorldPosVertex(shader);
+  if (isRoadDeck) {
+   shader.vertexShader = shader.vertexShader
+    .replace(
+     "#include <common>",
+     `#include <common>
+attribute vec4 aRoadProfile;
+attribute vec2 aRoadMeta;
+varying vec4 vRoadProfile;
+varying vec2 vRoadMeta;`
+    )
+    .replace(
+     "#include <project_vertex>",
+     `vRoadProfile = aRoadProfile;
+vRoadMeta = aRoadMeta;
+#include <project_vertex>`
+    );
+  }
+
+  shader.fragmentShader = shader.fragmentShader
+   .replace(
+    "#include <common>",
+    `#include <common>
+uniform float uTime;
+uniform float uWetness;
+uniform float uNightFactor;
+uniform vec3 uSkyHorizon;
+uniform vec3 uSkyZenith;
+varying vec3 vUltraWorldPos;
+${isRoadDeck ? "varying vec4 vRoadProfile; varying vec2 vRoadMeta;" : ""}
+float ultraHash21(vec2 p) {
+ p = fract(p * vec2(123.34, 456.21));
+ p += dot(p, p + 45.32);
+ return fract(p.x * p.y);
+}
+float ultraNoise2D(vec2 p) {
+ vec2 i = floor(p);
+ vec2 f = fract(p);
+ f = f * f * (3.0 - 2.0 * f);
+ float a = ultraHash21(i);
+ float b = ultraHash21(i + vec2(1.0, 0.0));
+ float c = ultraHash21(i + vec2(0.0, 1.0));
+ float d = ultraHash21(i + vec2(1.0, 1.0));
+ return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}`
+   )
+   .replace(
+    "#include <color_fragment>",
+    `#include <color_fragment>
+float roadN1 = ultraNoise2D(vUltraWorldPos.xz * 0.045);
+float roadN2 = ultraNoise2D(vUltraWorldPos.xz * 0.16);
+float roadDistFade = smoothstep(42.0, 5.0, length(vViewPosition));
+float coarseAggregate = mix(0.5, ultraNoise2D(vUltraWorldPos.xz * 2.2), roadDistFade);
+float microGrain = (ultraNoise2D(vUltraWorldPos.xz * 1.4) - 0.5) * 0.022 * roadDistFade;
+${isRoadDeck ? `
+float laneEdge = smoothstep(0.62, 0.98, abs(vRoadMeta.y));
+float tireWear = smoothstep(0.18, 0.52, abs(vRoadMeta.y)) * (1.0 - smoothstep(0.55, 0.85, abs(vRoadMeta.y)));
+// A. Urban Chattogram: dense dark asphalt + subtle tire polish
+vec3 urbanMod = vec3(0.96 - tireWear * 0.08 + microGrain);
+// B. Rural Bangladesh: weathered sun-bleached bitumen + dusty shoulder edge
+vec3 ruralDust = mix(vec3(1.04, 1.00, 0.94), vec3(1.18, 1.08, 0.90), laneEdge * (0.45 + 0.55 * roadN2));
+// C. Hill Roads: coarse chip-seal + laterite red-earth edge dusting
+vec3 hillMod = mix(vec3(0.98 + (coarseAggregate - 0.5) * 0.14), vec3(1.22, 0.92, 0.78), laneEdge * (0.4 + 0.6 * roadN1));
+// D. Coastal Roads: salt-bleached grey + wind-blown sand edge drift
+vec3 coastMod = mix(vec3(1.08, 1.07, 1.03), vec3(1.30, 1.22, 1.02), laneEdge * smoothstep(0.42, 0.82, roadN2));
+vec3 profileMod = urbanMod * vRoadProfile.x + ruralDust * vRoadProfile.y + hillMod * vRoadProfile.z + coastMod * vRoadProfile.w;
+// E. Bridge & Elevated Expansion Joints every 18m
+float bridgeJoint = smoothstep(0.965, 0.998, 1.0 - abs(fract(vUltraWorldPos.z * 0.0555) - 0.5) * 2.0) * vRoadMeta.x;
+profileMod = mix(profileMod, vec3(0.72), bridgeJoint * 0.45);
+diffuseColor.rgb *= profileMod;
+` : `diffuseColor.rgb *= (1.0 + microGrain);`}
+float puddleField = roadN1 * 0.72 + roadN2 * 0.28;
+float puddleMask = smoothstep(0.54, 0.67, puddleField) * uWetness;
+vec3 rViewDir = normalize(cameraPosition - vUltraWorldPos);
+float rFresnel = pow(1.0 - clamp(abs(rViewDir.y), 0.0, 1.0), 3.0);
+vec3 puddleSkyRefl = mix(uSkyHorizon, uSkyZenith, clamp(rFresnel * 0.75, 0.0, 1.0));
+diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.48, puddleMask * 0.85);
+diffuseColor.rgb = mix(diffuseColor.rgb, puddleSkyRefl, puddleMask * clamp(rFresnel * 0.58 + 0.08, 0.0, 0.62));
+float mineralGlint = pow(coarseAggregate, 6.0) * 0.022 * roadDistFade * (1.0 - puddleMask);
+diffuseColor.rgb += vec3(mineralGlint);
+float streakX = sin(vUltraWorldPos.x * 1.45) * 0.5 + 0.5;
+float streakZ = ultraNoise2D(vec2(vUltraWorldPos.x * 0.25, vUltraWorldPos.z * 0.045 + uTime * 0.12));
+float neonGlint = smoothstep(0.66, 0.95, streakX * streakZ) * uWetness * uNightFactor;
+vec3 lampReflCol = mix(vec3(1.0, 0.72, 0.28), vec3(0.45, 0.82, 1.0), step(0.55, ultraNoise2D(vUltraWorldPos.xz * 0.08)));
+diffuseColor.rgb += lampReflCol * neonGlint * 0.48;
+float streetCycle = abs(fract(vUltraWorldPos.z / 44.0) - 0.5) * 2.0;
+float streetSpread = smoothstep(1.0, 0.08, streetCycle) * uNightFactor;
+float wetStreak = smoothstep(0.55, 0.98, 1.0 - streetCycle) * uWetness * uNightFactor;
+diffuseColor.rgb += vec3(0.11, 0.085, 0.055) * streetSpread + vec3(0.22, 0.16, 0.09) * wetStreak;`
+   )
+   .replace(
+    "#include <roughnessmap_fragment>",
+    `#include <roughnessmap_fragment>
+float rN1 = ultraNoise2D(vUltraWorldPos.xz * 0.065);
+float rN2 = ultraNoise2D(vUltraWorldPos.xz * 0.24);
+float rPuddle = smoothstep(0.56, 0.68, rN1 * 0.72 + rN2 * 0.28) * uWetness;
+float rippleCell = length(fract(vUltraWorldPos.xz * 0.85) - 0.5);
+float rippleRing = sin(rippleCell * 28.0 - uTime * 9.5) * smoothstep(0.45, 0.05, rippleCell) * step(0.35, uWetness);
+float baseRough = roughnessFactor;
+${isRoadDeck ? `baseRough = clamp(baseRough + vRoadProfile.z * 0.07 + vRoadProfile.y * 0.04 - vRoadProfile.x * 0.03, 0.45, 0.98);` : ""}
+float dampRough = mix(baseRough, 0.34, uWetness * 0.85);
+roughnessFactor = mix(dampRough, clamp(0.035 + rippleRing * 0.045, 0.02, 0.12), rPuddle);`
+   );
+ };
+ mat.needsUpdate = true;
+}
+
+function enhanceUrbanApronShader(mat) {
+ if (!mat || mat.userData.ultraUrbanApronPatched) return;
+ mat.userData.ultraUrbanApronPatched = true;
+ const u = ULTRA_SHADERS.uniforms;
+ mat.customProgramCacheKey = () => "ultra_urban_apron_v1";
+ mat.onBeforeCompile = (shader) => {
+  shader.uniforms.uWetness = u.uWetness;
+  shader.vertexShader = shader.vertexShader
+   .replace("#include <common>", `#include <common>
+varying vec3 vUrbanWorldPos;
+varying float vUrbanNormalY;`)
+   .replace("#include <project_vertex>", `vec4 urbanWp = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+ urbanWp = instanceMatrix * urbanWp;
+#endif
+urbanWp = modelMatrix * urbanWp;
+vUrbanWorldPos = urbanWp.xyz;
+vUrbanNormalY = normalize(mat3(modelMatrix) * objectNormal).y;
+#include <project_vertex>`);
+  shader.fragmentShader = shader.fragmentShader
+   .replace("#include <common>", `#include <common>
+uniform float uWetness;
+varying vec3 vUrbanWorldPos;
+varying float vUrbanNormalY;
+float uUHash(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.2);return fract(p.x*p.y);}
+float uUNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(uUHash(i),uUHash(i+vec2(1,0)),f.x),mix(uUHash(i+vec2(0,1)),uUHash(i+vec2(1,1)),f.x),f.y);}`)
+   .replace("#include <color_fragment>", `#include <color_fragment>
+float uMacro = uUNoise(vUrbanWorldPos.xz * 0.04);
+float uFine = uUNoise(vUrbanWorldPos.xz * 0.35);
+float alleyCycle = abs(fract(vUrbanWorldPos.z / 44.0) - 0.5) * 44.0;
+float alleyMask = 1.0 - smoothstep(2.0, 3.6, alleyCycle);
+vec3 asphaltAlley = vec3(0.20, 0.21, 0.23) * (0.88 + 0.22 * uFine);
+vec2 slabFrac = fract(vUrbanWorldPos.xz * 0.25);
+float slabJoint = 1.0 - smoothstep(0.015, 0.045, min(min(slabFrac.x, 1.0 - slabFrac.x), min(slabFrac.y, 1.0 - slabFrac.y)));
+float slopeHill = smoothstep(0.84, 0.54, abs(vUrbanNormalY));
+vec3 hillLaterite = mix(vec3(0.42, 0.26, 0.16), vec3(0.24, 0.36, 0.18), uMacro);
+diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.80, slabJoint * 0.45 * (1.0 - slopeHill));
+diffuseColor.rgb = mix(diffuseColor.rgb, asphaltAlley, alleyMask * 0.72 * (1.0 - slopeHill));
+diffuseColor.rgb = mix(diffuseColor.rgb, hillLaterite, slopeHill * 0.85);
+diffuseColor.rgb *= mix(1.0, 0.66, uWetness * 0.85);`);
+ };
+}
+
+function enhanceTerrainMaterialShader(mat, applySlopeSplat, isHillOnly = false) {
+ if (!mat || mat.userData.ultraTerrainPatched) return;
+ mat.userData.ultraTerrainPatched = true;
+ const u = ULTRA_SHADERS.uniforms;
+ mat.customProgramCacheKey = () => (applySlopeSplat ? (isHillOnly ? "ultra_terrain_hill_v2" : "ultra_terrain_splat_v2") : "ultra_terrain_mist_v1");
+ mat.onBeforeCompile = (shader) => {
+  shader.uniforms.uValleyFogDensity = u.uValleyFogDensity;
+  shader.uniforms.uValleyFogBaseY = u.uValleyFogBaseY;
+  shader.uniforms.uValleyFogColor = u.uValleyFogColor;
+
+  shader.vertexShader = shader.vertexShader
+   .replace(
+    "#include <common>",
+    `#include <common>
+varying vec3 vUltraWorldPos;
+varying float vUltraNormalY;`
+   )
+   .replace(
+    "#include <project_vertex>",
+    `vec4 ultraWp = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+ ultraWp = instanceMatrix * ultraWp;
+#endif
+ultraWp = modelMatrix * ultraWp;
+vUltraWorldPos = ultraWp.xyz;
+vUltraNormalY = normalize(mat3(modelMatrix) * objectNormal).y;
+#include <project_vertex>`
+   );
+
+  shader.uniforms.uBiomeMode = u.uBiomeMode;
+  shader.uniforms.uWetness = u.uWetness;
+  let frag = shader.fragmentShader.replace(
+   "#include <common>",
+   `#include <common>
+uniform float uValleyFogDensity;
+uniform float uValleyFogBaseY;
+uniform vec3 uValleyFogColor;
+uniform float uBiomeMode;
+uniform float uWetness;
+varying vec3 vUltraWorldPos;
+varying float vUltraNormalY;
+float uTHash(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.2);return fract(p.x*p.y);}
+float uTNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(uTHash(i),uTHash(i+vec2(1,0)),f.x),mix(uTHash(i+vec2(0,1)),uTHash(i+vec2(1,1)),f.x),f.y);}`
+  );
+
+  if (applySlopeSplat) {
+   frag = frag.replace(
+    "#include <color_fragment>",
+    `#include <color_fragment>
+float macroN = uTNoise(vUltraWorldPos.xz * 0.035);
+float detailN = uTNoise(vUltraWorldPos.xz * 0.28);
+float strata = sin(vUltraWorldPos.y * 1.45 + macroN * 4.5) * 0.5 + 0.5;
+float slopeFactor = smoothstep(0.84, 0.56, abs(vUltraNormalY));
+vec3 redLaterite = vec3(0.45, 0.27, 0.17) * (0.82 + 0.25 * detailN);
+vec3 cliffRock = vec3(0.26, 0.25, 0.23) * (0.78 + 0.32 * strata);
+vec3 cliffMix = mix(redLaterite, cliffRock, smoothstep(0.45, 0.85, strata * 0.6 + slopeFactor * 0.5));
+float biomeSand = smoothstep(2.1, 2.9, uBiomeMode);
+float biomeForest = smoothstep(1.1, 1.9, uBiomeMode) * (1.0 - biomeSand);
+float rippleSand = sin(vUltraWorldPos.x * 1.8 + macroN * 3.0) * 0.5 + 0.5;
+vec3 coastalSandCol = vec3(0.83, 0.75, 0.58) * (0.92 + 0.10 * rippleSand);
+float biomeRural = smoothstep(0.35, 0.95, uBiomeMode) * (1.0 - smoothstep(1.15, 1.85, uBiomeMode));
+vec2 warpedXZ = vUltraWorldPos.xz + vec2((macroN - 0.5) * 14.0, (detailN - 0.5) * 8.0);
+vec2 ruralCell = floor(warpedXZ * vec2(0.024, 0.018));
+float cellId = uTHash(ruralCell);
+vec2 cellFrac = fract(warpedXZ * vec2(0.024, 0.018));
+float edgeDistX = min(cellFrac.x, 1.0 - cellFrac.x);
+float edgeDistY = min(cellFrac.y, 1.0 - cellFrac.y);
+float bundLine = 1.0 - smoothstep(0.018, 0.055, min(edgeDistX, edgeDistY));
+float microBlade = uTNoise(vUltraWorldPos.xz * 1.35);
+vec3 lushPaddy = mix(vec3(0.19, 0.42, 0.12), vec3(0.36, 0.56, 0.16), smoothstep(0.15, 0.85, detailN * 0.6 + microBlade * 0.4));
+vec3 goldenPaddy = vec3(0.62, 0.52, 0.18) * (0.85 + 0.25 * microBlade);
+vec3 mustardPatch = vec3(0.78, 0.65, 0.15) * (0.88 + 0.20 * microBlade);
+vec3 wetBeelMud = vec3(0.18, 0.24, 0.14) * (0.84 + 0.24 * macroN);
+vec3 ruralPlotCol = cellId < 0.18 ? wetBeelMud : (cellId < 0.68 ? lushPaddy : (cellId < 0.86 ? goldenPaddy : mustardPatch));
+vec3 grassyBund = mix(vec3(0.28, 0.24, 0.15), vec3(0.26, 0.36, 0.16), microBlade);
+ruralPlotCol = mix(ruralPlotCol, grassyBund, bundLine * 0.85);
+float beelMask = smoothstep(0.55, 0.95, macroN) * 0.18 + 0.82;
+${isHillOnly ? "" : `
+diffuseColor.rgb = mix(diffuseColor.rgb, ruralPlotCol, biomeRural * beelMask * 0.82);
+float flatBeachMask = smoothstep(0.88, 0.97, abs(vUltraNormalY)) * smoothstep(2.2, 0.2, vUltraWorldPos.y - uValleyFogBaseY);
+diffuseColor.rgb = mix(diffuseColor.rgb, coastalSandCol, biomeSand * flatBeachMask * (0.80 + 0.18 * macroN));
+`}
+vec3 forestLitterCol = vec3(0.24, 0.22, 0.14) * (0.82 + 0.34 * detailN);
+diffuseColor.rgb = mix(diffuseColor.rgb, forestLitterCol, biomeForest * smoothstep(0.45, 0.78, detailN) * 0.45);
+diffuseColor.rgb *= (0.88 + 0.24 * macroN);
+float strataAO = 0.82 + 0.18 * strata;
+diffuseColor.rgb = mix(diffuseColor.rgb, cliffMix * strataAO, slopeFactor * ${isHillOnly ? "0.85" : "(1.0 - biomeSand * 0.65) * 0.85"});
+diffuseColor.rgb *= mix(1.0, 0.68, uWetness * 0.85);`
+   );
+  }
+
+  frag = frag.replace(
+   "#include <fog_fragment>",
+   `#include <fog_fragment>
+if (uValleyFogDensity > 0.001) {
+ float hAbove = max(0.0, vUltraWorldPos.y - (uValleyFogBaseY - 12.0));
+ float heightAtten = exp(-hAbove * 0.055);
+ float distToCam = length(vViewPosition);
+ float distFactor = 1.0 - exp(-distToCam * 0.0065);
+ float vMist = clamp(heightAtten * distFactor * uValleyFogDensity, 0.0, 0.82);
+ gl_FragColor.rgb = mix(gl_FragColor.rgb, uValleyFogColor, vMist);
+}`
+  );
+
+  shader.fragmentShader = frag;
+ };
+ mat.needsUpdate = true;
+}
+
+function enhanceWaterMaterialShader(mat) {
+ if (!mat || mat.userData.ultraWaterPatched) return;
+ mat.userData.ultraWaterPatched = true;
+ const u = ULTRA_SHADERS.uniforms;
+ mat.customProgramCacheKey = () => "ultra_water_v2";
+ mat.onBeforeCompile = (shader) => {
+  shader.uniforms.uTime = u.uTime;
+  shader.uniforms.uWaveAmp = u.uWaveAmp;
+  shader.uniforms.uSkyHorizon = u.uSkyHorizon;
+  shader.uniforms.uSkyZenith = u.uSkyZenith;
+  shader.uniforms.uValleyFogDensity = u.uValleyFogDensity;
+  shader.uniforms.uValleyFogBaseY = u.uValleyFogBaseY;
+  shader.uniforms.uValleyFogColor = u.uValleyFogColor;
+  shader.uniforms.uNightFactor = u.uNightFactor;
+
+  shader.vertexShader = shader.vertexShader
+   .replace(
+    "#include <common>",
+    `#include <common>
+uniform float uTime;
+uniform float uWaveAmp;
+varying vec3 vUltraWorldPos;`
+   )
+   .replace(
+    "#include <begin_vertex>",
+    `#include <begin_vertex>
+vec4 wPosPre = modelMatrix * vec4(transformed, 1.0);
+float w1 = sin(wPosPre.x * 0.14 + uTime * 1.65) * cos(wPosPre.z * 0.11 + uTime * 1.25);
+float w2 = sin((wPosPre.x + wPosPre.z) * 0.27 - uTime * 2.15) * 0.5;
+float w3 = sin(wPosPre.x * 0.065 - uTime * 1.05 + sin(wPosPre.z * 0.04) * 1.2) * 0.75;
+transformed.z += (w1 + w2 + w3) * uWaveAmp;`
+   )
+   .replace(
+    "#include <project_vertex>",
+    `vec4 ultraWp = modelMatrix * vec4(transformed, 1.0);
+vUltraWorldPos = ultraWp.xyz;
+#include <project_vertex>`
+   );
+
+  shader.fragmentShader = shader.fragmentShader
+   .replace(
+    "#include <common>",
+    `#include <common>
+uniform float uTime;
+uniform vec3 uSkyHorizon;
+uniform vec3 uSkyZenith;
+uniform float uValleyFogDensity;
+uniform float uValleyFogBaseY;
+uniform vec3 uValleyFogColor;
+uniform float uNightFactor;
+varying vec3 vUltraWorldPos;`
+   )
+   .replace(
+    "#include <color_fragment>",
+    `#include <color_fragment>
+vec3 viewDirW = normalize(cameraPosition - vUltraWorldPos);
+float fresnel = pow(1.0 - clamp(abs(viewDirW.y), 0.0, 1.0), 3.2);
+vec3 skyRefl = mix(uSkyHorizon, uSkyZenith, clamp(fresnel, 0.0, 1.0));
+float waterVar = smoothstep(-0.75, 0.75, sin(vUltraWorldPos.x * 0.014 + vUltraWorldPos.z * 0.009) * 0.5 + cos(vUltraWorldPos.x * 0.006 - vUltraWorldPos.z * 0.016) * 0.5);
+vec3 shallowTint = diffuseColor.rgb * vec3(1.12, 1.24, 1.18);
+vec3 deepTint = diffuseColor.rgb * vec3(0.58, 0.74, 0.92);
+diffuseColor.rgb = mix(shallowTint, deepTint, waterVar * 0.55);
+float ripple = sin(vUltraWorldPos.x * 0.38 + uTime * 1.9) * cos(vUltraWorldPos.z * 0.32 - uTime * 1.4);
+float shimmer = pow(max(0.0, ripple), 8.0) * 0.09 * (1.0 - uNightFactor * 0.75);
+diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, clamp(fresnel * 0.42, 0.05, 0.42)) + vec3(shimmer);`
+   )
+   .replace(
+    "#include <fog_fragment>",
+    `#include <fog_fragment>
+if (uValleyFogDensity > 0.001) {
+ float distToCam = length(vViewPosition);
+ float vMist = clamp((1.0 - exp(-distToCam * 0.0055)) * uValleyFogDensity * 0.85, 0.0, 0.78);
+ gl_FragColor.rgb = mix(gl_FragColor.rgb, uValleyFogColor, vMist);
+}`
+   );
+ };
+ mat.needsUpdate = true;
+}
+
+function enhanceFoliageMaterialShader(mat) {
+ if (!mat || mat.userData.ultraFoliagePatched) return;
+ mat.userData.ultraFoliagePatched = true;
+ const u = ULTRA_SHADERS.uniforms;
+ mat.customProgramCacheKey = () => "ultra_foliage_wind_v1";
+ mat.onBeforeCompile = (shader) => {
+  shader.uniforms.uTime = u.uTime;
+  shader.uniforms.uWindStrength = u.uWindStrength;
+  shader.uniforms.uValleyFogDensity = u.uValleyFogDensity;
+  shader.uniforms.uValleyFogBaseY = u.uValleyFogBaseY;
+  shader.uniforms.uValleyFogColor = u.uValleyFogColor;
+
+  shader.vertexShader = shader.vertexShader
+   .replace(
+    "#include <common>",
+    `#include <common>
+uniform float uTime;
+uniform float uWindStrength;
+varying vec3 vUltraWorldPos;`
+   )
+   .replace(
+    "#include <begin_vertex>",
+    `#include <begin_vertex>
+vec4 fPosPre = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+ fPosPre = instanceMatrix * fPosPre;
+#endif
+fPosPre = modelMatrix * fPosPre;
+float swayH = clamp(transformed.y, 0.0, 2.0);
+float phase = fPosPre.x * 0.18 + fPosPre.z * 0.16;
+transformed.x += sin(uTime * 1.9 + phase) * 0.09 * uWindStrength * swayH;
+transformed.z += cos(uTime * 1.45 + phase * 1.3) * 0.07 * uWindStrength * swayH;`
+   )
+   .replace(
+    "#include <project_vertex>",
+    `vec4 ultraWp = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+ ultraWp = instanceMatrix * ultraWp;
+#endif
+ultraWp = modelMatrix * ultraWp;
+vUltraWorldPos = ultraWp.xyz;
+#include <project_vertex>`
+   );
+
+  shader.vertexShader = shader.vertexShader
+   .replace("#include <common>", "#include <common>\nvarying float vFoliageLocalY;")
+   .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFoliageLocalY = transformed.y;");
+
+  shader.fragmentShader = shader.fragmentShader
+   .replace(
+    "#include <common>",
+    `#include <common>
+uniform float uValleyFogDensity;
+uniform float uValleyFogBaseY;
+uniform vec3 uValleyFogColor;
+varying vec3 vUltraWorldPos;
+varying float vFoliageLocalY;`
+   )
+   .replace(
+    "#include <color_fragment>",
+    `#include <color_fragment>
+// Canopy self-occlusion (darker interior/bottom) + warm sunlit subsurface translucency on upper tips
+float crownGrad = clamp((vFoliageLocalY + 0.7) / 1.8, 0.0, 1.0);
+float crownAO = mix(0.62, 1.08, crownGrad);
+diffuseColor.rgb *= crownAO;
+diffuseColor.rgb += vec3(0.05, 0.07, 0.01) * pow(crownGrad, 2.0);`
+   )
+   .replace(
+    "#include <fog_fragment>",
+    `#include <fog_fragment>
+if (uValleyFogDensity > 0.001) {
+ float hAbove = max(0.0, vUltraWorldPos.y - (uValleyFogBaseY - 10.0));
+ float heightAtten = exp(-hAbove * 0.05);
+ float distToCam = length(vViewPosition);
+ float vMist = clamp(heightAtten * (1.0 - exp(-distToCam * 0.006)) * uValleyFogDensity, 0.0, 0.78);
+ gl_FragColor.rgb = mix(gl_FragColor.rgb, uValleyFogColor, vMist);
+}`
+   );
+ };
+ mat.needsUpdate = true;
+}
+
+function applyAllUltraShaders() {
+ if (ULTRA_SHADERS.patched || typeof M === "undefined") return;
+ ULTRA_SHADERS.patched = true;
+ const u = ULTRA_SHADERS.uniforms;
+
+ enhanceRoadMaterialShader(M.roadVertexDry, true);
+ enhanceRoadMaterialShader(M.roadVertexWet, true);
+ enhanceRoadMaterialShader(M.road, false);
+ enhanceRoadMaterialShader(M.wetRoad, false);
+ enhanceRoadMaterialShader(M.flyoverAsphalt, true);
+
+ enhanceTerrainMaterialShader(M.hillVertexMat, true, true);
+ enhanceTerrainMaterialShader(M.apronVertexMat, true);
+ if (typeof enhanceUrbanApronShader === "function") {
+  enhanceUrbanApronShader(M.urbanApronVertexMat);
+  enhanceUrbanApronShader(M.urbanPavedApron);
+ }
+ enhanceTerrainMaterialShader(M.shoulderVertexMat, false);
+ enhanceTerrainMaterialShader(M.hillGrass, true, true);
+ enhanceTerrainMaterialShader(M.rockFace, true, true);
+ enhanceTerrainMaterialShader(M.coastalSandGrass, false);
+ enhanceTerrainMaterialShader(M.forestSoil, false);
+ enhanceTerrainMaterialShader(M.ruralSoil, false);
+
+ enhanceWaterMaterialShader(M.lake);
+
+ enhanceFoliageMaterialShader(M.tree);
+ enhanceFoliageMaterialShader(M.treeLight);
+ enhanceFoliageMaterialShader(M.sirishTree);
+ enhanceFoliageMaterialShader(M.krishnachuraTree);
+ enhanceFoliageMaterialShader(M.jarulTree);
+ enhanceFoliageMaterialShader(M.palmFrondMat);
+ enhanceFoliageMaterialShader(M.coastalShrubMat);
+ enhanceFoliageMaterialShader(M.bushDarkMat);
+ enhanceFoliageMaterialShader(M.grassBladeMat);
+
+ // Global PBR Ground-Contact AO & Atmospheric Aerial Perspective on Architecture & Props
+ const contactAOMats = [
+  M.building1, M.building2, M.building3, M.buildingComm, M.buildingTerra,
+  M.buildingRural, M.buildingResort, M.buildingHillWood, M.buildingIndustrial,
+  M.brickWall, M.sidewalk, M.divider, M.trunk
+ ];
+ for (const cm of contactAOMats) {
+  if (!cm || cm.userData.ultraContactAOPatched) continue;
+  cm.userData.ultraContactAOPatched = true;
+  cm.customProgramCacheKey = () => "ultra_contact_ao_v1";
+  cm.onBeforeCompile = (shader) => {
+   shader.uniforms.uValleyFogColor = u.uValleyFogColor;
+   shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying vec3 vAO_WorldPos;\nvarying vec3 vAO_LocalPos;")
+    .replace("#include <project_vertex>", `vAO_LocalPos = transformed;
+vec4 aoWp = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+ aoWp = instanceMatrix * aoWp;
+#endif
+aoWp = modelMatrix * aoWp;
+vAO_WorldPos = aoWp.xyz;
+#include <project_vertex>`);
+   shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", "#include <common>\nuniform vec3 uValleyFogColor;\nvarying vec3 vAO_WorldPos;\nvarying vec3 vAO_LocalPos;")
+    .replace("#include <color_fragment>", `#include <color_fragment>
+float baseAO = mix(0.68, 1.0, smoothstep(0.0, 1.35, max(0.0, vAO_LocalPos.y)));
+diffuseColor.rgb *= baseAO;`)
+    .replace("#include <fog_fragment>", `#include <fog_fragment>
+float aoDist = length(vViewPosition);
+float aerialHaze = (1.0 - exp(-max(0.0, aoDist - 240.0) * 0.00055)) * 0.22;
+gl_FragColor.rgb = mix(gl_FragColor.rgb, uValleyFogColor, clamp(aerialHaze, 0.0, 0.18));`);
+  };
+  cm.needsUpdate = true;
+ }
+}
+
+// Zone-Specific Shoulder Micro-Props (wires unused shoulderType & bushTypes)
+function createZoneShoulderMicroDetails(parent, startM, endM, chunkCenter) {
+ if (graphicsQuality === "low") return;
+
+ for (let m = startM + 18; m < endM - 18; m += 38) {
+  if (isIntersectionAt(m) || isSpecialZoneAt(m) || getFlyoverDeckY(m) > 0.2) continue;
+  const env = resolveEnvironmentAt(m);
+  const prof = env.profile;
+  if (!prof) continue;
+  const sType = prof.shoulderType || "";
+  const f = getRoadFrame(m);
+  const rw = getZoneRoadWidth(m);
+  const lz = f.z - chunkCenter;
+
+  if (sType === "beach_sand" || sType === "coral_sand" || sType === "sandy_curb") {
+   // Wind-blown coastal sand drifts on road edge
+   const drift = new THREE.Mesh(puddleGeo, M.sand);
+   drift.scale.set(2.4, 9.5, 1);
+   drift.rotation.x = -Math.PI / 2;
+   drift.rotation.z = f.angle;
+   drift.position.set(f.cx - f.rightX * (rw * 0.5 - 0.6), f.y + 0.022, lz - f.rightZ * (rw * 0.5 - 0.6));
+   parent.add(drift);
+  } else if (sType === "mud_gravel" || sType === "gravel_shoulder") {
+   // Scattered roadside gravel stones
+   for (const s of [-1, 1]) {
+    const rock = new THREE.Mesh(instRockGeo, M.rockFace);
+    rock.scale.set(0.45, 0.22, 0.55);
+    rock.position.set(f.cx + f.rightX * (s * (rw * 0.5 + 1.4)), f.y + 0.05, lz + f.rightZ * (s * (rw * 0.5 + 1.4)));
+    parent.add(rock);
+   }
+  } else if (sType === "concrete_curb_drain" || sType === "drain_curb") {
+   // Urban yellow/black painted curb bollards
+   const bollard = addCylinder(parent, 0.11, 0.72, M.yellow, f.cx + f.rightX * (rw * 0.5 + 0.65), f.y + 0.36, lz + f.rightZ * (rw * 0.5 + 0.65), false);
+   bollard.rotation.y = f.angle;
+  }
+ }
+}
+
+const WEATHER_RESPONSIVE_MATS = [];
+function registerWeatherResponsiveMaterial(mat, dryRoughness, wetRoughness) {
+ if (mat && !WEATHER_RESPONSIVE_MATS.some(e => e.mat === mat)) {
+  WEATHER_RESPONSIVE_MATS.push({ mat, dryRoughness, wetRoughness });
+ }
+}
+let _p8LastWetSync = -1;
+function syncPhase08WeatherMaterials(wet) {
+ if (Math.abs(wet - _p8LastWetSync) < 0.04) return;
+ _p8LastWetSync = wet;
+ const lerp = THREE.MathUtils.lerp;
+ for (let i = 0; i < WEATHER_RESPONSIVE_MATS.length; i++) {
+  const e = WEATHER_RESPONSIVE_MATS[i];
+  e.mat.roughness = lerp(e.dryRoughness, e.wetRoughness, wet);
+ }
+ if (typeof window !== "undefined" && window._p5CoralRockMat) {
+  window._p5CoralRockMat.roughness = lerp(0.92, 0.28, wet);
+ }
+}
+
+function updateUltraShadersAndBiomeIBL(dt) {
+ applyAllUltraShaders();
+ const u = ULTRA_SHADERS.uniforms;
+ u.uTime.value += dt;
+ const targetNight = (timeOfDay === "night") ? 1.0 : ((timeOfDay === "evening") ? 0.55 : 0.0);
+ u.uNightFactor.value = THREE.MathUtils.lerp(u.uNightFactor.value, targetNight, Math.min(1, dt * 1.5));
+ if (distance >= 112100 && distance <= 114900) {
+  const tEle = u.uTime.value;
+  for (const grp of chunks.values()) {
+   for (const obj of grp.children) {
+    if (obj.userData && obj.userData.isAnimatedElephant) {
+     obj.position.x = obj.userData.baseX + Math.sin(tEle * 0.45 + obj.userData.elePhase) * 2.2;
+     obj.rotation.z = Math.sin(tEle * 2.2 + obj.userData.elePhase) * 0.035;
+    }
+   }
+  }
+ }
+
+ // Smooth Wetness + Phase 08 Weather-Responsive Shared Surface Materials
+ const targetWet = (weather === "heavy_rain" || weather === "thunderstorm" || weather === "kalboishakhi") ? 1.0 : (weather === "rain" ? 0.68 : 0.0);
+ u.uWetness.value = THREE.MathUtils.lerp(u.uWetness.value, targetWet, Math.min(1, dt * 1.5));
+ if (typeof syncPhase08WeatherMaterials === "function") syncPhase08WeatherMaterials(u.uWetness.value);
+
+ // Dynamic Wind Strength
+ const area = getArea(distance);
+ const isCoastal = (area.zone === "coxsbazar" || area.zone === "marinedrive" || area.zone === "inani" || activeBranch?.theme === "beach");
+ const targetWind = (weather === "kalboishakhi") ? 2.1 : ((weather === "thunderstorm" || weather === "heavy_rain") ? 1.45 : (isCoastal ? 0.95 : 0.45));
+ u.uWindStrength.value = THREE.MathUtils.lerp(u.uWindStrength.value, targetWind, Math.min(1, dt * 1.2));
+
+ // Ocean vs Lake Wave Amplitude
+ u.uWaveAmp.value = THREE.MathUtils.lerp(u.uWaveAmp.value, isCoastal ? 0.42 : 0.14, Math.min(1, dt * 1.5));
+
+ // Height-Based Valley Mist in Mountain / Lake / Forest Zones
+ const isHillOrLake = (area.zone === "kaptai" || area.zone === "ghagra_sitapahar" || area.zone === "rangamati" || area.zone === "chunati" || area.zone === "tigerpass" || activeBranch?.theme === "foys" || activeBranch?.theme === "kaptai_dam" || activeBranch?.theme === "bandarban");
+ const fogWeatherBoost = (weather === "fog") ? 1.45 : ((weather === "rain" || weather === "heavy_rain") ? 1.15 : 0.85);
+ const targetValleyDensity = isHillOrLake ? (0.72 * fogWeatherBoost) : (weather === "fog" ? 0.60 : (isCoastal ? 0.28 * fogWeatherBoost : 0.0));
+ u.uValleyFogDensity.value = THREE.MathUtils.lerp(u.uValleyFogDensity.value, targetValleyDensity, Math.min(1, dt * 0.9));
+ u.uValleyFogBaseY.value = THREE.MathUtils.lerp(u.uValleyFogBaseY.value, getBaseRoadY(distance), Math.min(1, dt * 1.5));
+ u.uNightFactor.value = (timeOfDay === "night") ? 1.0 : (timeOfDay === "evening" ? 0.35 : 0.0);
+ if (scene && scene.background) {
+  u.uValleyFogColor.value.copy(scene.background).lerp(_zoneColorTmp.setHex(timeOfDay === "night" ? 0x101c2e : 0xd8e6f2), 0.45);
+  u.uSkyHorizon.value.copy(scene.background);
+  const isStormSky = (weather === "heavy_rain" || weather === "thunderstorm" || weather === "kalboishakhi");
+  if (timeOfDay === "night") u.uSkyZenith.value.setHex(0x040914);
+  else if (timeOfDay === "evening") u.uSkyZenith.value.setHex(isStormSky ? 0x2c2832 : 0x3b2c54);
+  else if (isStormSky) u.uSkyZenith.value.setHex(0x3a4654);
+  else if (weather === "cloudy") u.uSkyZenith.value.setHex(0x5d748a);
+  else if (weather === "fog") u.uSkyZenith.value.setHex(0x9fb2c2);
+  else u.uSkyZenith.value.setHex(0x2464b0);
+ }
+
+ // Update GPU Biome Mode & 4-Way Distant Horizon Silhouette
+ const isRuralOrFoot = (area.zone === "hathazari" || area.zone === "raozan" || area.zone === "patiya" || area.zone === "dohazari" || area.zone === "chakaria");
+ const isLakeZone = (area.zone === "rangamati" || activeBranch?.theme === "kaptai_dam");
+ const targetBiomeMode = isCoastal ? 3.0 : (isHillOrLake ? 2.0 : (isRuralOrFoot ? 1.0 : 0.0));
+ if (Math.abs(u.uBiomeMode.value - targetBiomeMode) > 1.4) u.uBiomeMode.value = targetBiomeMode;
+ else u.uBiomeMode.value = THREE.MathUtils.lerp(u.uBiomeMode.value, targetBiomeMode, Math.min(1, dt * 1.6));
+ if (typeof updateBiomeHorizonBackdrop === "function") updateBiomeHorizonBackdrop(isCoastal, isHillOrLake, isRuralOrFoot);
+
+ // 6-Biome Smooth Atmospheric Color Grading Sync (Vector3-safe, zero NaN)
+ if (window.colorGradePass && timeOfDay === "day" && weather !== "thunderstorm" && weather !== "heavy_rain") {
+  const cg = window.colorGradePass.uniforms;
+  const lerpK = Math.min(1, dt * 1.4);
+  let tR = 1.0, tG = 1.0, tB = 1.0, tSat = 1.14, tCon = 1.03;
+  if (isCoastal) { tR = 1.00; tG = 1.00; tB = 1.00; tSat = 1.07; tCon = 1.03; }
+  else if (isLakeZone) { tR = 0.97; tG = 1.01; tB = 1.03; tSat = 1.09; tCon = 1.07; }
+  else if (isHillOrLake) { tR = 0.97; tG = 1.02; tB = 0.99; tSat = 1.06; tCon = 1.08; }
+  else if (isRuralOrFoot) { tR = 1.00; tG = 1.02; tB = 0.98; tSat = 1.16; tCon = 1.03; }
+  const curX = Number.isFinite(cg.uTint.value.x) ? cg.uTint.value.x : 1.0;
+  const curY = Number.isFinite(cg.uTint.value.y) ? cg.uTint.value.y : 1.0;
+  const curZ = Number.isFinite(cg.uTint.value.z) ? cg.uTint.value.z : 1.0;
+  cg.uTint.value.set(
+   THREE.MathUtils.lerp(curX, tR, lerpK),
+   THREE.MathUtils.lerp(curY, tG, lerpK),
+   THREE.MathUtils.lerp(curZ, tB, lerpK)
+  );
+  cg.uSaturation.value = THREE.MathUtils.lerp(Number.isFinite(cg.uSaturation.value) ? cg.uSaturation.value : tSat, tSat, lerpK);
+  cg.uContrast.value = THREE.MathUtils.lerp(Number.isFinite(cg.uContrast.value) ? cg.uContrast.value : tCon, tCon, lerpK);
+ }
+
+ // Biome-Aware IBL Refresh across Urban / Rural / Forest-Hill / Lake / Coastal
+ const biomeCat = isCoastal ? "coastal" : (isLakeZone ? "kaptai_lake" : (isHillOrLake ? "forest_hill" : (isRuralOrFoot ? "rural_beel" : "urban")));
+ if (biomeCat !== ULTRA_SHADERS.lastBiomeCategory && typeof updateSceneEnvironmentIBL === "function" && timeOfDay === "day" && (weather === "clear" || weather === "cloudy" || weather === "fog")) {
+  ULTRA_SHADERS.lastBiomeCategory = biomeCat;
+  if (biomeCat === "coastal") updateSceneEnvironmentIBL("#1670c8", "#88c8f5", "#c2b086", 0.72);
+  else if (biomeCat === "kaptai_lake") updateSceneEnvironmentIBL("#1864b8", "#74bce4", "#285866", 0.64);
+  else if (biomeCat === "forest_hill") updateSceneEnvironmentIBL("#1d5c9e", "#76b0c8", "#2d4c26", 0.56);
+  else if (biomeCat === "rural_beel") updateSceneEnvironmentIBL("#216ab8", "#88bde8", "#586b3a", 0.60);
+  else updateSceneEnvironmentIBL("#1d64b8", "#78b5e8", "#55644e", 0.58);
+ }
+}
+
+
+/* =========================================================================
+   STEP 1: BIOME DISTANT HORIZON SILHOUETTE BACKDROP (CITY / HILLS / SEA)
+   ========================================================================= */
+const BIOME_HORIZON = {
+ group: null,
+ hillRing: null,
+ hillMatNear: null,
+ hillMatFar: null,
+ cityRing: null,
+ cityMatFar: null,
+ ruralRing: null,
+ ruralMatFar: null,
+ seaRing: null,
+ seaMatFar: null
+};
+
+function ensureBiomeHorizonBackdrop() {
+ if (BIOME_HORIZON.group || typeof scene === "undefined") return;
+ const g = new THREE.Group();
+
+ // 1. Two-Layer Rounded Chittagong Hill Tracts / Sitapahar Ridge Silhouette
+ const hillRing = new THREE.Group();
+ const hillMatNear = new THREE.MeshStandardMaterial({ color: 0x264433, roughness: 0.96, metalness: 0.0, transparent: true, opacity: 0.68, fog: true });
+ const hillMatFar = new THREE.MeshStandardMaterial({ color: 0x456372, roughness: 0.98, metalness: 0.0, transparent: true, opacity: 0.54, fog: true });
+ protectedMats.add(hillMatNear);
+ protectedMats.add(hillMatFar);
+ for (let i = 0; i < 20; i++) {
+  const ang = (i / 20) * Math.PI * 2;
+  const distFar = 880 + (i % 3) * 85;
+  const wFar = 230 + (i % 4) * 65;
+  const hFar = 95 + (i % 5) * 28;
+  const mFar = new THREE.Mesh(sphereGeo, hillMatFar);
+  mFar.scale.set(wFar, hFar, wFar * 0.55);
+  mFar.position.set(Math.cos(ang) * distFar, hFar * 0.22 - 14, Math.sin(ang) * distFar);
+  mFar.rotation.y = ang + 0.4;
+  hillRing.add(mFar);
+
+  if (i % 2 === 0) {
+   const distNear = 690 + (i % 4) * 45;
+   const wNear = 165 + (i % 3) * 45;
+   const hNear = 58 + (i % 4) * 22;
+   const mNear = new THREE.Mesh(sphereGeo, hillMatNear);
+   mNear.scale.set(wNear, hNear, wNear * 0.58);
+   mNear.position.set(Math.cos(ang + 0.14) * distNear, hNear * 0.18 - 12, Math.sin(ang + 0.14) * distNear);
+   mNear.rotation.y = ang;
+   hillRing.add(mNear);
+  }
+ }
+ hillRing.visible = false;
+ g.add(hillRing);
+
+ // 2. Distant Urban Chattogram Skyline Haze Ring (2-Tier Towers)
+ const cityRing = new THREE.Group();
+ const cityMatFar = new THREE.MeshStandardMaterial({ color: 0x3b4654, roughness: 0.92, metalness: 0.06, transparent: true, opacity: 0.52, fog: true });
+ protectedMats.add(cityMatFar);
+ for (let i = 0; i < 28; i++) {
+  const ang = (i / 28) * Math.PI * 2;
+  const dist = 740 + (i % 3) * 65;
+  const bw = 24 + (i % 4) * 10;
+  const bh = 38 + (i % 7) * 16;
+  const b = new THREE.Mesh(boxGeo, cityMatFar);
+  b.scale.set(bw, bh, bw * 0.85);
+  b.position.set(Math.cos(ang) * dist, bh * 0.42 - 10, Math.sin(ang) * dist);
+  b.rotation.y = ang;
+  cityRing.add(b);
+ }
+ cityRing.visible = false;
+ g.add(cityRing);
+
+ // 3. Rural & Beel Horizon Tree-Line Mist Ring (Hathazari / Patiya / Dohazari)
+ const ruralRing = new THREE.Group();
+ const ruralMatFar = new THREE.MeshBasicMaterial({ color: 0x2e4a2b, transparent: true, opacity: 0.46, fog: true });
+ protectedMats.add(ruralMatFar);
+ for (let i = 0; i < 24; i++) {
+  const ang = (i / 24) * Math.PI * 2;
+  const dist = 760 + (i % 3) * 55;
+  const rw = 140 + (i % 4) * 40;
+  const rh = 18 + (i % 3) * 9;
+  const rMesh = new THREE.Mesh(sphereGeo, ruralMatFar);
+  rMesh.scale.set(rw, rh, rw * 0.45);
+  rMesh.position.set(Math.cos(ang) * dist, rh * 0.25 - 8, Math.sin(ang) * dist);
+  rMesh.rotation.y = ang;
+  ruralRing.add(rMesh);
+ }
+ ruralRing.visible = false;
+ g.add(ruralRing);
+
+ // 4. Open Bay of Bengal Distant Ocean Band
+ const seaMatFar = new THREE.MeshBasicMaterial({ color: 0x1b6d8a, transparent: false, opacity: 1.0, fog: true, side: THREE.DoubleSide });
+ protectedMats.add(seaMatFar);
+ const seaRing = new THREE.Mesh(new THREE.RingGeometry(340, 1180, 36), seaMatFar);
+ seaRing.rotation.x = -Math.PI / 2;
+ seaRing.position.y = -1.2;
+ seaRing.visible = false;
+ g.add(seaRing);
+
+ scene.add(g);
+ BIOME_HORIZON.group = g;
+ BIOME_HORIZON.hillRing = hillRing;
+ BIOME_HORIZON.hillMatNear = hillMatNear;
+ BIOME_HORIZON.hillMatFar = hillMatFar;
+ BIOME_HORIZON.cityRing = cityRing;
+ BIOME_HORIZON.cityMatFar = cityMatFar;
+ BIOME_HORIZON.ruralRing = ruralRing;
+ BIOME_HORIZON.ruralMatFar = ruralMatFar;
+ BIOME_HORIZON.seaRing = seaRing;
+ BIOME_HORIZON.seaMatFar = seaMatFar;
+}
+
+function updateBiomeHorizonBackdrop(isCoastal, isHillOrLake, isRuralOrFoot) {
+ ensureBiomeHorizonBackdrop();
+ if (!BIOME_HORIZON.group) return;
+ BIOME_HORIZON.group.position.set(player.position.x, playerY * 0.35, player.position.z);
+ const cat = isCoastal ? "coastal" : (isHillOrLake ? "hill" : (isRuralOrFoot ? "rural" : "urban"));
+ BIOME_HORIZON.hillRing.visible = (cat === "hill");
+ BIOME_HORIZON.cityRing.visible = (cat === "urban");
+ BIOME_HORIZON.ruralRing.visible = (cat === "rural");
+ BIOME_HORIZON.seaRing.visible = (cat === "coastal");
+
+ // Sync horizon silhouette colors with timeOfDay
+ if (timeOfDay === "night") {
+  BIOME_HORIZON.hillMatNear.color.setHex(0x0c1614);
+  BIOME_HORIZON.hillMatFar.color.setHex(0x111d28);
+  BIOME_HORIZON.cityMatFar.color.setHex(0x101722);
+  BIOME_HORIZON.ruralMatFar.color.setHex(0x0b1510);
+  if (M && M.lake) BIOME_HORIZON.seaMatFar.color.copy(M.lake.color).multiplyScalar(0.78); else BIOME_HORIZON.seaMatFar.color.setHex(0x091d2e);
+ } else if (timeOfDay === "evening") {
+  BIOME_HORIZON.hillMatNear.color.setHex(0x2a312c);
+  BIOME_HORIZON.hillMatFar.color.setHex(0x63484c);
+  BIOME_HORIZON.cityMatFar.color.setHex(0x4c3d46);
+  BIOME_HORIZON.ruralMatFar.color.setHex(0x3a402a);
+  if (M && M.lake) BIOME_HORIZON.seaMatFar.color.copy(M.lake.color).lerp(_zoneColorTmp.setHex(0x463f4e), 0.35); else BIOME_HORIZON.seaMatFar.color.setHex(0x463f4e);
+ } else {
+  BIOME_HORIZON.hillMatNear.color.setHex(0x264433);
+  BIOME_HORIZON.hillMatFar.color.setHex(0x456372);
+  BIOME_HORIZON.cityMatFar.color.setHex(0x3b4654);
+  BIOME_HORIZON.ruralMatFar.color.setHex(0x2e4a2b);
+  if (M && M.lake) BIOME_HORIZON.seaMatFar.color.copy(M.lake.color).lerp(ULTRA_SHADERS.uniforms.uSkyHorizon.value, 0.22); else BIOME_HORIZON.seaMatFar.color.setHex(0x0d4368);
+ }
+}
+
+applyAllUltraShaders();
+registerChunkBuilder(createZoneShoulderMicroDetails);
+registerFrameTicker(updateUltraShadersAndBiomeIBL);
+
+
+/* =========================================================================
+   MODULE 45: END-TO-END REALISM (IGNITION CHIME, TUNNEL LIGHTING,
+   CAMERA G-FORCE LEAN & DESTINATION ARRIVAL CINEMATIC)
+   ========================================================================= */
+
+let _ignitionSweepTimer = 0;
+
+function playSeatbeltAndIgnitionChime() {
+ if (!audioContext || paused || !running) return;
+ try {
+  const now = audioContext.currentTime;
+  const bus = audioBuses.ui || audioContext.destination;
+  const notes = [880, 1174.66, 880];
+  for (let i = 0; i < notes.length; i++) {
+   const osc = audioContext.createOscillator();
+   const g = audioContext.createGain();
+   osc.type = "sine";
+   osc.frequency.setValueAtTime(notes[i], now + i * 0.22);
+   g.gain.setValueAtTime(Math.max(0.002, 0.028 * sfxVolume), now + i * 0.22);
+   g.gain.exponentialRampToValueAtTime(0.0002, now + i * 0.22 + 0.18);
+   osc.connect(g);
+   g.connect(bus);
+   osc.start(now + i * 0.22);
+   osc.stop(now + i * 0.22 + 0.19);
+  }
+ } catch (_) {}
+}
+
+const _e2eBaseStartGame = startGame;
+startGame = function() {
+ _e2eBaseStartGame();
+ _ignitionSweepTimer = 0.65;
+ playSeatbeltAndIgnitionChime();
+};
+
+function updateEndToEndRealism(dt) {
+ if (!running || paused) return;
+
+ // 1. Dashboard Ignition Needle & Gauge Arc Sweep on Start
+ if (_ignitionSweepTimer > 0) {
+  _ignitionSweepTimer = Math.max(0, _ignitionSweepTimer - dt);
+  const sweepPhase = Math.sin((_ignitionSweepTimer / 0.65) * Math.PI);
+  const arcEl = $("speedGaugeArc");
+  if (arcEl) {
+   arcEl.style.strokeDashoffset = (125.6 * (1 - sweepPhase)).toFixed(1);
+   arcEl.style.stroke = "#38bdf8";
+  }
+ }
+
+ // 2. Karnaphuli Underwater Tunnel Dynamic Darkness & Headlight Auto-Boost
+ const inTunnel = isInKarnaphuliTunnel(distance);
+ if (inTunnel) {
+  if (!headlights) {
+   headlights = true;
+   syncHeadlightVisuals();
+   showToast("🚇 কর্ণফুলী টানেল: অটো-হেডলাইট চালু হয়েছে");
+  }
+  sun.intensity = THREE.MathUtils.lerp(sun.intensity, 0.08, Math.min(1, dt * 6));
+  hemi.intensity = THREE.MathUtils.lerp(hemi.intensity, 0.26, Math.min(1, dt * 6));
+  if (scene.fog instanceof THREE.FogExp2) {
+   scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, 0.0038, Math.min(1, dt * 5));
+  }
+  if (typeof engineFilter !== "undefined" && engineFilter && typeof audioContext !== "undefined" && audioContext) {
+   engineFilter.Q.setTargetAtTime(4.2, audioContext.currentTime, 0.12);
+  }
+ } else if (typeof engineFilter !== "undefined" && engineFilter && typeof audioContext !== "undefined" && audioContext) {
+  engineFilter.Q.setTargetAtTime(1.2, audioContext.currentTime, 0.15);
+ }
+
+ // 3. Camera G-Force Horizon Lean is now unified inside updateCamera() after lookAt()
+}
+
+registerFrameTicker(updateEndToEndRealism);
 
 
 /* =========================================================================
@@ -38623,3 +38703,4 @@ boot();
 </script>
 </body>
 </html>
+```
