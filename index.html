@@ -1,3 +1,4 @@
+```html
 
 <!DOCTYPE html>
 <html lang="en">
@@ -2097,7 +2098,7 @@ const CONFIG={
  CHUNK_LENGTH:224,
  SLICE_LENGTH:8,
  CHUNKS_BEHIND:2,
- CHUNKS_AHEAD:9,
+ CHUNKS_AHEAD:6,
  MAX_SPEED:190,
  REVERSE_SPEED:38,
  ACCELERATION:24,
@@ -3689,10 +3690,10 @@ try{
  });
  renderer.outputColorSpace=THREE.SRGBColorSpace;
  renderer.toneMapping=THREE.ACESFilmicToneMapping;
- renderer.toneMappingExposure=0.86;
+ renderer.toneMappingExposure=1.08;
  renderer.shadowMap.enabled=true;
  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
- renderer.setPixelRatio(Math.min(devicePixelRatio||1,2.0));
+ renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
  renderer.setSize(innerWidth,innerHeight);
 
  composer=new EffectComposer(renderer);
@@ -3701,9 +3702,9 @@ try{
  window.ColorGradeShader={
   uniforms:{
    tDiffuse:{value:null},
-   uContrast:{value:1.03},
-   uSaturation:{value:1.14},
-   uVignette:{value:0.18},
+   uContrast:{value:1.05},
+   uSaturation:{value:1.12},
+   uVignette:{value:0.06},
    uTint:{value:new THREE.Vector3(1.0,1.0,1.0)}
   },
   vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
@@ -3717,8 +3718,7 @@ try{
    void main(){
     vec4 tex=texture2D(tDiffuse,vUv);
     vec3 col=max(tex.rgb*uTint,0.0);
-    // Highlight roll-off before OutputPass ACES so bright sky/concrete never blows out
-    col=col/(1.0+col*0.18);
+    // Gentle highlight preservation without flattening sunny whites
     float luma=dot(col,vec3(0.2126,0.7152,0.0722));
     vec3 shadowCool=vec3(0.96,0.98,1.03);
     vec3 highWarm=vec3(1.02,1.00,0.97);
@@ -3738,7 +3738,7 @@ try{
  composer.addPass(bloomPass);
  composer.addPass(window.colorGradePass);
  composer.addPass(outputPass);
- composer.setPixelRatio(Math.min(devicePixelRatio||1,2.0));
+ composer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
  composer.setSize(innerWidth,innerHeight);
 
  pmremGenerator=new THREE.PMREMGenerator(renderer);
@@ -3993,7 +3993,7 @@ scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffe9cc,2.65);
 sun.position.set(-100,140,80);
 sun.castShadow=true;
-sun.shadow.mapSize.set(2048,2048);
+sun.shadow.mapSize.set(1536,1536);
 sun.shadow.camera.left=-58;
 sun.shadow.camera.right=58;
 sun.shadow.camera.top=58;
@@ -14622,19 +14622,19 @@ function applyEnvironment(autoLights=false){
    const zAtm=(typeof getZoneAtDistance==="function")?getZoneAtDistance(distance)?.atmosphere:null;
    scene.background.set(zAtm?.daySky??0x3b8eea);
    if(scene.background.getHSL(_zoneColorTmp).l>0.58)scene.background.lerp(_cSkyNoon??scene.background,0.55);
-   hemi.color.setHex(0xcbe6ff);
-   hemi.groundColor.setHex(zAtm?.hemiGround??0x4a3f32);
-   hemi.intensity=0.56;
-   sun.color.setHex(zAtm?.sunTint??0xfff5e4);
-   sun.intensity=2.72;
+   hemi.color.setHex(0xbfe2ff);
+   hemi.groundColor.setHex(zAtm?.hemiGround??0x6b5c48);
+   hemi.intensity=0.86;
+   sun.color.setHex(zAtm?.sunTint??0xfff6e5);
+   sun.intensity=3.55;
   }
-  fillLight.color.setHex(0xc6d9ed);
-  fillLight.intensity=0.20*wp.hemiMult;
-  bounceLight.color.setHex(0xffd6a3);
-  bounceLight.intensity=0.14*wp.sunMult;
+  fillLight.color.setHex(0xcbe2f8);
+  fillLight.intensity=0.34*wp.hemiMult;
+  bounceLight.color.setHex(0xffe0b5);
+  bounceLight.intensity=0.24*wp.sunMult;
   if(typeof sun!=="undefined")sun.castShadow=(graphicsQuality!=="low");
   const zExp=(weather==="clear"&&typeof getZoneAtDistance==="function")?(getZoneAtDistance(distance)?.atmosphere?.exposure):null;
-  renderer.toneMappingExposure=(weather==="clear")?Math.min(0.96,(zExp??0.96)*0.98):0.92;
+  renderer.toneMappingExposure=(weather==="clear")?Math.max(1.08,Math.min(1.18,(zExp??1.02)*1.12)):0.98;
   targetStreetFactor=(weather==="heavy_rain"||weather==="thunderstorm"||weather==="kalboishakhi")?0.35:0.0;
   if(autoLights)headlights=(weather==="heavy_rain"||weather==="thunderstorm"||weather==="kalboishakhi"||weather==="fog");
  }else if(timeOfDay==="evening"){
@@ -28371,20 +28371,22 @@ function applyZoneVisualAtmosphere(dt) {
    _zoneColorTmp.lerp(_cSkyNoon ?? _zoneColorTmp, 0.72);
    scene.background.lerp(_zoneColorTmp, blend);
    const baseFog = Number.isFinite(atm.dayFogDensity) ? atm.dayFogDensity : (zoneAtm.dayFogDensity || 0.00072);
-   const targetFog = Math.min(0.00062, baseFog * fogMult * 0.45);
+   const targetFog = Math.min(0.00046, baseFog * fogMult * 0.36);
    scene.fog.color.copy(scene.background);
    scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, targetFog, blend);
 
-   _zoneSunTmp.setHex(atm.sunTint ?? zoneAtm.sunTint ?? 0xfff2dc);
+   _zoneSunTmp.setHex(atm.sunTint ?? zoneAtm.sunTint ?? 0xfff6e5);
    sun.color.lerp(_zoneSunTmp, blend);
 
-   _zoneGndTmp.setHex(atm.hemiGround ?? zoneAtm.hemiGround ?? 0x5d4f3d);
+   _zoneGndTmp.setHex(atm.hemiGround ?? zoneAtm.hemiGround ?? 0x6b5c48);
    hemi.groundColor.lerp(_zoneGndTmp, blend);
 
-   const targetExp = (Number.isFinite(atm.exposure) ? atm.exposure : (Number.isFinite(zoneAtm.exposure) ? zoneAtm.exposure : 0.96)) * 0.88;
+   const targetExp = Math.max(1.08, (Number.isFinite(atm.exposure) ? atm.exposure : (Number.isFinite(zoneAtm.exposure) ? zoneAtm.exposure : 1.0)) * 1.12);
    const curExp = Number.isFinite(renderer.toneMappingExposure) ? renderer.toneMappingExposure : targetExp;
    renderer.toneMappingExposure = THREE.MathUtils.lerp(curExp, targetExp, blend);
+   if (typeof bloomPass !== "undefined" && bloomPass) bloomPass.enabled = (bloomPass.strength > 0.015);
   } else {
+   if (typeof bloomPass !== "undefined" && bloomPass) bloomPass.enabled = (bloomPass.strength > 0.015 || timeOfDay !== "day");
    // Evening, Night, Rain & Fog still honor zone ground bounce & micro-fog density
    _zoneGndTmp.setHex(atm.hemiGround ?? zoneAtm.hemiGround ?? 0x5d4f3d);
    if (timeOfDay === "night") _zoneGndTmp.multiplyScalar(0.28);
@@ -41342,4 +41344,5 @@ registerChunkBuilder(createUltraCoastalMasterclass);
 
 </script>
 </body>
- </html>
+</html>
+```
