@@ -2773,7 +2773,16 @@ function isClearOfRoadCorridor(worldX,worldZ,minClearance){
     }
    }
   }
-  for(const br of BRANCH_ROUTES){
+  if(typeof flyovers!=="undefined"){
+   for(const fz of flyovers){
+    if(checkM>=fz.startM-25&&checkM<=fz.endM+25){
+     const ff=getRoadFrame(checkM);
+     const flyHw=(fz.width||13.4)*0.5+2.0;
+     if(Math.hypot(worldX-ff.cx,worldZ-ff.z)<flyHw+minClearance)return false;
+    }
+   }
+  }
+ for(const br of BRANCH_ROUTES){
    if(checkM>=br.entryM-20&&checkM<=br.exitM+20){
     const bf=getRoadFrame(checkM);
     const lat=getBranchLateralOffset(br,checkM);
@@ -2783,6 +2792,128 @@ function isClearOfRoadCorridor(worldX,worldZ,minClearance){
     const tX=THREE.MathUtils.clamp((br.exitM-checkM)/75,0,1);
     const brHw=5.6+2.4*(1-Math.min(tE,tX))+1.2;
     if(Math.hypot(worldX-bx,worldZ-bz)<brHw+minClearance)return false;
+   }
+  }
+ }
+ return true;
+}
+
+function registerChunkOccupancy(group,worldX,worldZ,radius){
+ if(!group||!group.userData)return;
+ if(!group.userData._occupied)group.userData._occupied=[];
+ group.userData._occupied.push({x:worldX,z:worldZ,r:radius});
+}
+
+function isBillboardPlacementSafe(worldX,worldY,worldZ,halfW,boardTopY,angle,chunkGroup=null,isRooftop=false){
+ const cosA=Math.cos(angle||0),sinA=Math.sin(angle||0);
+ const sampleFracs=[-1.0,-0.5,0.0,0.5,1.0];
+ const pts=sampleFracs.map(fr=>({
+  x:worldX+cosA*(fr*halfW),
+  z:worldZ-sinA*(fr*halfW)
+ }));
+
+ // 1. Every corner & center must clear road, expressway, flyovers, loops & branches
+ for(const p of pts){
+  if(!isClearOfRoadCorridor(p.x,p.z,isRooftop?1.8:2.4))return false;
+ }
+
+ const centerM=Math.max(0,-worldZ);
+
+ // 2. Flyover ramps, flared decks & piers (extra lateral buffer so boards never clip parapets)
+ if(typeof flyovers!=="undefined"){
+  for(const fz of flyovers){
+   if(centerM>=fz.startM-50&&centerM<=fz.endM+50){
+    const ff=getRoadFrame(centerM);
+    const flyHw=(fz.width||13.4)*0.5+6.5;
+    for(const p of pts){
+     if(Math.hypot(p.x-ff.cx,p.z-ff.z)<flyHw)return false;
+    }
+   }
+  }
+ }
+
+ // 3. Elevated Expressway (7680m - 11120m)
+ if(centerM>=7640&&centerM<=11160&&typeof getExpresswayLateralCenter==="function"){
+  const ef=getRoadFrame(centerM);
+  const erw=getZoneRoadWidth(centerM);
+  const elat=getExpresswayLateralCenter(centerM,erw);
+  const ex=ef.cx+ef.rightX*elat,ez=ef.z+ef.rightZ*elat;
+  for(const p of pts){
+   if(Math.hypot(p.x-ex,p.z-ez)<11.5)return false;
+  }
+ }
+
+ // 4. Drivable Flyover Loops (12180m - 17120m)
+ if(centerM>=12140&&centerM<=17160&&typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"){
+  for(const lp of DRIVABLE_FLYOVER_LOOPS){
+   if(centerM>=lp.mStart-40&&centerM<=lp.mEnd+40){
+    const lt=THREE.MathUtils.clamp((centerM-lp.mStart)/Math.max(1,lp.mEnd-lp.mStart),0,1);
+    const lf=getRoadFrame(centerM);
+    const llat=lp.latFn(lt);
+    const lx=lf.cx+lf.rightX*llat,lz=lf.z+lf.rightZ*llat;
+    for(const p of pts){
+     if(Math.hypot(p.x-lx,p.z-lz)<(lp.width*0.5+6.0))return false;
+    }
+   }
+  }
+ }
+
+ // 5. Footover Bridges (36m span + stairs)
+ if(typeof FOOTBRIDGE_METERS!=="undefined"){
+  for(const fm of FOOTBRIDGE_METERS){
+   if(Math.abs(centerM-fm)<44){
+    const ff=getRoadFrame(fm);
+    for(const p of pts){
+     if(Math.hypot(p.x-ff.cx,p.z-ff.z)<24.5)return false;
+    }
+   }
+  }
+ }
+
+ // 6. Checkpoints, Toll Plazas, Railway Crossings, Petrol Stations, Rest Areas & Gantries
+ const exclLists=[
+  [typeof policeCheckpoints!=="undefined"?policeCheckpoints:null,45],
+  [typeof tollPlazas!=="undefined"?tollPlazas:null,55],
+  [typeof railwayCrossings!=="undefined"?railwayCrossings:null,45],
+  [typeof petrolStations!=="undefined"?petrolStations:null,48],
+  [typeof highwayRestAreas!=="undefined"?highwayRestAreas:null,50]
+ ];
+ for(const [arr,rad] of exclLists){
+  if(!arr)continue;
+  for(const it of arr){
+   const im=it.meters??it.m;
+   if(im!==undefined&&Math.abs(centerM-im)<rad)return false;
+  }
+ }
+ if(typeof ROUTE_MILEPOST_SIGNS!=="undefined"){
+  for(const mp of ROUTE_MILEPOST_SIGNS){
+   if(Math.abs(centerM-mp.m)<26)return false;
+  }
+ }
+ if(typeof HIGHWAY_DISTANCE_GANTRIES!=="undefined"){
+  for(const hg of HIGHWAY_DISTANCE_GANTRIES){
+   if(Math.abs(centerM-hg.m)<28)return false;
+  }
+ }
+ if(typeof CCC_DIGITAL_GANTRIES!=="undefined"){
+  for(const cg of CCC_DIGITAL_GANTRIES){
+   if(Math.abs(centerM-cg.m)<28)return false;
+  }
+ }
+ if(typeof locations!=="undefined"){
+  for(const loc of locations){
+   const lm=loc.km*1000;
+   if(Math.abs(centerM-lm)<32||Math.abs(centerM-(lm-35))<28)return false;
+  }
+ }
+
+ // 7. Per-Chunk Occupancy Registry (buildings, bus sheds, trees, other billboards)
+ if(!isRooftop&&chunkGroup&&chunkGroup.userData&&chunkGroup.userData._occupied){
+  const occ=chunkGroup.userData._occupied;
+  for(let i=0;i<occ.length;i++){
+   const o=occ[i];
+   for(const p of pts){
+    if(Math.hypot(p.x-o.x,p.z-o.z)<o.r+1.8)return false;
    }
   }
  }
@@ -3129,7 +3260,7 @@ let trafficDensity="medium";
 let lightningAlpha=0;
 let nextLightningTime=8;
 let busStopTimers=new WeakMap();
-const QUALITY_DPR_SCALES={low:0.90,medium:1.00,high:1.25,ultra:1.50};
+const QUALITY_DPR_SCALES={low:1.00,medium:1.15,high:1.35,ultra:1.50};
 let perfState={frames:0,accumMs:0,tier:0,cooldown:0,lastFps:60,avgFps:60,frameTimeMs:16.7,maxFrameTimeMs:16.7,spikeCount:0};
 let steering=0;
 let touchSteering=0;
@@ -3180,7 +3311,6 @@ let cameraMode=2;
 let weather="clear";
 let weatherMode="manual";
 let weatherCycleClock=0;
-let activeRoadblock=null;
 let lastBusBoardTime=0;
 let timeOfDay="day";
 let timeMode="manual";
@@ -3665,7 +3795,7 @@ scene.background=new THREE.Color(0x8ec5ea);
 scene.fog=new THREE.FogExp2(0x8ec5ea,0.0);
 
 const camera=new THREE.PerspectiveCamera(
- 70,innerWidth/innerHeight,.15,3200
+ 70,innerWidth/innerHeight,.45,2200
 );
 
 let renderer=null;
@@ -3685,21 +3815,22 @@ try{
  });
  renderer.outputColorSpace=THREE.SRGBColorSpace;
  renderer.toneMapping=THREE.ACESFilmicToneMapping;
- renderer.toneMappingExposure=1.08;
+ renderer.toneMappingExposure=1.12;
  renderer.shadowMap.enabled=true;
  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
  renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
  renderer.setSize(innerWidth,innerHeight);
 
- composer=new EffectComposer(renderer);
+ const _compRT=new THREE.WebGLRenderTarget(Math.max(1,innerWidth),Math.max(1,innerHeight),{type:THREE.HalfFloatType,samples:(renderer.capabilities&&renderer.capabilities.isWebGL2)?4:0});
+ composer=new EffectComposer(renderer,_compRT);
  renderPass=new RenderPass(scene,camera);
  bloomPass=new UnrealBloomPass(new THREE.Vector2(Math.max(1,Math.floor(innerWidth*0.5)),Math.max(1,Math.floor(innerHeight*0.5))),0.0,0.12,0.96);
  window.ColorGradeShader={
   uniforms:{
    tDiffuse:{value:null},
    uContrast:{value:1.05},
-   uSaturation:{value:1.12},
-   uVignette:{value:0.06},
+   uSaturation:{value:1.14},
+   uVignette:{value:0.05},
    uTint:{value:new THREE.Vector3(1.0,1.0,1.0)}
   },
   vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
@@ -3713,16 +3844,15 @@ try{
    void main(){
     vec4 tex=texture2D(tDiffuse,vUv);
     vec3 col=max(tex.rgb*uTint,0.0);
-    // Gentle highlight preservation without flattening sunny whites
     float luma=dot(col,vec3(0.2126,0.7152,0.0722));
     vec3 shadowCool=vec3(0.96,0.98,1.03);
-    vec3 highWarm=vec3(1.02,1.00,0.97);
-    col*=mix(shadowCool,highWarm,smoothstep(0.12,0.78,luma));
+    vec3 highWarm=vec3(1.03,1.01,0.97);
+    col*=mix(shadowCool,highWarm,smoothstep(0.12,0.82,luma));
     col=mix(vec3(luma),col,uSaturation);
-    col=(col-0.5)*uContrast+0.5;
+    col=max((col-0.18)*uContrast+0.18,0.0);
     vec2 uvCentered=vUv-0.5;
-    float vig=1.0-dot(uvCentered,uvCentered)*uVignette*1.15;
-    col*=clamp(vig,0.74,1.0);
+    float vig=1.0-dot(uvCentered,uvCentered)*uVignette*1.10;
+    col*=clamp(vig,0.78,1.0);
     gl_FragColor=vec4(max(col,0.0),tex.a);
    }
   `
@@ -3738,7 +3868,7 @@ try{
 
  pmremGenerator=new THREE.PMREMGenerator(renderer);
  try{
-  const maxAniso=Math.min(8,renderer.capabilities.getMaxAnisotropy()||1);
+  const maxAniso=Math.min(16,renderer.capabilities.getMaxAnisotropy()||1);
   if(typeof roadTexture!=="undefined"&&roadTexture){roadTexture.anisotropy=maxAniso;roadTexture.needsUpdate=true;}
   if(typeof roadPBR!=="undefined"&&roadPBR){
    if(roadPBR.roughTex)roadPBR.roughTex.anisotropy=maxAniso;
@@ -3773,7 +3903,7 @@ function syncRendererResolution(dprCap=1.5){
  }
 }
 
-function getMaxAniso(){return (rendererReady&&renderer&&renderer.capabilities)?Math.min(8,renderer.capabilities.getMaxAnisotropy()):1;}
+function getMaxAniso(){return (rendererReady&&renderer&&renderer.capabilities)?Math.min(16,renderer.capabilities.getMaxAnisotropy()):1;}
 let envRenderTarget=null;
 function updateSceneEnvironmentIBL(topCol,midCol,botCol,intensity=0.85){
  if(!rendererReady||!pmremGenerator||webglContextLost)return;
@@ -3846,7 +3976,7 @@ function updateSceneEnvironmentIBL(topCol,midCol,botCol,intensity=0.85){
  if(envRenderTarget)envRenderTarget.dispose();
  envRenderTarget=nextTarget;
  scene.environment=envRenderTarget.texture;
- scene.environmentIntensity=intensity;
+ scene.environmentIntensity=Math.max(intensity,1.02);
 }
 
 if(rendererReady&&renderer&&renderer.domElement){
@@ -3880,11 +4010,12 @@ let glbReflectiveMats=[];
 function renderOnce(){
  if(rendererReady&&!webglContextLost&&renderer&&scene&&camera){
   if(renderer.shadowMap.enabled){
-   if(graphicsQuality==="high"||graphicsQuality==="ultra"){
+   shadowUpdateTick=(shadowUpdateTick+1);
+   const shInterval=(graphicsQuality==="ultra")?1:((graphicsQuality==="high")?2:3);
+   const movedSq=typeof player!=="undefined"?(Math.pow(player.position.x-(renderOnce._lastShX||0),2)+Math.pow(player.position.z-(renderOnce._lastShZ||0),2)):999;
+   if(movedSq>=2.25||(shadowUpdateTick%shInterval)===0){
     renderer.shadowMap.needsUpdate=true;
-   }else if(graphicsQuality==="medium"){
-    shadowUpdateTick=(shadowUpdateTick+1)%2;
-    if(shadowUpdateTick===0)renderer.shadowMap.needsUpdate=true;
+    if(typeof player!=="undefined"){renderOnce._lastShX=player.position.x;renderOnce._lastShZ=player.position.z;}
    }
   }
   // [Step 1 Cleanup] Removed redundant per-frame envMap reset loop
@@ -3904,7 +4035,8 @@ function renderOnce(){
   const mFrame=$("rearviewMirrorFrame");
   if(mFrame)mFrame.style.display=show2DMirror?"block":"none";
   if(use3DMirror||show2DMirror){
-   mirrorRenderTick=(mirrorRenderTick+1)%3;
+   const mirrorMod=(graphicsQuality==="low"||graphicsQuality==="medium")?6:4;
+   mirrorRenderTick=(mirrorRenderTick+1)%mirrorMod;
    const ang=player.rotation.y;
    const targetRearFar=graphicsQuality==="low"?85:(graphicsQuality==="medium"?110:(graphicsQuality==="high"?135:165));
    if(use3DMirror){
@@ -4321,68 +4453,74 @@ skyGroup.add(cloudGroup);
    PROCEDURAL TEXTURES & SHARED GEOMETRIES / MATERIALS
    ========================================================= */
 
+function _toroidalHash(ix,iy,period){
+ const px=((ix%period)+period)%period;
+ const py=((iy%period)+period)%period;
+ let n=(px*374761393+py*668265263)^0x5bf03635;
+ n=Math.imul(n^(n>>>13),1274126177);
+ return ((n^(n>>>16))>>>0)/4294967295;
+}
+function _toroidalValueNoise(u,v,period){
+ const x=u*period,y=v*period;
+ const x0=Math.floor(x),y0=Math.floor(y);
+ const fx=x-x0,fy=y-y0;
+ const sx=fx*fx*(3-2*fx),sy=fy*fy*(3-2*fy);
+ const a=_toroidalHash(x0,y0,period);
+ const b=_toroidalHash(x0+1,y0,period);
+ const c=_toroidalHash(x0,y0+1,period);
+ const d=_toroidalHash(x0+1,y0+1,period);
+ return (a+(b-a)*sx)+(c+(d-c)*sx-(a+(b-a)*sx))*sy;
+}
+function _toroidalFBM(u,v,basePeriod,octaves){
+ let sum=0,amp=0.5,norm=0,p=basePeriod;
+ for(let o=0;o<octaves;o++){
+  sum+=_toroidalValueNoise(u,v,p)*amp;
+  norm+=amp;
+  amp*=0.5;
+  p*=2;
+ }
+ return sum/norm;
+}
+
 function createRoadTexture(){
  const S=1024;
  const canvas=document.createElement("canvas");
  canvas.width=S;
  canvas.height=S;
  const ctx=canvas.getContext("2d");
+ const img=ctx.createImageData(S,S);
+ const d=img.data;
+ const invS=1/S;
 
- ctx.fillStyle="#24272c";
- ctx.fillRect(0,0,S,S);
-
- // Subtle feathered tire-wear tracks with realistic sheen variation
- for(const cx of [192,440,700,870]){
-  const grad=ctx.createLinearGradient(cx-78,0,cx+78,0);
-  grad.addColorStop(0,"rgba(14,16,19,0)");
-  grad.addColorStop(0.5,"rgba(12,14,18,0.32)");
-  grad.addColorStop(1,"rgba(14,16,19,0)");
-  ctx.fillStyle=grad;
-  ctx.fillRect(cx-78,0,156,S);
- }
-
- // Subtle worn asphalt patches & bitumen repair seams
- for(let p=0;p<10;p++){
-  const px=70+((p*269)%880);
-  const py=60+((p*337)%900);
-  ctx.fillStyle=p%2===0?"rgba(50,53,59,0.16)":"rgba(15,17,20,0.22)";
-  ctx.beginPath();
-  ctx.ellipse(px,py,32+(p%3)*18,68+(p%2)*34,0.08*(p%3-1),0,Math.PI*2);
-  ctx.fill();
- }
- ctx.strokeStyle="rgba(10,11,14,0.46)";
- ctx.lineWidth=2.2;
- for(let s=0;s<6;s++){
-  ctx.beginPath();
-  let sx=110+s*165,sy=0;
-  ctx.moveTo(sx,sy);
-  for(let y=64;y<=S;y+=64){
-   sx+=Math.sin(y*0.025+s*2.1)*10;
-   ctx.lineTo(sx,y);
+ for(let y=0;y<S;y++){
+  const v=y*invS;
+  for(let x=0;x<S;x++){
+   const u=x*invS;
+   const idx=(y*S+x)*4;
+   // Seamless multi-scale weathered asphalt macro + meso + fine aggregate
+   const macro=_toroidalFBM(u,v,4,3);
+   const meso=_toroidalFBM(u+0.31,v+0.17,24,2);
+   const grain=_toroidalHash(x,y,S);
+   const pebble=_toroidalHash(x>>1,y>>1,S>>1);
+   // Subtle mineral variation (basalt + quartz flecks)
+   const stoneMask=grain>0.91?(grain-0.91)*165:(grain<0.08?-(0.08-grain)*120:0);
+   const base=54+(macro-0.5)*16+(meso-0.5)*14+(pebble-0.5)*11+(grain-0.5)*12+stoneMask;
+   const r=Math.max(24,Math.min(128,Math.round(base-1)));
+   const g=Math.max(25,Math.min(130,Math.round(base)));
+   const b=Math.max(28,Math.min(136,Math.round(base+3)));
+   d[idx]=r;d[idx+1]=g;d[idx+2]=b;d[idx+3]=255;
   }
-  ctx.stroke();
  }
-
- // Multi-tone asphalt mineral aggregate (basalt, quartz, weathered stone)
- for(let i=0;i<56000;i++){
-  const r=Math.random();
-  const x=Math.floor(Math.random()*S);
-  const y=Math.floor(Math.random()*S);
-  if(r<0.12){
-   const v=64+Math.floor(Math.random()*36);
-   ctx.fillStyle=`rgba(${v},${v-2},${v-5},0.18)`;
-  }else{
-   const v=20+Math.floor(Math.random()*36);
-   ctx.fillStyle=`rgba(${v},${v},${v+3},0.24)`;
-  }
-  ctx.fillRect(x,y,2,2);
- }
+ ctx.putImageData(img,0,0);
 
  const tex=new THREE.CanvasTexture(canvas);
  tex.colorSpace=THREE.SRGBColorSpace;
  tex.wrapS=THREE.RepeatWrapping;
  tex.wrapT=THREE.RepeatWrapping;
- tex.repeat.set(2,2);
+ tex.repeat.set(1,1);
+ tex.minFilter=THREE.LinearMipmapLinearFilter;
+ tex.magFilter=THREE.LinearFilter;
+ tex.generateMipmaps=true;
  tex.anisotropy=getMaxAniso();
  tex.needsUpdate=true;
  return tex;
@@ -4824,46 +4962,72 @@ function createRoadPBRMaps(){
  const roughC=document.createElement("canvas");
  roughC.width=w;roughC.height=h;
  const rCtx=roughC.getContext("2d");
- rCtx.fillStyle="#d6d6d6";
- rCtx.fillRect(0,0,w,h);
- for(const cx of [96,220,350,435]){
-  const rg=rCtx.createLinearGradient(cx-38,0,cx+38,0);
-  rg.addColorStop(0,"rgba(130,130,130,0)");
-  rg.addColorStop(0.5,"rgba(122,122,122,0.72)");
-  rg.addColorStop(1,"rgba(130,130,130,0)");
-  rCtx.fillStyle=rg;
-  rCtx.fillRect(cx-38,0,76,h);
- }
- const rImg=rCtx.getImageData(0,0,w,h);
+ const rImg=rCtx.createImageData(w,h);
  const rd=rImg.data;
+ const invW=1/w;
  for(let y=0;y<h;y++){
+  const v=y*invW;
   for(let x=0;x<w;x++){
+   const u=x*invW;
    const idx=(y*w+x)*4;
-   const hash=((x*73856093^y*19349663)&255)/255;
-   const macro=Math.sin(x*0.045)*Math.cos(y*0.038)*12;
-   const grain=(hash-0.5)*42;
-   const val=Math.max(96,Math.min(242,Math.round(rd[idx]+macro+grain)));
+   const macro=_toroidalFBM(u,v,4,3);
+   const meso=_toroidalFBM(u+0.19,v+0.43,20,2);
+   const grain=_toroidalHash(x,y,w);
+   const val=Math.max(128,Math.min(242,Math.round(196+(macro-0.5)*34+(meso-0.5)*28+(grain-0.5)*30)));
    rd[idx]=rd[idx+1]=rd[idx+2]=val;
+   rd[idx+3]=255;
   }
  }
  rCtx.putImageData(rImg,0,0);
  const roughTex=new THREE.CanvasTexture(roughC);
  roughTex.wrapS=THREE.RepeatWrapping;roughTex.wrapT=THREE.RepeatWrapping;
- roughTex.repeat.set(2,2);
+ roughTex.repeat.set(1,1);
  roughTex.colorSpace=THREE.NoColorSpace;
+ roughTex.minFilter=THREE.LinearMipmapLinearFilter;
+ roughTex.magFilter=THREE.LinearFilter;
  roughTex.anisotropy=getMaxAniso();
  roughTex.needsUpdate=true;
 
- const normC=_sobelNormalFromFBM(256,(x,y)=>{
-  const fine=((x*374761393^y*668265263)&255)/255*0.34;
-  const agg=Math.sin(x*0.24)*Math.cos(y*0.24)*0.18;
-  const crack=(Math.abs(Math.sin(x*0.031+Math.cos(y*0.029)*1.4))<0.018)?-0.45:0.0;
-  return fine+agg+crack;
- },2.0);
+ const normS=512;
+ const normC=document.createElement("canvas");
+ normC.width=normS;normC.height=normS;
+ const nCtx=normC.getContext("2d");
+ const nImg=nCtx.createImageData(normS,normS);
+ const nd=nImg.data;
+ const hMap=new Float32Array(normS*normS);
+ const invN=1/normS;
+ for(let y=0;y<normS;y++){
+  const v=y*invN;
+  for(let x=0;x<normS;x++){
+   const u=x*invN;
+   const macro=_toroidalFBM(u,v,8,3)*0.45;
+   const agg=_toroidalFBM(u+0.37,v+0.61,48,2)*0.35;
+   const fine=_toroidalHash(x,y,normS)*0.20;
+   hMap[y*normS+x]=macro+agg+fine;
+  }
+ }
+ const strength=1.65;
+ for(let y=0;y<normS;y++){
+  const ym=(y-1+normS)%normS,yp=(y+1)%normS;
+  for(let x=0;x<normS;x++){
+   const xm=(x-1+normS)%normS,xp=(x+1)%normS;
+   const dx=(hMap[y*normS+xp]-hMap[y*normS+xm])*strength;
+   const dy=(hMap[yp*normS+x]-hMap[ym*normS+x])*strength;
+   const invLen=1/Math.hypot(dx,dy,1.0);
+   const idx=(y*normS+x)*4;
+   nd[idx]=Math.round((-dx*invLen*0.5+0.5)*255);
+   nd[idx+1]=Math.round((-dy*invLen*0.5+0.5)*255);
+   nd[idx+2]=Math.round((invLen*0.5+0.5)*255);
+   nd[idx+3]=255;
+  }
+ }
+ nCtx.putImageData(nImg,0,0);
  const normTex=new THREE.CanvasTexture(normC);
  normTex.wrapS=THREE.RepeatWrapping;normTex.wrapT=THREE.RepeatWrapping;
- normTex.repeat.set(2,2);
+ normTex.repeat.set(1,1);
  normTex.colorSpace=THREE.NoColorSpace;
+ normTex.minFilter=THREE.LinearMipmapLinearFilter;
+ normTex.magFilter=THREE.LinearFilter;
  normTex.anisotropy=getMaxAniso();
  normTex.needsUpdate=true;
  return{roughTex,normTex};
@@ -4947,13 +5111,13 @@ const dividerKerbBYTex=createDividerKerbTexture("#e0b224","#16181c");
 const dividerKerbBWTex=createDividerKerbTexture("#e5e3dc","#191b20");
 
 const M={
- road:new THREE.MeshStandardMaterial({color:0x282b30,roughness:0.88,metalness:0.04,map:roadTexture,roughnessMap:roadPBR.roughTex,normalMap:roadPBR.normTex,normalScale:new THREE.Vector2(0.45,0.45)}),
+ road:new THREE.MeshStandardMaterial({color:0x787d85,roughness:0.86,metalness:0.04,map:roadTexture,roughnessMap:roadPBR.roughTex,normalMap:roadPBR.normTex,normalScale:new THREE.Vector2(0.35,0.35)}),
  roadVertexDry:new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:0.88,metalness:0.04,map:roadTexture,roughnessMap:roadPBR.roughTex,normalMap:roadPBR.normTex,normalScale:new THREE.Vector2(0.45,0.45)}),
  roadVertexWet:new THREE.MeshPhysicalMaterial({color:0xffffff,vertexColors:true,roughness:0.18,metalness:0.12,clearcoat:0.78,clearcoatRoughness:0.14,map:roadTexture,roughnessMap:roadPBR.roughTex,normalMap:roadPBR.normTex,normalScale:new THREE.Vector2(0.24,0.24),envMapIntensity:1.38}),
  shoulderVertexMat:new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:0.95,metalness:0.0,map:createOrganicTerrainTexture("#6d6253","#544b3f"),normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.45,0.45)}),
  asphaltPatchMat:new THREE.MeshStandardMaterial({color:0x1b1e23,roughness:0.93,metalness:0.02,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}),
- wetRoad:new THREE.MeshPhysicalMaterial({color:0x1b2026,roughness:0.16,metalness:0.12,clearcoat:0.80,clearcoatRoughness:0.14,map:roadTexture,roughnessMap:roadPBR.roughTex,normalMap:roadPBR.normTex,normalScale:new THREE.Vector2(0.24,0.24),envMapIntensity:1.38}),
- flyoverAsphalt:new THREE.MeshStandardMaterial({color:0x2d3138,roughness:0.86,metalness:0.04,map:roadTexture,roughnessMap:roadPBR.roughTex,normalMap:roadPBR.normTex,normalScale:new THREE.Vector2(0.4,0.4)}),
+ wetRoad:new THREE.MeshPhysicalMaterial({color:0x5b636e,roughness:0.16,metalness:0.12,clearcoat:0.80,clearcoatRoughness:0.14,map:roadTexture,roughnessMap:roadPBR.roughTex,normalMap:roadPBR.normTex,normalScale:new THREE.Vector2(0.20,0.20),envMapIntensity:1.38}),
+ flyoverAsphalt:new THREE.MeshStandardMaterial({color:0x848a94,roughness:0.84,metalness:0.04,map:roadTexture,roughnessMap:roadPBR.roughTex,normalMap:roadPBR.normTex,normalScale:new THREE.Vector2(0.32,0.32)}),
  flyoverConcrete:new THREE.MeshStandardMaterial({color:0x76726a,roughness:0.90,metalness:0.02,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.35,0.35)}),
  flyoverPillar:new THREE.MeshStandardMaterial({color:0x605c54,roughness:0.92,metalness:0.02,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.35,0.35)}),
  sidewalk:new THREE.MeshStandardMaterial({color:0x8e8a80,roughness:0.89,metalness:0.02,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.32,0.32)}),
@@ -5091,8 +5255,12 @@ const M={
  trainGold:material(0xc49c3b,.38,.48),
  trainGlass:material(0x152b36,.12,.45),
  windowLight:new THREE.MeshBasicMaterial({color:0xe8c97a}),
- line:new THREE.MeshStandardMaterial({color:0xf0ebe0,roughness:0.74,metalness:0.0,emissive:0x141412,emissiveIntensity:0.35,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),
- yellow:new THREE.MeshStandardMaterial({color:0xe5be3a,roughness:0.72,metalness:0.0,emissive:0x221a06,emissiveIntensity:0.35,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),
+ line:new THREE.MeshStandardMaterial({color:0xf0ebe0,roughness:0.74,metalness:0.0,emissive:0x141412,emissiveIntensity:0.35,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}),
+ yellow:new THREE.MeshStandardMaterial({color:0xe5be3a,roughness:0.72,metalness:0.0,emissive:0x221a06,emissiveIntensity:0.35,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}),
+ expansionJoint:new THREE.MeshStandardMaterial({color:0x4a525c,roughness:0.46,metalness:0.72,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),
+ patengaSteel:new THREE.MeshStandardMaterial({color:0xc2cad2,roughness:0.30,metalness:0.80}),
+ patengaCasing:new THREE.MeshStandardMaterial({color:0x142233,roughness:0.42,metalness:0.58}),
+ patengaBlueFrame:new THREE.MeshStandardMaterial({color:0x0d4a82,roughness:0.42,metalness:0.22}),
  wire:new THREE.LineBasicMaterial({color:0x16181c}),
  distantHill:new THREE.MeshStandardMaterial({color:0x384f4a,roughness:0.97,metalness:0.0,normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.35,0.35)}),
  tinRoof:new THREE.MeshStandardMaterial({color:0x5d6b72,roughness:0.58,metalness:0.42,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.28,0.28)}),
@@ -5199,7 +5367,7 @@ protectedMats.add(pedPantMat);
 const billboardMatCache=new Map();
 function getBillboardMat(texIdx,tex){
  if(billboardMatCache.has(texIdx))return billboardMatCache.get(texIdx);
- const mat=new THREE.MeshBasicMaterial({map:tex});
+ const mat=new THREE.MeshBasicMaterial({map:tex,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
  billboardMatCache.set(texIdx,mat);
  protectedMats.add(mat);
  return mat;
@@ -6832,23 +7000,21 @@ function createBusWaitingShed(parent,x,y,z,angle,seed){
  for(const px of [-2.3,0,2.3]){
   addCylinder(group,0.08,2.6,M.steel,px,1.38,-0.85,false);
  }
- const canopy=new THREE.Mesh(getCachedBusCanopyGeo(arch,5.7,2.45),M.green);
+ const canopy=new THREE.Mesh(getCachedBusCanopyGeo(arch,5.7,2.45),M.patengaBlueFrame);
  canopy.position.set(0,2.74,0);canopy.castShadow=true;group.add(canopy);
  // Back glass/steel screen & bench
  addSculptedExtrude(group,arch,"bus_screen",()=>makeChamferedRectShape(5.1,0.06,0.02),1.55,M.glass,0,0.42,-0.92,false,false);
  addSculptedExtrude(group,arch,"bus_bench",()=>makeChamferedRectShape(4.2,0.52,0.10),0.10,M.sidewalk,0,0.50,-0.45,false,true);
  for(const bx of [-1.7,1.7])addCylinder(group,0.07,0.50,M.steel,bx,0.26,-0.45,false);
  // Bengali + English Bus Stop Board
- const tex=getCachedCanvasTexture("bus-stop-shed",512,128,(ctx)=>{
-  ctx.fillStyle="#0f3d26";ctx.fillRect(0,0,512,128);
-  ctx.strokeStyle="#f2d477";ctx.lineWidth=8;ctx.strokeRect(4,4,504,120);
-  ctx.fillStyle="#f2d477";ctx.font="900 42px 'Noto Sans Bengali',sans-serif";
-  ctx.textAlign="center";ctx.textBaseline="middle";
-  ctx.fillText("বাস স্টপ • BUS STOP",256,64);
+ const tex=getCachedCanvasTexture("patenga-bus-stop-shed",1024,256,(ctx,w,h)=>{
+  drawPatengaSignCanvas(ctx,w,h,[
+   {text:"বাস স্টপ • BUS STOP",yFrac:0.50,size:84,color:PATENGA_SIGN_THEME.header,weight:"900"}
+  ]);
  });
  const board=new THREE.Mesh(
   roadsideBoardGeo,
-  getCachedCanvasMaterial("bus-stop-shed",tex)
+  getCachedCanvasMaterial("patenga-bus-stop-shed",tex)
  );
  board.scale.set(0.75,0.68,1);
  board.position.set(0,3.15,0.15);
@@ -7158,26 +7324,19 @@ function createStreetFoodCart(parent,x,y,z,angle){
 
 function createRangamatiSign(parent,x,y,z,angle,seed){
  const signData=rangamatiWarningSigns[Math.floor(seeded(seed)*rangamatiWarningSigns.length)];
- const group=new THREE.Group();
- addCylinder(group,.11,3.2,M.black,0,1.6,0);
-
- const tex=getCachedCanvasTexture("rangamati-warning:"+signData.bn,512,256,(ctx)=>{
-  ctx.fillStyle="#facc15";ctx.fillRect(0,0,512,256);
-  ctx.strokeStyle="#111111";ctx.lineWidth=16;ctx.strokeRect(12,12,488,232);
-  ctx.fillStyle="#111111";ctx.font="900 42px 'Noto Sans Bengali',sans-serif";
-  ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(signData.bn,256,95);
-  ctx.font="700 26px Arial,sans-serif";ctx.fillText(signData.en,256,175);
- });
- const board=new THREE.Mesh(
-  rangamatiSignGeo,
-  getCachedCanvasMaterial("rangamati-warning:"+signData.bn,tex)
+ const group=buildPatengaFramedBoard(
+  parent,2.8,1.45,
+  "patenga-warning:"+signData.bn,
+  (ctx,w,h)=>{
+   drawPatengaSignCanvas(ctx,w,h,[
+    {text:signData.bn,yFrac:0.36,size:74,color:PATENGA_SIGN_THEME.header,weight:"900"},
+    {text:signData.en,yFrac:0.70,size:48,color:PATENGA_SIGN_THEME.primary,weight:"800",family:"Arial,sans-serif"}
+   ]);
+  },
+  1024,512,false,2.85,0
  );
- board.position.set(0,2.85,0.08);
- group.add(board);
-
  group.position.set(x,y,z);
  group.rotation.y=angle;
- parent.add(group);
 }
 
 /* GIANT REALISTIC BENGALI ADVERTISING BILLBOARDS (WITH CACHED GEOMETRY & MATERIAL) */
@@ -7204,12 +7363,12 @@ function createGiantBillboard(parent,x,y,z,angle,seed,isRooftop=false){
  addSculptedExtrude(group,arch,`bb_frame_${bwKey}`,()=>makeChamferedRectShape(boardW+0.5,0.38,0.08),boardH+0.5,M.steel,0,legH-0.25,0,true,true);
 
  const frontFace=new THREE.Mesh(bGeo,bMat);
- frontFace.position.set(0,legH+boardH*0.48,.22);
+ frontFace.position.set(0,legH+boardH*0.48,.26);
  group.add(frontFace);
 
  const backFace=new THREE.Mesh(bGeo,bMat);
  backFace.rotation.y=Math.PI;
- backFace.position.set(0,legH+boardH*0.48,-.22);
+ backFace.position.set(0,legH+boardH*0.48,-.26);
  group.add(backFace);
 
  addSculptedExtrude(group,arch,`bb_hood_${bwKey}`,()=>makeChamferedRectShape(boardW*0.9,0.55,0.10),0.16,M.black,0,legH+boardH+0.26,0.35,false,true);
@@ -7315,21 +7474,14 @@ function createPedestrian(parent,x,y,z,angle,seed,meta={}){
 
 function createShopBanner(parent,width,depth,seed){
  const label=bengaliShopSigns[Math.floor(seeded(seed)*bengaliShopSigns.length)];
- const tex=getCachedCanvasTexture("shop-banner:"+label,512,104,(ctx)=>{
-  ctx.fillStyle="#0f291e";
-  ctx.fillRect(0,0,512,104);
-  ctx.strokeStyle="#d4af37";
-  ctx.lineWidth=6;
-  ctx.strokeRect(4,4,504,96);
-  ctx.fillStyle="#f2d477";
-  ctx.font="900 32px 'Noto Sans Bengali',sans-serif";
-  ctx.textAlign="center";
-  ctx.textBaseline="middle";
-  ctx.fillText(label,256,52);
+ const tex=getCachedCanvasTexture("patenga-shop-banner:"+label,1024,208,(ctx,w,h)=>{
+  drawPatengaSignCanvas(ctx,w,h,[
+   {text:label,yFrac:0.50,size:64,color:PATENGA_SIGN_THEME.header,weight:"900"}
+  ]);
  });
  const board=new THREE.Mesh(
   shopBannerGeo,
-  getCachedCanvasMaterial("shop-banner:"+label,tex)
+  getCachedCanvasMaterial("patenga-shop-banner:"+label,tex)
  );
  board.scale.set(width*.84,1,1);
  board.position.set(0,2.68,depth/2+.16);
@@ -7978,8 +8130,12 @@ function buildUltraUrbanChattogramBuilding(building, width, height, depth, cat, 
   dish.rotation.x = 0.72;
   building.add(dish);
  }
- if (qh > 24 && seeded(index + 9) > 0.66) {
-  createGiantBillboard(building, 0, 0.42 + qh + 0.2, qd * 0.25, 0, index * 13, true);
+ if (qh > 24 && qw >= 13.5 && qd >= 9.0 && seeded(index + 9) > 0.66) {
+  const chunkZOff = (parent && parent.position) ? parent.position.z : 0;
+  const worldZ = chunkZOff + z;
+  if (typeof isBillboardPlacementSafe !== "function" || isBillboardPlacementSafe(x, y + qh + 0.42, worldZ, 5.75, y + qh + 9.4, roadAngle || 0, parent, true)) {
+   createGiantBillboard(building, 0, 0.42 + qh + 0.2, qd * 0.25, 0, index * 13, true);
+  }
  }
 }
 
@@ -8353,26 +8509,18 @@ function createPoliceCheckpoint3D(cp,parent,chunkCenter){
 
  const arch=ensureArchitectureAssets();
  if(typeof ensureSculptedTrafficAssets==="function")ensureSculptedTrafficAssets();
- addSculptedExtrude(group,arch,"cp_beam",()=>makeChamferedRectShape(25.5,0.34,0.08),1.9,M.policeBlue,0,5.65,0,true,true);
- addSculptedExtrude(group,arch,"cp_trim",()=>makeChamferedRectShape(25.7,0.38,0.08),0.14,M.policeWhite,0,7.53,0,false,false);
- addSculptedExtrude(group,arch,"cp_trim",()=>makeChamferedRectShape(25.7,0.38,0.08),0.14,M.policeWhite,0,5.53,0,false,false);
- addCylinder(group,0.22,6.6,M.policeBlue,-12.4,3.3,0,true);
- addCylinder(group,0.22,6.6,M.policeBlue,12.4,3.3,0,true);
-
- const tex=getCachedCanvasTexture("police-checkpoint:"+cp.id,1280,200,(ctx)=>{
-  ctx.fillStyle="#0f2957";ctx.fillRect(0,0,1280,200);
-  ctx.strokeStyle="#ffffff";ctx.lineWidth=8;ctx.strokeRect(6,6,1268,188);
-  ctx.fillStyle="#ffffff";ctx.font="900 48px 'Noto Sans Bengali',sans-serif";ctx.textAlign="center";
-  ctx.fillText(`পুলিশ চেকপোস্ট • গাড়ি থামান ও ধীরে চলুন (${cp.limitKmh} KM/H)`,640,74);
-  ctx.fillStyle="#7ec0ff";ctx.font="700 34px 'Noto Sans Bengali',sans-serif";
-  ctx.fillText(`${cp.name} • কাগজপত্র প্রস্তুত রাখুন`,640,145);
- });
- const signMesh=new THREE.Mesh(
-  new THREE.PlaneGeometry(25.0,1.75),
-  getCachedCanvasMaterial("police-checkpoint:"+cp.id,tex)
+ buildPatengaCurvedGantry(
+  group,25.2,6.8,18.0,2.35,
+  "patenga-cp:"+cp.id,
+  (ctx,w,h)=>{
+   drawPatengaSignCanvas(ctx,w,h,[
+    {text:`পুলিশ চেকপোস্ট • ধীরে চলুন (${cp.limitKmh} KM/H)`,yFrac:0.34,size:78,color:PATENGA_SIGN_THEME.header,weight:"900"},
+    {text:`${cp.name} • কাগজপত্র প্রস্তুত রাখুন`,yFrac:0.65,size:56,color:PATENGA_SIGN_THEME.primary,weight:"800"},
+    {text:"CHATTOGRAM METROPOLITAN & HIGHWAY POLICE",yFrac:0.86,size:34,color:PATENGA_SIGN_THEME.sub,weight:"700",family:"Arial,sans-serif"}
+   ]);
+  },
+  2048,384,0
  );
- signMesh.position.set(0,6.6,.19);
- group.add(signMesh);
 
  const SG=(typeof SCULPTED_TRAFFIC_CACHE!=="undefined"&&SCULPTED_TRAFFIC_CACHE.geos)?SCULPTED_TRAFFIC_CACHE.geos:null;
  for(const side of [-1,1]){
@@ -8420,15 +8568,9 @@ function createPoliceCheckpoint3D(cp,parent,chunkCenter){
   group.add(officer);
 
   for(let c=-3;c<=3;c++){
-   const coneX=side*(11.6-Math.abs(c)*0.45);
-   addCylinder(group,.24,.78,M.orangeCone,coneX,.39,c*4.4);
+   const coneX=side*(12.4-Math.abs(c)*0.15);
+   addCylinder(group,.22,.72,M.orangeCone,coneX,.36,c*4.4);
   }
-  addBox(group,1.8,.85,.45,M.red,side*9.8,.42,-5.5);
-  addBox(group,1.8,.85,.45,M.white,side*9.8,.42,5.5);
- }
-
- for(let r=-2;r<=2;r++){
-  addBox(group,24,.04,.35,M.yellow,0,.025,r*3.0);
  }
 
  group.position.set(roadX,baseY,worldZ-chunkCenter);
@@ -8444,19 +8586,18 @@ function createTollPlaza3D(tp,parent,chunkCenter){
  const baseY=getBaseRoadY(tp.meters);
 
  const arch=ensureArchitectureAssets();
- addSculptedExtrude(group,arch,"tp_canopy",()=>makeChamferedRectShape(29.0,7.8,0.65),1.75,M.green,0,5.42,0,true,true);
- addSculptedExtrude(group,arch,"tp_trim",()=>makeChamferedRectShape(29.3,8.1,0.68),0.24,M.gold,0,7.17,0,false,true);
- addSculptedExtrude(group,arch,"tp_trim",()=>makeChamferedRectShape(29.3,8.1,0.68),0.24,M.gold,0,5.20,0,false,true);
+ addSculptedExtrude(group,arch,"tp_canopy",()=>makeChamferedRectShape(29.0,7.8,0.65),1.75,M.patengaBlueFrame,0,5.42,0,true,true);
+ addSculptedExtrude(group,arch,"tp_trim",()=>makeChamferedRectShape(29.3,8.1,0.68),0.24,M.patengaSteel,0,7.17,0,false,true);
+ addSculptedExtrude(group,arch,"tp_trim",()=>makeChamferedRectShape(29.3,8.1,0.68),0.24,M.patengaSteel,0,5.20,0,false,true);
 
- const tex=getCachedCanvasTexture("toll-plaza:"+tp.id,1280,200,(ctx)=>{
-  ctx.fillStyle="#0e3b25";ctx.fillRect(0,0,1280,200);
-  ctx.strokeStyle="#d4af37";ctx.lineWidth=10;ctx.strokeRect(8,8,1264,184);
-  ctx.fillStyle="#f2d477";ctx.font="900 48px 'Noto Sans Bengali',sans-serif";ctx.textAlign="center";
-  ctx.fillText(`টোল প্লাজা • ${tp.name}`,640,74);
-  ctx.fillStyle="#ffffff";ctx.font="700 36px 'Noto Sans Bengali',sans-serif";
-  ctx.fillText(`টোল প্রদান করুন • ফাস্ট-ট্যাগ ও ক্যাশ (${tp.fee} টাকা)`,640,145);
+ const tex=getCachedCanvasTexture("patenga-tp:"+tp.id,2048,384,(ctx,w,h)=>{
+  drawPatengaSignCanvas(ctx,w,h,[
+   {text:`টোল প্লাজা • ${tp.name}`,yFrac:0.34,size:82,color:PATENGA_SIGN_THEME.header,weight:"900"},
+   {text:`টোল প্রদান করুন • ফাস্ট-ট্যাগ ও ক্যাশ (${tp.fee} টাকা)`,yFrac:0.66,size:58,color:PATENGA_SIGN_THEME.primary,weight:"800"},
+   {text:"RHD ELECTRONIC TOLL COLLECTION LANE",yFrac:0.87,size:34,color:PATENGA_SIGN_THEME.sub,weight:"700",family:"Arial,sans-serif"}
+  ]);
  });
- const tollSignMat=getCachedCanvasMaterial("toll-plaza:"+tp.id,tex);
+ const tollSignMat=getCachedCanvasMaterial("patenga-tp:"+tp.id,tex);
  const tollSignGeo=new THREE.PlaneGeometry(28.2,1.6);
  const signFace=new THREE.Mesh(tollSignGeo,tollSignMat);
  signFace.position.set(0,6.3,3.94);
@@ -8505,22 +8646,18 @@ function createSpeedTrap3D(st,parent,chunkCenter){
  const lens=new THREE.Mesh(cylGeo,M.policeBeaconRed);
  lens.rotation.x=Math.PI*0.5;lens.scale.set(0.18,0.14,0.18);lens.position.set(13.6,5.0,0.34);group.add(lens);
 
- const tex=getCachedCanvasTexture("speed-trap:"+st.id,512,256,(ctx)=>{
-  ctx.fillStyle="#ffffff";ctx.fillRect(0,0,512,256);
-  ctx.strokeStyle="#d94343";ctx.lineWidth=18;ctx.strokeRect(12,12,488,232);
-  ctx.fillStyle="#111111";ctx.font="900 38px 'Noto Sans Bengali',sans-serif";ctx.textAlign="center";
-  ctx.fillText("সর্বোচ্চ গতি সীমা",256,78);
-  ctx.fillStyle="#d94343";ctx.font="bold 86px Arial";ctx.fillText(`${st.limitKmh} KM/H`,256,182);
- });
- const boardMat=getCachedCanvasMaterial("speed-trap:"+st.id,tex);
- const boardGeo=new THREE.PlaneGeometry(2.6,1.3);
- const board=new THREE.Mesh(boardGeo,boardMat);
- board.position.set(-13.8,3.4,0.03);
- const boardBack=new THREE.Mesh(boardGeo,boardMat);
- boardBack.rotation.y=Math.PI;
- boardBack.position.set(-13.8,3.4,-0.03);
- addCylinder(group,.14,3.4,M.black,-13.8,1.7,0);
- group.add(board,boardBack);
+ const spBoard=buildPatengaFramedBoard(
+  group,2.8,1.4,
+  "patenga-speed-trap:"+st.id,
+  (ctx,w,h)=>{
+   drawPatengaSignCanvas(ctx,w,h,[
+    {text:"সর্বোচ্চ গতি সীমা",yFrac:0.32,size:68,color:PATENGA_SIGN_THEME.header,weight:"900"},
+    {text:`MAX ${st.limitKmh} KM/H`,yFrac:0.68,size:112,color:PATENGA_SIGN_THEME.primary,weight:"900",family:"Arial,sans-serif"}
+   ]);
+  },
+  1024,512,false,3.3,0
+ );
+ spBoard.position.set(-13.8,0,0);
 
  group.position.set(roadX,baseY,worldZ-chunkCenter);
  group.rotation.y=roadAngle;
@@ -8565,48 +8702,32 @@ function createConstructionZone3D(cz,parent,chunkCenter){
    ========================================================= */
 
 function createSign(loc,parent,worldMeters,chunkCenter){
- const group=new THREE.Group();
  const worldZ=-worldMeters;
  const roadX=getRoadCenterX(worldZ);
  const roadAngle=getRoadTangentAngle(worldZ);
  const baseRoadY=getBaseRoadY(worldMeters);
  const deckY=getFlyoverDeckY(worldMeters);
  const baseY=baseRoadY+(deckY>0.5?deckY:0);
- const signSpan=(deckY>0.5)?14.5:(getZoneRoadWidth(worldMeters)+2.4);
- const pillarX=signSpan*0.5-0.4;
+ const signSpan=(deckY>0.5)?14.5:(getZoneRoadWidth(worldMeters)+2.8);
+ const signW=Math.min(14.5,signSpan-2.4);
 
- const arch=ensureArchitectureAssets();
- const qSpan=Math.round(signSpan*2)/2;
- addSculptedExtrude(group,arch,`sign_b_${qSpan}`,()=>makeChamferedRectShape(qSpan,0.32,0.08),2.9,M.green,0,baseY+5.95,0,true,true);
- addSculptedExtrude(group,arch,`sign_t_${qSpan}`,()=>makeChamferedRectShape(qSpan+0.2,0.36,0.08),0.14,M.gold,0,baseY+8.85,0,false,false);
- addSculptedExtrude(group,arch,`sign_t_${qSpan}`,()=>makeChamferedRectShape(qSpan+0.2,0.36,0.08),0.14,M.gold,0,baseY+5.82,0,false,false);
-
- addCylinder(group,0.20,5.9,M.black,-pillarX,baseY+2.95,0,true);
- addCylinder(group,0.20,5.9,M.black,pillarX,baseY+2.95,0,true);
-
- const texture=getCachedCanvasTexture("destination-sign:"+loc.name+":"+(loc.bn||""),1280,320,(ctx)=>{
-  ctx.fillStyle="#10472d";ctx.fillRect(0,0,1280,320);
-  ctx.strokeStyle="#e5c15d";ctx.lineWidth=14;ctx.strokeRect(10,10,1260,300);
-  ctx.fillStyle="#fff3c4";ctx.textAlign="center";ctx.textBaseline="middle";ctx.font="bold 74px Arial";
-  ctx.fillText(loc.name,640,112);
-  ctx.fillStyle="#d4af37";ctx.font="900 56px 'Noto Sans Bengali',sans-serif";
-  ctx.fillText((loc.bn||"চট্টগ্রাম")+" • চট্টগ্রাম",640,218);
- });
-
- const face=new THREE.Mesh(
-  new THREE.PlaneGeometry(14.2,2.75),
-  getCachedCanvasMaterial("destination-sign:"+loc.name+":"+(loc.bn||""),texture)
+ const group=buildPatengaCurvedGantry(
+  parent,signSpan,7.1,signW,3.1,
+  "patenga-dest-sign:"+loc.name+":"+(loc.bn||""),
+  (ctx,w,h)=>{
+   drawPatengaSignCanvas(ctx,w,h,[
+    {text:(loc.bn||"চট্টগ্রাম")+" • স্বাগতম",yFrac:0.32,size:88,color:PATENGA_SIGN_THEME.header,weight:"900"},
+    {text:loc.name+"  |  CHATTOGRAM CORRIDOR",yFrac:0.60,size:58,color:PATENGA_SIGN_THEME.primary,weight:"800",family:"Arial,sans-serif"},
+    {text:"চট্টগ্রাম সড়ক ও জনপথ বিভাগ",yFrac:0.82,size:44,color:PATENGA_SIGN_THEME.sub,weight:"700"}
+   ]);
+  },
+  2048,512,baseY
  );
-
- face.position.set(0,baseY+7.4,.2);
- group.add(face);
-
  group.position.set(roadX,0,worldZ-chunkCenter);
  group.rotation.y=roadAngle;
  if(deckY>0.5){
   group.rotation.x=getFlyoverSlope(worldMeters);
  }
- parent.add(group);
 }
 
 function createTrussGantry(parent, spanW, clearH, signW, signH, texKey, drawFn, matTower, matTrim, baseY=0){
@@ -8686,20 +8807,19 @@ function createFlyoverPortalSign(flyoverObj,parent,chunkCenter){
  const roadX=getRoadCenterX(worldZ);
  const roadAngle=getRoadTangentAngle(worldZ);
  const baseRoadY=getBaseRoadY(worldMeters);
- const spanW=(flyoverObj.width||13.2)+2.2;
+ const spanW=(flyoverObj.width||13.2)+3.0;
 
- const g=createTrussGantry(
-  parent,spanW,6.8,spanW-0.8,2.2,
-  "flyover-portal:"+flyoverObj.name,
-  (ctx)=>{
-   ctx.fillStyle="#0a2e1f";ctx.fillRect(0,0,1280,240);
-   ctx.strokeStyle="#d4af37";ctx.lineWidth=10;ctx.strokeRect(8,8,1264,224);
-   ctx.fillStyle="#f2d477";ctx.font="900 44px 'Noto Sans Bengali',sans-serif";ctx.textAlign="center";
-   ctx.fillText(`${flyoverObj.bn || flyoverObj.name} • ${flyoverObj.name}`,640,85);
-   ctx.fillStyle="#7ee0a3";ctx.font="bold 34px 'Noto Sans Bengali',sans-serif";
-   ctx.fillText("▲ মাঝের লেন: ফ্লাইওভার   |   ◀ ▶ পাশের লেন: নিচের সড়ক",640,168);
+ const g=buildPatengaCurvedGantry(
+  parent,spanW,6.9,Math.min(13.8,spanW-1.8),2.8,
+  "patenga-flyover-portal:"+flyoverObj.name,
+  (ctx,w,h)=>{
+   drawPatengaSignCanvas(ctx,w,h,[
+    {text:`${flyoverObj.bn || flyoverObj.name}`,yFrac:0.32,size:82,color:PATENGA_SIGN_THEME.header,weight:"900"},
+    {text:flyoverObj.name,yFrac:0.59,size:52,color:PATENGA_SIGN_THEME.primary,weight:"800",family:"Arial,sans-serif"},
+    {text:"▲ মাঝের লেন: ফ্লাইওভার   |   ◀ ▶ পাশের লেন: নিচের সড়ক",yFrac:0.82,size:46,color:PATENGA_SIGN_THEME.sub,weight:"700"}
+   ]);
   },
-  M.steel,M.gold,baseRoadY
+  2048,512,baseRoadY
  );
  g.position.set(roadX,0,worldZ-chunkCenter);
  g.rotation.y=roadAngle;
@@ -8716,6 +8836,7 @@ function createRealisticIntersection(parent,worldMeters,chunkCenter){
  const roadAngle=getRoadTangentAngle(worldZ);
  const baseRoadY=getBaseRoadY(worldMeters);
 
+ group.userData.roadSurfaceRole="intersection_group";
  const iRoad=addBox(group,110,.06,24,(weather==="rain"||weather==="heavy_rain"||weather==="thunderstorm"||weather==="kalboishakhi")?M.wetRoad:M.road,0,baseRoadY+.02,0,false);iRoad.userData.roadSurfaceRole="intersection";
  addBox(group,110,.26,2.2,M.sidewalk,0,baseRoadY+.04,-13.1,false);
  addBox(group,110,.26,2.2,M.sidewalk,0,baseRoadY+.04,13.1,false);
@@ -8723,10 +8844,10 @@ function createRealisticIntersection(parent,worldMeters,chunkCenter){
  addBox(group,42,.03,.16,M.yellow,36,baseRoadY+.065,0,false);
 
  for(let i=-5;i<=5;i++){
-  addBox(group,1.1,.05,3.2,M.white,i*2.1,baseRoadY+.06,-14.5,false);
-  addBox(group,1.1,.05,3.2,M.white,i*2.1,baseRoadY+.06,14.5,false);
-  addBox(group,3.2,.05,1.1,M.white,-15.5,baseRoadY+.06,i*2.0,false);
-  addBox(group,3.2,.05,1.1,M.white,15.5,baseRoadY+.06,i*2.0,false);
+  addBox(group,1.1,.025,3.2,M.line,i*2.1,baseRoadY+.065,-14.5,false);
+  addBox(group,1.1,.025,3.2,M.line,i*2.1,baseRoadY+.065,14.5,false);
+  addBox(group,3.2,.025,1.1,M.line,-15.5,baseRoadY+.065,i*2.0,false);
+  addBox(group,3.2,.025,1.1,M.line,15.5,baseRoadY+.065,i*2.0,false);
  }
 
  addBox(group,11,.06,.45,M.white,-6.2,baseRoadY+.065,17.2,false);
@@ -9092,13 +9213,13 @@ function buildProfiledViaductRibbon(parent, samples, width, deckMat, opts={}){
 
  const dMesh=mk(deckPos,deckIdx,deckMat,deckUv,false,true);
  dMesh.userData.roadSurfaceRole="flyover";
- mk(girderPos,girderIdx,M.flyoverPillar,null,false,true);
- mk(lWallPos,lWallIdx,M.flyoverConcrete,null,false,true);
- mk(rWallPos,rWallIdx,M.flyoverConcrete,null,false,true);
- mk(lRailPos,lRailIdx,M.steel,null,false,false);
- mk(rRailPos,rRailIdx,M.steel,null,false,false);
- mk(cLinePos,cLineIdx,M.yellow);
- mk(eLinePos,eLineIdx,M.line);
+ mk(girderPos,girderIdx,M.flyoverPillar,null,false,true).userData.roadSurfaceRole="flyover_struct";
+ mk(lWallPos,lWallIdx,M.flyoverConcrete,null,false,true).userData.roadSurfaceRole="flyover_struct";
+ mk(rWallPos,rWallIdx,M.flyoverConcrete,null,false,true).userData.roadSurfaceRole="flyover_struct";
+ mk(lRailPos,lRailIdx,M.steel,null,false,false).userData.roadSurfaceRole="flyover_struct";
+ mk(rRailPos,rRailIdx,M.steel,null,false,false).userData.roadSurfaceRole="flyover_struct";
+ mk(cLinePos,cLineIdx,M.yellow).userData.roadSurfaceRole="flyover_marking";
+ mk(eLinePos,eLineIdx,M.line).userData.roadSurfaceRole="flyover_marking";
 
  // Steel rail stanchion posts every ~3 samples
  const stanchionGeo=new THREE.CylinderGeometry(0.04,0.04,0.18,6);
@@ -9174,7 +9295,7 @@ function buildContinuousFlyoverStrip(startM,endM,chunkCenter,steps,deckMat){
   fDashGeo.setAttribute("position",new THREE.Float32BufferAttribute(flyDashPos,3));
   fDashGeo.setIndex(flyDashIdx);
   fDashGeo.computeVertexNormals();
-  group.add(new THREE.Mesh(fDashGeo,M.line));
+  const fDashMesh=new THREE.Mesh(fDashGeo,M.line);fDashMesh.userData.roadSurfaceRole="flyover_marking";group.add(fDashMesh);
  }
 
  // Reflective Cat's Eyes (octagonal studs, no BoxGeometry) every 12m
@@ -9248,30 +9369,30 @@ const BIOME_GROUND_COLORS={
 };
 
 const ROAD_BIOME_TINTS={
- patenga_coastal:[0.16,0.17,0.19],
- urban_bazaar:[0.15,0.16,0.18],
- historic_civic:[0.16,0.17,0.19],
- urban_academic:[0.16,0.17,0.19],
- urban_hill_pass:[0.18,0.18,0.19],
- urban_expressway:[0.15,0.16,0.18],
- civic_boulevard:[0.15,0.16,0.18],
- modern_cbd:[0.14,0.15,0.17],
- transit_interchange:[0.15,0.16,0.18],
- dense_urban:[0.16,0.17,0.19],
- terminal_junction:[0.16,0.17,0.18],
- industrial_suburban:[0.18,0.18,0.19],
- university_suburban:[0.17,0.18,0.19],
- rural_agricultural:[0.19,0.19,0.18],
- foothill_plantation:[0.19,0.19,0.18],
- hill_foothills:[0.20,0.19,0.18],
- mountain_cliff:[0.21,0.20,0.19],
- mountain_lake:[0.19,0.19,0.19],
- n1_highway:[0.17,0.18,0.19],
- river_agro_industrial:[0.19,0.19,0.18],
- tropical_wildlife_forest:[0.16,0.17,0.16],
- coastal_plain:[0.19,0.19,0.18],
- coastal_resort_cbd:[0.18,0.19,0.20],
- marine_coast:[0.20,0.20,0.20]
+ patenga_coastal:[0.62,0.65,0.70],
+ urban_bazaar:[0.58,0.61,0.66],
+ historic_civic:[0.60,0.63,0.68],
+ urban_academic:[0.61,0.64,0.69],
+ urban_hill_pass:[0.66,0.66,0.68],
+ urban_expressway:[0.58,0.61,0.66],
+ civic_boulevard:[0.58,0.61,0.66],
+ modern_cbd:[0.56,0.59,0.65],
+ transit_interchange:[0.58,0.61,0.66],
+ dense_urban:[0.60,0.62,0.67],
+ terminal_junction:[0.60,0.62,0.66],
+ industrial_suburban:[0.65,0.65,0.68],
+ university_suburban:[0.63,0.65,0.68],
+ rural_agricultural:[0.70,0.69,0.66],
+ foothill_plantation:[0.70,0.69,0.66],
+ hill_foothills:[0.73,0.70,0.66],
+ mountain_cliff:[0.76,0.72,0.67],
+ mountain_lake:[0.70,0.70,0.69],
+ n1_highway:[0.64,0.66,0.70],
+ river_agro_industrial:[0.69,0.68,0.65],
+ tropical_wildlife_forest:[0.62,0.64,0.61],
+ coastal_plain:[0.70,0.70,0.67],
+ coastal_resort_cbd:[0.66,0.69,0.72],
+ marine_coast:[0.73,0.73,0.73]
 };
 const SHOULDER_BIOME_TINTS={
  patenga_coastal:[0.58,0.54,0.44],
@@ -9789,20 +9910,22 @@ function ensurePatengaAssets(){
  const poolTex=new THREE.CanvasTexture(gCan);
  poolTex.colorSpace=THREE.SRGBColorSpace;
 
- // 6. Bengali Patenga Highway Gantry Board Texture
+ // 6. Bengali Patenga Highway Gantry Board Texture (Ultra-Sharp 2048x512)
  const sbCan=document.createElement("canvas");
- sbCan.width=1024;sbCan.height=256;
+ sbCan.width=2048;sbCan.height=512;
  const sbCtx=sbCan.getContext("2d");
- sbCtx.fillStyle="#0d4a82";sbCtx.fillRect(0,0,1024,256);
- sbCtx.strokeStyle="#ffffff";sbCtx.lineWidth=10;sbCtx.strokeRect(14,14,996,228);
- sbCtx.fillStyle="#ffd166";sbCtx.font="bold 44px sans-serif";sbCtx.textAlign="center";
- sbCtx.fillText("পতেঙ্গা সমুদ্র সৈকত • স্বাগতম",512,94);
- sbCtx.fillStyle="#ffffff";sbCtx.font="bold 34px sans-serif";
- sbCtx.fillText("PATENGA SEA BEACH  |  NEW MARKET 4 KM  •  MAX 70 KM/H",512,162);
- sbCtx.fillStyle="#9ee4ff";sbCtx.font="24px sans-serif";
- sbCtx.fillText("চট্টগ্রাম উপকূলীয় মহাসড়ক • বঙ্গোপসাগর",512,212);
+ drawPatengaSignCanvas(sbCtx,2048,512,[
+  {text:"পতেঙ্গা সমুদ্র সৈকত • স্বাগতম",yFrac:0.32,size:92,color:PATENGA_SIGN_THEME.header,weight:"900"},
+  {text:"PATENGA SEA BEACH  |  NEW MARKET 4 KM  •  MAX 70 KM/H",yFrac:0.59,size:58,color:PATENGA_SIGN_THEME.primary,weight:"800",family:"Arial,sans-serif"},
+  {text:"চট্টগ্রাম উপকূলীয় মহাসড়ক • বঙ্গোপসাগর",yFrac:0.81,size:46,color:PATENGA_SIGN_THEME.sub,weight:"700"}
+ ]);
  const signTex=new THREE.CanvasTexture(sbCan);
  signTex.colorSpace=THREE.SRGBColorSpace;
+ signTex.minFilter=THREE.LinearMipmapLinearFilter;
+ signTex.magFilter=THREE.LinearFilter;
+ signTex.generateMipmaps=true;
+ signTex.anisotropy=getMaxAniso();
+ signTex.needsUpdate=true;
 
  // 7. Dedicated Materials
  const paverMat=new THREE.MeshStandardMaterial({map:paverTex,bumpMap:paverBump,bumpScale:0.03,roughness:0.74,metalness:0.04});
@@ -9857,7 +9980,7 @@ function ensurePatengaAssets(){
  const shipDeckMat=new THREE.MeshStandardMaterial({color:0x4f565e,roughness:0.78,metalness:0.18});
  const shipLightMat=new THREE.MeshStandardMaterial({color:0xffe4a8,emissive:0xffcf70,emissiveIntensity:streetLightFactor*3.4,roughness:0.2});
  const dividerStudMat=new THREE.MeshStandardMaterial({color:0xffb830,emissive:0xff9810,emissiveIntensity:1.1,roughness:0.25,metalness:0.3});
- const signMat=new THREE.MeshStandardMaterial({map:signTex,roughness:0.45,metalness:0.1});
+ const signMat=new THREE.MeshBasicMaterial({map:signTex,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
  const gantrySteelMat=new THREE.MeshStandardMaterial({color:0xb8c0c8,roughness:0.38,metalness:0.72});
  const bldgWallMat=new THREE.MeshStandardMaterial({color:0xf2efe9,roughness:0.78,metalness:0.04});
  const bldgNavyMat=new THREE.MeshStandardMaterial({color:0x1f3d5c,roughness:0.65,metalness:0.15});
@@ -10517,7 +10640,18 @@ function buildPatengaCoastalWorld(group,startM,endM,chunkCenter){
    const pL=new THREE.Mesh(pa.gantryPillarGeo,pa.gantrySteelMat);pL.position.set(-13.2,3.4,0);gGrp.add(pL);
    const pR=new THREE.Mesh(pa.gantryPillarGeo,pa.gantrySteelMat);pR.position.set(13.2,3.4,0);gGrp.add(pR);
    const arch=new THREE.Mesh(pa.gantryArchGeo,pa.gantrySteelMat);gGrp.add(arch);
-   const brd=new THREE.Mesh(pa.gantryBoardGeo,pa.signMat);brd.position.set(0,7.2,0.22);gGrp.add(brd);
+   const pCaseGeo=_getPatengaGeo("pat_g_case",()=>{
+    const s=new THREE.Shape();const hw=6.42,hh=1.72,r=0.14;
+    s.moveTo(-hw+r,-hh);s.lineTo(hw-r,-hh);s.quadraticCurveTo(hw,-hh,hw,-hh+r);
+    s.lineTo(hw,hh-r);s.quadraticCurveTo(hw,hh,hw-r,hh);
+    s.lineTo(-hw+r,hh);s.quadraticCurveTo(-hw,hh,-hw,hh-r);
+    s.lineTo(-hw,-hh+r);s.quadraticCurveTo(-hw,-hh,-hw+r,-hh);
+    const eg=new THREE.ExtrudeGeometry(s,{depth:0.22,bevelEnabled:true,bevelThickness:0.04,bevelSize:0.04,bevelSegments:2});
+    eg.center();return eg;
+   });
+   const pCase=new THREE.Mesh(pCaseGeo,M.patengaCasing);pCase.position.set(0,6.65,0);gGrp.add(pCase);
+   const brd=new THREE.Mesh(pa.gantryBoardGeo,pa.signMat);brd.position.set(0,6.65,0.22);gGrp.add(brd);
+   const brdBack=new THREE.Mesh(pa.gantryBoardGeo,pa.signMat);brdBack.rotation.y=Math.PI;brdBack.position.set(0,6.65,-0.22);gGrp.add(brdBack);
    gGrp.position.set(gf.cx,gf.y,glz);
    gGrp.rotation.y=gf.angle;
    group.add(gGrp);
@@ -10879,8 +11013,8 @@ function buildContinuousRoadGeometry(startM,endM,chunkCenter,steps,roadMat,isMou
   const isBridgeDeck=getFlyoverDeckY(m)>0.05?1.0:0.0;
   roadProfAttr.push(rsw[0],rsw[1],rsw[2],rsw[3], rsw[0],rsw[1],rsw[2],rsw[3]);
   roadMetaAttr.push(isBridgeDeck,-1.0, isBridgeDeck,1.0);
-  const vCoord=m*0.25;
-  roadUvs.push(0,vCoord, 2,vCoord);
+  const vCoord=m*0.08;
+  roadUvs.push(0,vCoord, 1,vCoord);
 
   // Solid White Edge Lines
   const lineY=y+0.025;
@@ -11087,17 +11221,17 @@ function buildContinuousRoadGeometry(startM,endM,chunkCenter,steps,roadMat,isMou
  mainRoadMesh.geometry.setAttribute("aRoadProfile",new THREE.Float32BufferAttribute(roadProfAttr,4));
  mainRoadMesh.geometry.setAttribute("aRoadMeta",new THREE.Float32BufferAttribute(roadMetaAttr,2));
  mainRoadMesh.userData.roadSurfaceRole="main";
- makeMesh(leftLinePos,leftLineIdx,M.line,null,false,false);
- makeMesh(rightLinePos,rightLineIdx,M.line,null,false,false);
- makeMesh(leftCurbPos,leftCurbIdx,isMountain?M.flyoverConcrete:M.sidewalk,null,false,true);
- makeMesh(rightCurbPos,rightCurbIdx,isMountain?M.flyoverConcrete:M.sidewalk,null,false,true);
- makeMesh(leftShoulderPos,leftShoulderIdx,M.shoulderVertexMat,leftShoulderUvs,false,true,leftShoulderCol);
- makeMesh(rightShoulderPos,rightShoulderIdx,M.shoulderVertexMat,rightShoulderUvs,false,true,rightShoulderCol);
+ makeMesh(leftLinePos,leftLineIdx,M.line,null,false,false).userData.roadSurfaceRole="road_marking";
+ makeMesh(rightLinePos,rightLineIdx,M.line,null,false,false).userData.roadSurfaceRole="road_marking";
+ makeMesh(leftCurbPos,leftCurbIdx,isMountain?M.flyoverConcrete:M.sidewalk,null,false,true).userData.roadSurfaceRole="road_struct";
+ makeMesh(rightCurbPos,rightCurbIdx,isMountain?M.flyoverConcrete:M.sidewalk,null,false,true).userData.roadSurfaceRole="road_struct";
+ makeMesh(leftShoulderPos,leftShoulderIdx,M.shoulderVertexMat,leftShoulderUvs,false,true,leftShoulderCol).userData.roadSurfaceRole="road_struct";
+ makeMesh(rightShoulderPos,rightShoulderIdx,M.shoulderVertexMat,rightShoulderUvs,false,true,rightShoulderCol).userData.roadSurfaceRole="road_struct";
  const useUrbanApronMat=isUrbanMetroZoneAt((startM+endM)*0.5);
  const activeApronMat=useUrbanApronMat?M.urbanApronVertexMat:M.apronVertexMat;
- makeMesh(leftApronPos,leftApronIdx,activeApronMat,leftApronUvs,false,true,leftApronCol);
- makeMesh(rightApronPos,rightApronIdx,activeApronMat,rightApronUvs,false,true,rightApronCol);
- makeMesh(skirtPos,skirtIdx,isMountain?M.rockFace:M.flyoverConcrete,null,false,false);
+ makeMesh(leftApronPos,leftApronIdx,activeApronMat,leftApronUvs,false,true,leftApronCol).userData.roadSurfaceRole="road_apron";
+ makeMesh(rightApronPos,rightApronIdx,activeApronMat,rightApronUvs,false,true,rightApronCol).userData.roadSurfaceRole="road_apron";
+ makeMesh(skirtPos,skirtIdx,isMountain?M.rockFace:M.flyoverConcrete,null,false,false).userData.roadSurfaceRole="road_struct";
 
  // Discrete Crisp Lane Dashes, Double/Dashed Center Yellow Lines & Cat's Eyes (ZERO vertex-dipping!)
  const pushQuad=(posArr,idxArr,f1,f2,lz1,lz2,y1,y2,off,halfThick)=>{
@@ -11178,8 +11312,8 @@ function buildContinuousRoadGeometry(startM,endM,chunkCenter,steps,roadMat,isMou
   }
  }
 
- if(centerYellowPos.length>0)makeMesh(centerYellowPos,centerYellowIdx,M.yellow,null,false,false);
- if(laneDashPos.length>0)makeMesh(laneDashPos,laneDashIdx,M.line,null,false,false);
+ if(centerYellowPos.length>0)makeMesh(centerYellowPos,centerYellowIdx,M.yellow,null,false,false).userData.roadSurfaceRole="road_marking";
+ if(laneDashPos.length>0)makeMesh(laneDashPos,laneDashIdx,M.line,null,false,false).userData.roadSurfaceRole="road_marking";
 
  // 3. Contiguous Zone-Aware Chattogram Dividers + Under-Flyover Raised Beautification Enclosures
  const divRuns=[];
@@ -12345,7 +12479,7 @@ function createRoadChunk(index){
  };
  group.add(buildContinuousRoadGeometry(startM,endM,center,56,roadMat,isMountain,hasDividerAt));
  if(startM<4000){
-  buildPatengaCoastalWorld(group,startM,endM,center);
+  try{buildPatengaCoastalWorld(group,startM,endM,center);}catch(e){console.warn("Patenga coastal build skipped:",e);}
  }
 
  // 2. Flyovers, Speed Breakers, Waterlogging & Intersections
@@ -12526,8 +12660,16 @@ function createRoadChunk(index){
  if(flyoverRunStart!==null&&flyoverRunEnd!==null){
   group.add(buildContinuousFlyoverStrip(flyoverRunStart,flyoverRunEnd,center,36,flyoverMat));
  }
+ // Road-First Guarantee: attach road & flyover to scene + chunks immediately so car never floats
+ group.position.z=center;
+ scene.add(group);
+ chunks.set(index,group);
+ if(typeof CHUNK_OWNERSHIP_REGISTRY!=="undefined"&&typeof CHUNK_OWNERSHIP_REGISTRY.registerChunk==="function"){
+  CHUNK_OWNERSHIP_REGISTRY.registerChunk(group,index,startM,endM);
+ }
 
- // 3. Normal-Vector Aligned Roadside Buildings, Trees, Hills & Landmarks (ZERO road/building overlap!)
+ // 3. Normal-Vector Aligned Roadside Buildings, Trees, Hills & Landmarks (isolated so road never disappears!)
+ try{
  for(const side of [-1,1]){
   for(let i=0;i<6;i++){
    const localZ=-18-i*35;
@@ -12622,6 +12764,7 @@ function createRoadChunk(index){
       const shedPos=placeAt(rWidth/2+4.4,0);
       if(isClearOfRoadCorridor(shedPos.x,center+shedPos.z,3.8)){
        createBusWaitingShed(group,shedPos.x,shedPos.y,shedPos.z,f.angle+Math.PI/2,index*11+i);
+       registerChunkOccupancy(group,shedPos.x,center+shedPos.z,4.8);
        pedRoleHint="wait_bus";
       }
      }else if(i===3&&localArea.density>=0.75&&slotRoll>0.55){
@@ -12684,6 +12827,7 @@ function createRoadChunk(index){
        if(isClearOfRoadCorridor(bPos.x,center+bPos.z,8.5)){
         const terrY=f.y+getContinuousTerrainOffset(bPos.x,center+bPos.z,worldM,side,bOff,rWidth,uEnv);
         createBuilding(group,bPos.x,Math.max(f.y-0.12,terrY),bPos.z,index*40+i+3,localArea,f.angle,side);
+        registerChunkOccupancy(group,bPos.x,center+bPos.z,7.8);
        }
       }
      }
@@ -12698,6 +12842,7 @@ function createRoadChunk(index){
       if(isClearOfRoadCorridor(mx,center+mz,8.5)){
        const mTerrY=mf.y+getContinuousTerrainOffset(mx,center+mz,midWorldM,side,mbOff,mrw,uEnv);
        createBuilding(group,mx,Math.max(mf.y-0.12,mTerrY),mz,index*60+i*7+side,localArea,mf.angle,side);
+       registerChunkOccupancy(group,mx,center+mz,7.8);
       }
      }
      if(localArea.zone!=="oxygen"&&i%2===0&&seeded(index*89+i*23+side)>0.28){
@@ -12741,17 +12886,25 @@ function createRoadChunk(index){
   }
 
   if(seeded(index*7+side)>.38){
-   const bbLocalZ=-112-side*45;
-   const bbWorldZ=center+bbLocalZ;
-   const bbWorldM=Math.max(0,-bbWorldZ);
-   const bbArea=getArea(bbWorldM);
-   if(bbArea.zone!=="patenga"&&!isMountainZone(bbArea.zone)&&!isIntersectionAt(bbWorldM)&&!isSpecialZoneAt(bbWorldM)){
+   const baseBbM=Math.max(0,-(center-112-side*45));
+   let placedBb=false;
+   for(const dm of [0,20,-20]){
+    if(placedBb)break;
+    const bbWorldM=Math.max(0,baseBbM+dm);
+    const bbArea=getArea(bbWorldM);
+    if(bbArea.zone==="patenga"||isMountainZone(bbArea.zone)||isIntersectionAt(bbWorldM)||isSpecialZoneAt(bbWorldM))continue;
     const bf=getRoadFrame(bbWorldM);
     const bbRWidth=getZoneRoadWidth(bbWorldM);
-    const bbx=bf.cx+bf.rightX*(side*(bbRWidth/2+6.2));
-    const bbz=(bf.z-center)+bf.rightZ*(side*(bbRWidth/2+6.2));
-    if(isClearOfRoadCorridor(bbx,center+bbz,7.5)){
-     createGiantBillboard(group,bbx,bf.y,bbz,bf.angle-side*0.32,index*43+side,false);
+    const bbAngle=bf.angle-side*0.32;
+    for(const latExtra of [9.2,11.8]){
+     const bbx=bf.cx+bf.rightX*(side*(bbRWidth*0.5+latExtra));
+     const bbz=(bf.z-center)+bf.rightZ*(side*(bbRWidth*0.5+latExtra));
+     if(isBillboardPlacementSafe(bbx,bf.y,center+bbz,6.75,bf.y+14.8,bbAngle,group,false)){
+      createGiantBillboard(group,bbx,bf.y,bbz,bbAngle,index*43+side,false);
+      registerChunkOccupancy(group,bbx,center+bbz,7.5);
+      placedBb=true;
+      break;
+     }
     }
    }
   }
@@ -12884,6 +13037,8 @@ function createRoadChunk(index){
  }
 
  // Render Branching Side Roads (Patenga, CRB, Foy's Lake, Kaptai Dam) with realistic flared slip-road junctions
+ }catch(e){console.warn("Roadside props skipped:",index,e);}
+ try{
  for(const br of BRANCH_ROUTES){
   if(endM>=br.entryM-40&&startM<=br.exitM+40){
    const bStart=Math.max(startM,br.entryM),bEnd=Math.min(endM,br.exitM);
@@ -13086,14 +13241,9 @@ function createRoadChunk(index){
   }
  }
 
- createInstancedNatureChunk(group,startM,endM,center,isMountain,area);
- createChattogramLandmarks(group,startM,endM,center);
- group.position.z=center;
- scene.add(group);
- chunks.set(index,group);
- if(typeof CHUNK_OWNERSHIP_REGISTRY!=="undefined"&&typeof CHUNK_OWNERSHIP_REGISTRY.registerChunk==="function"){
-  CHUNK_OWNERSHIP_REGISTRY.registerChunk(group,index,startM,endM);
- }
+ }catch(e){console.warn("Branch chunk skipped:",index,e);}
+ try{createInstancedNatureChunk(group,startM,endM,center,isMountain,area);}catch(e){console.warn("Nature chunk skipped:",e);}
+ try{createChattogramLandmarks(group,startM,endM,center);}catch(e){console.warn("Landmarks chunk skipped:",e);}
  return group;
 }
 
@@ -13314,35 +13464,46 @@ function updateWorld(){
   }
  }
 
- // Immediate chunks around player (current-1 .. current+1) are always synchronous for zero road gaps;
+ // Immediate chunks around player (current-1 .. current+2) are always synchronous for zero road gaps;
  // far-ahead chunks stream progressively (max 2 per frame) unless bootstrapping an empty world.
- const isBootstrap=chunks.size<2;
+ const isBootstrap=chunks.size<3;
  const farPreloadCap=(graphicsQuality==="low"||perfState.tier>=2)?1:2;
  let farBuilt=0;
  for(let i=min;i<=max;i++){
   if(!chunks.has(i)){
-   const isImmediate=(i<=current+1);
+   const isImmediate=(i<=current+2);
    if(isBootstrap||isImmediate||farBuilt<farPreloadCap){
-    createRoadChunk(i);
+    try{createRoadChunk(i);}catch(e){console.warn("createRoadChunk recovered:",i,e);}
     if(!isImmediate)farBuilt++;
    }
   }
  }
 
- for(let i=min;i<=max;i++){
+ // Time-slice heavy landmark + InstancedMesh optimization (max 1 chunk per frame after bootstrap)
+ const populateCap=isBootstrap?4:1;
+ let populatedNow=0;
+ const order=[];
+ for(let i=min;i<=max;i++)order.push(i);
+ order.sort((a,b)=>Math.abs(a-current)-Math.abs(b-current));
+ for(let oi=0;oi<order.length;oi++){
+  const i=order[oi];
   const grp=chunks.get(i);
   if(grp&&!grp.userData.landmarksAdded){
+   if(populatedNow>=populateCap)break;
+   populatedNow++;
    grp.userData.landmarksAdded=true;
    const startM=i*CONFIG.CHUNK_LENGTH;
    const endM=(i+1)*CONFIG.CHUNK_LENGTH;
    const chunkCenter=-i*CONFIG.CHUNK_LENGTH;
-   for(let m=startM;m<endM;m+=CONFIG.SLICE_LENGTH){
-    createKarnaphuliTunnelSegment(grp,m,m+CONFIG.SLICE_LENGTH,chunkCenter);
-   }
-   createKaptaiLandmark(grp,startM,endM,chunkCenter);
-   for(const ps of petrolStations){
-    if(ps.meters>=startM&&ps.meters<endM)createPetrolStation3D(ps,grp,chunkCenter);
-   }
+   try{
+    for(let m=startM;m<endM;m+=CONFIG.SLICE_LENGTH){
+     createKarnaphuliTunnelSegment(grp,m,m+CONFIG.SLICE_LENGTH,chunkCenter);
+    }
+    createKaptaiLandmark(grp,startM,endM,chunkCenter);
+    for(const ps of petrolStations){
+     if(ps.meters>=startM&&ps.meters<endM)createPetrolStation3D(ps,grp,chunkCenter);
+    }
+   }catch(e){console.warn("Landmark populate recovered:",i,e);}
    finalizeChunkOptimization(grp,i);
    if(typeof CHUNK_OWNERSHIP_REGISTRY!=="undefined"&&typeof CHUNK_OWNERSHIP_REGISTRY.markPopulated==="function"){
     CHUNK_OWNERSHIP_REGISTRY.markPopulated(i,grp);
@@ -19471,10 +19632,9 @@ function applyGraphics(){
  sun.shadow.camera.updateProjectionMatrix();
 
  if(bloomPass){
-  const allowBloom=(graphicsQuality!=="low");
+  const allowBloom=(graphicsQuality==="ultra"&&streetLightFactor>0.2);
   bloomPass.enabled=allowBloom;
-  const maxBloom=graphicsQuality==="ultra"?0.26:(graphicsQuality==="high"?0.19:0.10);
-  bloomPass.strength=!allowBloom?0.0:(streetLightFactor*maxBloom);
+  bloomPass.strength=allowBloom?(streetLightFactor*0.24):0.0;
   bloomPass.threshold=0.94;
  }
  if(window.colorGradePass){
@@ -19705,10 +19865,6 @@ function clearDynamicHazards(){
  if(typeof activeStalledHazard!=="undefined"&&activeStalledHazard){
   if(activeStalledHazard.group&&activeStalledHazard.group.parent)disposeGroup(activeStalledHazard.group);
   activeStalledHazard=null;
- }
- if(typeof activeRoadblock!=="undefined"&&activeRoadblock){
-  if(activeRoadblock.group&&activeRoadblock.group.parent)disposeGroup(activeRoadblock.group);
-  activeRoadblock=null;
  }
  if(typeof kalboishakhiDebris!=="undefined"){
   for(const d of kalboishakhiDebris){
@@ -21431,12 +21587,267 @@ async function boot(){
    PURSUIT, PASSENGER MISSIONS, RADIO, AUTO TIME/WEATHER
    ========================================================= */
 
+const PATENGA_SIGN_THEME={
+ bgTop:"#0a3b68",
+ bgMid:"#0d4a82",
+ bgBot:"#115896",
+ border:"#ffffff",
+ header:"#ffd166",
+ primary:"#ffffff",
+ sub:"#9ee4ff",
+ fontFamily:"'Noto Sans Bengali','Hind Siliguri',sans-serif"
+};
+
+function _drawRoundedRectPath(ctx,x,y,w,h,r){
+ const rr=Math.min(r,w*0.5,h*0.5);
+ ctx.beginPath();
+ ctx.moveTo(x+rr,y);
+ ctx.lineTo(x+w-rr,y);
+ ctx.quadraticCurveTo(x+w,y,x+w,y+rr);
+ ctx.lineTo(x+w,y+h-rr);
+ ctx.quadraticCurveTo(x+w,y+h,x+w-rr,y+h);
+ ctx.lineTo(x+rr,y+h);
+ ctx.quadraticCurveTo(x,y+h,x,y+h-rr);
+ ctx.lineTo(x,y+rr);
+ ctx.quadraticCurveTo(x,y,x+rr,y);
+ ctx.closePath();
+}
+
+function _fitCanvasText(ctx,text,maxW,basePx,weight="900",family=PATENGA_SIGN_THEME.fontFamily){
+ let px=basePx;
+ while(px>16){
+  ctx.font=`${weight} ${px}px ${family}`;
+  if(ctx.measureText(text).width<=maxW)break;
+  px-=2;
+ }
+ return px;
+}
+
+function drawPatengaSignCanvas(ctx,w,h,lines){
+ const grad=ctx.createLinearGradient(0,0,w,h);
+ grad.addColorStop(0,PATENGA_SIGN_THEME.bgTop);
+ grad.addColorStop(0.5,PATENGA_SIGN_THEME.bgMid);
+ grad.addColorStop(1,PATENGA_SIGN_THEME.bgBot);
+ ctx.fillStyle=grad;
+ ctx.fillRect(0,0,w,h);
+
+ // Subtle reflective highway-sheeting sheen
+ const sheen=ctx.createLinearGradient(0,0,0,h);
+ sheen.addColorStop(0,"rgba(255,255,255,0.08)");
+ sheen.addColorStop(0.45,"rgba(255,255,255,0.0)");
+ sheen.addColorStop(1,"rgba(0,0,0,0.12)");
+ ctx.fillStyle=sheen;
+ ctx.fillRect(0,0,w,h);
+
+ const pad=Math.max(10,Math.round(h*0.05));
+ const bw=Math.max(6,Math.round(h*0.036));
+ _drawRoundedRectPath(ctx,pad,pad,w-pad*2,h-pad*2,Math.round(h*0.07));
+ ctx.strokeStyle=PATENGA_SIGN_THEME.border;
+ ctx.lineWidth=bw;
+ ctx.stroke();
+
+ _drawRoundedRectPath(ctx,pad+bw*1.1,pad+bw*1.1,w-(pad+bw*1.1)*2,h-(pad+bw*1.1)*2,Math.round(h*0.045));
+ ctx.strokeStyle="rgba(255,255,255,0.28)";
+ ctx.lineWidth=Math.max(2,Math.round(bw*0.25));
+ ctx.stroke();
+
+ const maxTextW=w-(pad+bw)*2.8;
+ ctx.textAlign="center";
+ ctx.textBaseline="middle";
+
+ for(const ln of lines){
+  if(!ln||!ln.text)continue;
+  const family=ln.family||PATENGA_SIGN_THEME.fontFamily;
+  const weight=ln.weight||"900";
+  _fitCanvasText(ctx,ln.text,maxTextW,ln.size||Math.round(h*0.22),weight,family);
+  const y=ln.yFrac*h;
+  ctx.save();
+  ctx.shadowColor="rgba(3,14,30,0.82)";
+  ctx.shadowBlur=Math.max(4,Math.round(h*0.025));
+  ctx.shadowOffsetY=Math.max(2,Math.round(h*0.01));
+  ctx.lineWidth=Math.max(3,Math.round(h*0.018));
+  ctx.strokeStyle="rgba(4,18,38,0.65)";
+  ctx.strokeText(ln.text,w*0.5,y);
+  ctx.fillStyle=ln.color||PATENGA_SIGN_THEME.primary;
+  ctx.fillText(ln.text,w*0.5,y);
+  ctx.restore();
+ }
+}
+
+const _patengaGantryGeoCache=new Map();
+function _getPatengaGeo(key,factory){
+ if(_patengaGantryGeoCache.has(key))return _patengaGantryGeoCache.get(key);
+ const g=factory();
+ if(typeof protectedGeos!=="undefined")protectedGeos.add(g);
+ _patengaGantryGeoCache.set(key,g);
+ return g;
+}
+
+function buildPatengaCurvedGantry(parent,spanW,clearH,signW,signH,texKey,drawFn,canvasW=2048,canvasH=512,baseY=0){
+ const g=new THREE.Group();
+ const halfSpan=Math.round(spanW*5)*0.1;
+ const qSignW=Math.round(signW*5)*0.2;
+ const qSignH=Math.round(signH*5)*0.2;
+ const boardCenterY=baseY+clearH;
+ const archBaseY=boardCenterY-qSignH*0.22;
+ const archCrownY=boardCenterY+qSignH*0.5+0.95;
+ const pillarH=archBaseY-baseY+0.15;
+
+ const plinthGeo=_getPatengaGeo("pg_plinth",()=>new THREE.CylinderGeometry(0.42,0.52,0.48,12));
+ const flangeGeo=_getPatengaGeo("pg_flange",()=>new THREE.CylinderGeometry(0.34,0.38,0.14,12));
+ const pilKey=`pg_pil_${pillarH.toFixed(2)}`;
+ const pillarGeo=_getPatengaGeo(pilKey,()=>new THREE.CylinderGeometry(0.21,0.27,pillarH,14));
+
+ for(const s of [-1,1]){
+  const px=s*halfSpan;
+  const plinth=new THREE.Mesh(plinthGeo,M.flyoverConcrete);
+  plinth.position.set(px,baseY+0.24,0);
+  plinth.castShadow=true;plinth.receiveShadow=true;
+  g.add(plinth);
+  const flange=new THREE.Mesh(flangeGeo,M.patengaSteel);
+  flange.position.set(px,baseY+0.52,0);
+  g.add(flange);
+  const pil=new THREE.Mesh(pillarGeo,M.patengaSteel);
+  pil.position.set(px,baseY+pillarH*0.5,0);
+  pil.castShadow=true;
+  g.add(pil);
+ }
+
+ const archKey=`pg_arch_${halfSpan.toFixed(1)}_${archBaseY.toFixed(1)}_${archCrownY.toFixed(1)}`;
+ const archGeo=_getPatengaGeo(archKey,()=>{
+  const curve=new THREE.CatmullRomCurve3([
+   new THREE.Vector3(-halfSpan,archBaseY,0),
+   new THREE.Vector3(-halfSpan*0.5,THREE.MathUtils.lerp(archBaseY,archCrownY,0.78),0),
+   new THREE.Vector3(0,archCrownY,0),
+   new THREE.Vector3(halfSpan*0.5,THREE.MathUtils.lerp(archBaseY,archCrownY,0.78),0),
+   new THREE.Vector3(halfSpan,archBaseY,0)
+  ]);
+  return new THREE.TubeGeometry(curve,24,0.18,12,false);
+ });
+ const archMesh=new THREE.Mesh(archGeo,M.patengaSteel);
+ archMesh.castShadow=true;
+ g.add(archMesh);
+
+ // 3D Beveled Anodized Casing & Vertical Hanger Struts to Curved Arch
+ const caseKey=`pg_case_${qSignW.toFixed(1)}_${qSignH.toFixed(1)}`;
+ const caseGeo=_getPatengaGeo(caseKey,()=>{
+  const hw=qSignW*0.5+0.22,hh=qSignH*0.5+0.22,r=0.14;
+  const s=new THREE.Shape();
+  s.moveTo(-hw+r,-hh);s.lineTo(hw-r,-hh);s.quadraticCurveTo(hw,-hh,hw,-hh+r);
+  s.lineTo(hw,hh-r);s.quadraticCurveTo(hw,hh,hw-r,hh);
+  s.lineTo(-hw+r,hh);s.quadraticCurveTo(-hw,hh,-hw,hh-r);
+  s.lineTo(-hw,-hh+r);s.quadraticCurveTo(-hw,-hh,-hw+r,-hh);
+  const eg=new THREE.ExtrudeGeometry(s,{depth:0.22,bevelEnabled:true,bevelThickness:0.04,bevelSize:0.04,bevelSegments:2});
+  eg.center();
+  return eg;
+ });
+ const casing=new THREE.Mesh(caseGeo,M.patengaCasing);
+ casing.position.set(0,boardCenterY,0);
+ casing.castShadow=true;
+ g.add(casing);
+
+ const hangerGeo=_getPatengaGeo("pg_hanger",()=>new THREE.CylinderGeometry(0.055,0.055,1.0,8));
+ const topBoardY=boardCenterY+qSignH*0.5+0.18;
+ for(const hxFrac of [-0.36,-0.12,0.12,0.36]){
+  const hx=hxFrac*qSignW;
+  const normX=Math.min(1,Math.abs(hx)/Math.max(1,halfSpan));
+  const archY=THREE.MathUtils.lerp(archCrownY,archBaseY,normX*normX);
+  const hLen=Math.max(0.2,archY-topBoardY);
+  const strut=new THREE.Mesh(hangerGeo,M.patengaSteel);
+  strut.scale.set(1,hLen,1);
+  strut.position.set(hx,topBoardY+hLen*0.5,0);
+  g.add(strut);
+ }
+
+ const tex=getCachedCanvasTexture(texKey,canvasW,canvasH,drawFn);
+ const mat=getCachedCanvasMaterial(texKey,tex);
+ const faceKey=`pg_face_${qSignW.toFixed(1)}_${qSignH.toFixed(1)}`;
+ const faceGeo=_getPatengaGeo(faceKey,()=>new THREE.PlaneGeometry(qSignW,qSignH));
+
+ const frontFace=new THREE.Mesh(faceGeo,mat);
+ frontFace.position.set(0,boardCenterY,0.22);
+ g.add(frontFace);
+
+ const backFace=new THREE.Mesh(faceGeo,mat);
+ backFace.rotation.y=Math.PI;
+ backFace.position.set(0,boardCenterY,-0.22);
+ g.add(backFace);
+
+ // Subtle Overhead Floodlight Hoods
+ const hoodGeo=_getPatengaGeo("pg_hood",()=>new THREE.CylinderGeometry(0.08,0.10,0.45,8));
+ const bulbGeo=_getPatengaGeo("pg_bulb",()=>new THREE.SphereGeometry(0.08,8,6));
+ for(const lxFrac of [-0.32,0,0.32]){
+  const lx=lxFrac*qSignW;
+  const arm=new THREE.Mesh(hoodGeo,M.black);
+  arm.rotation.x=Math.PI*0.5;
+  arm.position.set(lx,topBoardY+0.06,0.32);
+  g.add(arm);
+  const bulb=new THREE.Mesh(bulbGeo,M.streetLampBulb);
+  bulb.position.set(lx,topBoardY+0.02,0.52);
+  g.add(bulb);
+ }
+
+ parent.add(g);
+ return g;
+}
+
+function buildPatengaFramedBoard(parent,boardW,boardH,texKey,drawFn,canvasW=1024,canvasH=384,dualPost=true,postH=3.4,baseY=0){
+ const g=new THREE.Group();
+ const qW=Math.round(boardW*5)*0.2;
+ const qH=Math.round(boardH*5)*0.2;
+ const cy=baseY+postH;
+ const postTop=cy-qH*0.2;
+
+ const plinthGeo=_getPatengaGeo("pb_plinth",()=>new THREE.CylinderGeometry(0.24,0.30,0.28,10));
+ const postGeo=_getPatengaGeo(`pb_post_${postTop.toFixed(2)}`,()=>new THREE.CylinderGeometry(0.085,0.105,Math.max(1.0,postTop-baseY),10));
+ const xs=dualPost?[-qW*0.34,qW*0.34]:[0];
+ for(const px of xs){
+  const pl=new THREE.Mesh(plinthGeo,M.flyoverConcrete);
+  pl.position.set(px,baseY+0.14,0);
+  g.add(pl);
+  const po=new THREE.Mesh(postGeo,M.patengaSteel);
+  po.position.set(px,baseY+(postTop-baseY)*0.5,0);
+  po.castShadow=true;
+  g.add(po);
+ }
+
+ const caseGeo=_getPatengaGeo(`pb_case_${qW.toFixed(1)}_${qH.toFixed(1)}`,()=>{
+  const hw=qW*0.5+0.14,hh=qH*0.5+0.14,r=0.10;
+  const s=new THREE.Shape();
+  s.moveTo(-hw+r,-hh);s.lineTo(hw-r,-hh);s.quadraticCurveTo(hw,-hh,hw,-hh+r);
+  s.lineTo(hw,hh-r);s.quadraticCurveTo(hw,hh,hw-r,hh);
+  s.lineTo(-hw+r,hh);s.quadraticCurveTo(-hw,hh,-hw,hh-r);
+  s.lineTo(-hw,-hh+r);s.quadraticCurveTo(-hw,-hh,-hw+r,-hh);
+  const eg=new THREE.ExtrudeGeometry(s,{depth:0.14,bevelEnabled:true,bevelThickness:0.03,bevelSize:0.03,bevelSegments:2});
+  eg.center();
+  return eg;
+ });
+ const casing=new THREE.Mesh(caseGeo,M.patengaCasing);
+ casing.position.set(0,cy,0);
+ casing.castShadow=true;
+ g.add(casing);
+
+ const tex=getCachedCanvasTexture(texKey,canvasW,canvasH,drawFn);
+ const mat=getCachedCanvasMaterial(texKey,tex);
+ const faceGeo=_getPatengaGeo(`pb_face_${qW.toFixed(1)}_${qH.toFixed(1)}`,()=>new THREE.PlaneGeometry(qW,qH));
+ const front=new THREE.Mesh(faceGeo,mat);
+ front.position.set(0,cy,0.17);
+ g.add(front);
+ const back=new THREE.Mesh(faceGeo,mat);
+ back.rotation.y=Math.PI;
+ back.position.set(0,cy,-0.17);
+ g.add(back);
+
+ parent.add(g);
+ return g;
+}
+
 const signTextureCache=new Map();
 const cachedCanvasMaterials=new Map();
 function getCachedCanvasMaterial(key,texture){
  if(cachedCanvasMaterials.has(key))return cachedCanvasMaterials.get(key);
- const mat=new THREE.MeshBasicMaterial({map:texture});
- if(cachedCanvasMaterials.size>=160){
+ const mat=new THREE.MeshBasicMaterial({map:texture,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
+ if(cachedCanvasMaterials.size>=400){
   const oldestKey=cachedCanvasMaterials.keys().next().value;
   const oldestMat=cachedCanvasMaterials.get(oldestKey);
   cachedCanvasMaterials.delete(oldestKey);
@@ -21457,10 +21868,11 @@ function getCachedCanvasTexture(key,width,height,drawFn){
  tex.colorSpace=THREE.SRGBColorSpace;
  tex.magFilter=THREE.LinearFilter;
  tex.minFilter=THREE.LinearMipmapLinearFilter;
+ tex.generateMipmaps=true;
  tex.anisotropy=getMaxAniso();
  tex.needsUpdate=true;
  sharedTextures.add(tex);
- if(signTextureCache.size>=160){
+ if(signTextureCache.size>=400){
   const oldestKey=signTextureCache.keys().next().value;
   const oldestTex=signTextureCache.get(oldestKey);
   signTextureCache.delete(oldestKey);
@@ -22325,57 +22737,43 @@ function createBranchDirectionalBillboard(parent,br,meters,chunkCenter){
  const f=getRoadFrame(meters),lz=f.z-chunkCenter;
  const rw=getZoneRoadWidth(meters);
  const lat=br.side*(rw/2+6.2);
- const key="branch-dir-bb:"+br.id;
- const tex=getCachedCanvasTexture(key,1024,512,(ctx)=>{
-  const grad=ctx.createLinearGradient(0,0,1024,512);
-  grad.addColorStop(0,"#0a3320");
-  grad.addColorStop(1,"#135235");
-  ctx.fillStyle=grad;
-  ctx.fillRect(0,0,1024,512);
+ const key="patenga-branch-bb:"+br.id;
+ const tex=getCachedCanvasTexture(key,1536,768,(ctx,w,h)=>{
+  drawPatengaSignCanvas(ctx,w,h,[]);
+  ctx.fillStyle="rgba(255,255,255,0.12)";
+  ctx.fillRect(36,36,w-72,96);
+  ctx.fillStyle=PATENGA_SIGN_THEME.header;
+  ctx.font=`900 44px ${PATENGA_SIGN_THEME.fontFamily}`;
+  ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.fillText("সড়ক ও জনপথ বিভাগ • শাখা সড়ক নির্দেশিকা (BRANCH ROUTE)",w*0.5,84);
 
-  ctx.strokeStyle="#e5c15d";
-  ctx.lineWidth=14;
-  ctx.strokeRect(12,12,1000,488);
-
-  // Top header ribbon
-  ctx.fillStyle="#d4af37";
-  ctx.fillRect(18,18,988,68);
-  ctx.fillStyle="#08140e";
-  ctx.font="900 32px 'Noto Sans Bengali',sans-serif";
-  ctx.textAlign="center";
-  ctx.textBaseline="middle";
-  ctx.fillText("সড়ক ও জনপথ বিভাগ • শাখা সড়ক নির্দেশিকা (BRANCH ROUTE)",512,52);
-
-  // Left turn arrow + Bengali destination
-  ctx.fillStyle="#7ee0a3";
-  ctx.font="900 88px Arial,sans-serif";
+  ctx.fillStyle=PATENGA_SIGN_THEME.sub;
+  ctx.font="900 132px Arial,sans-serif";
   ctx.textAlign="left";
-  ctx.fillText(br.side<0?"↰":"↱",48,192);
+  ctx.fillText(br.side<0?"↰":"↱",72,288);
 
-  ctx.fillStyle="#ffffff";
-  ctx.font="900 58px 'Noto Sans Bengali',sans-serif";
-  ctx.fillText(br.bn,150,180);
+  ctx.fillStyle=PATENGA_SIGN_THEME.header;
+  ctx.font=`900 84px ${PATENGA_SIGN_THEME.fontFamily}`;
+  ctx.fillText(br.bn,225,270);
 
-  ctx.fillStyle="#f2d477";
-  ctx.font="bold 34px Arial,sans-serif";
-  ctx.fillText(`${br.name} • EXIT IN 110M`,150,248);
+  ctx.fillStyle=PATENGA_SIGN_THEME.primary;
+  ctx.font="bold 48px Arial,sans-serif";
+  ctx.fillText(`${br.name} • EXIT IN 110M`,225,372);
 
-  // Divider line
-  ctx.strokeStyle="rgba(255,255,255,0.28)";
-  ctx.lineWidth=3;
-  ctx.beginPath();ctx.moveTo(46,306);ctx.lineTo(978,306);ctx.stroke();
+  ctx.strokeStyle="rgba(255,255,255,0.35)";
+  ctx.lineWidth=4;
+  ctx.beginPath();ctx.moveTo(64,458);ctx.lineTo(w-64,458);ctx.stroke();
 
-  // Bottom choice strip
-  ctx.fillStyle="#e2e8f0";
-  ctx.font="700 30px 'Noto Sans Bengali',sans-serif";
+  ctx.fillStyle=PATENGA_SIGN_THEME.primary;
+  ctx.font=`700 44px ${PATENGA_SIGN_THEME.fontFamily}`;
   ctx.textAlign="center";
-  ctx.fillText("↑ সোজা: মূল মহাসড়ক (MAIN HIGHWAY)   |   ↰ বামে: শাখা সড়ক (OPTIONAL)",512,360);
+  ctx.fillText("↑ সোজা: মূল মহাসড়ক (MAIN HIGHWAY)   |   ↰ শাখা সড়ক (OPTIONAL)",w*0.5,540);
 
-  ctx.fillStyle="rgba(0,0,0,0.42)";
-  ctx.fillRect(18,412,988,82);
-  ctx.fillStyle="#ffd166";
-  ctx.font="700 26px 'Noto Sans Bengali',sans-serif";
-  ctx.fillText("আপনার পছন্দমতো যেকোনো সড়ক দিয়ে যেতে পারবেন • CHATTOGRAM ROADS",512,453);
+  ctx.fillStyle="rgba(6,24,48,0.45)";
+  ctx.fillRect(36,612,w-72,116);
+  ctx.fillStyle=PATENGA_SIGN_THEME.sub;
+  ctx.font=`700 38px ${PATENGA_SIGN_THEME.fontFamily}`;
+  ctx.fillText("আপনার পছন্দমতো যেকোনো সড়ক দিয়ে যেতে পারবেন • CHATTOGRAM ROADS",w*0.5,670);
  });
 
  const arch=ensureArchitectureAssets();
@@ -22391,41 +22789,56 @@ function createBranchDirectionalBillboard(parent,br,meters,chunkCenter){
  const mat=getCachedCanvasMaterial(key,tex);
  const frontFace=new THREE.Mesh(billboardRoofGeo,mat);
  frontFace.scale.set(boardW/11.5,boardH/5.6,1);
- frontFace.position.set(0,legH+boardH*0.48,0.21);
+ frontFace.position.set(0,legH+boardH*0.48,0.25);
  group.add(frontFace);
 
  const backFace=new THREE.Mesh(billboardRoofGeo,mat);
  backFace.scale.set(boardW/11.5,boardH/5.6,1);
  backFace.rotation.y=Math.PI;
- backFace.position.set(0,legH+boardH*0.48,-0.21);
+ backFace.position.set(0,legH+boardH*0.48,-0.25);
  group.add(backFace);
 
  // Curved floodlight canopy & bulb bar
  addSculptedExtrude(group,arch,"br_bb_hood",()=>makeChamferedRectShape(boardW*0.88,0.48,0.12),0.14,M.black,0,legH+boardH+0.22,0.30,false,false);
  addCylinder(group,0.045,boardW*0.80,M.streetLampBulb,0,legH+boardH+0.18,0.48,false).rotation.z=Math.PI/2;
 
- group.position.set(f.cx+f.rightX*lat,f.y,lz+f.rightZ*lat);
- group.rotation.y=f.angle-(br.side*0.24);
+ let bestFx=f.cx+f.rightX*lat,bestFy=f.y,bestFz=lz+f.rightZ*lat,bestAng=f.angle-(br.side*0.24),foundSafe=false;
+ for(const dm of [0,-20,18,-38]){
+  if(foundSafe)break;
+  const cm=Math.max(0,meters+dm);
+  const cf=getRoadFrame(cm);
+  const crw=getZoneRoadWidth(cm);
+  const cAng=cf.angle-(br.side*0.24);
+  for(const extra of [7.6,10.0]){
+   const cx=cf.cx+cf.rightX*(br.side*(crw*0.5+extra));
+   const cz=(cf.z-chunkCenter)+cf.rightZ*(br.side*(crw*0.5+extra));
+   if(isBillboardPlacementSafe(cx,cf.y,chunkCenter+cz,5.5,cf.y+11.4,cAng,parent,false)){
+    bestFx=cx;bestFy=cf.y;bestFz=cz;bestAng=cAng;foundSafe=true;
+    registerChunkOccupancy(parent,cx,chunkCenter+cz,6.2);
+    break;
+   }
+  }
+ }
+ group.position.set(bestFx,bestFy,bestFz);
+ group.rotation.y=bestAng;
  parent.add(group);
 }
 
 function createBengaliRoadsideBoard(parent,meters,chunkCenter,label,side=1){
  const f=getRoadFrame(meters),lz=f.z-chunkCenter;
  const lat=side*(getZoneRoadWidth(meters)/2+5.2);
- const tex=getCachedCanvasTexture("roadside-label:"+label,512,128,(ctx)=>{
-  ctx.fillStyle="#123b28";ctx.fillRect(0,0,512,128);
-  ctx.strokeStyle="#d4af37";ctx.lineWidth=8;ctx.strokeRect(5,5,502,118);
-  ctx.fillStyle="#fff0c0";ctx.font="bold 46px 'Noto Sans Bengali',sans-serif";
-  ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(label,256,66);
- });
- const board=new THREE.Group();
- addCylinder(board,0.09,2.8,M.black,0,1.4,0);
- addCylinder(board,0.22,0.18,M.flyoverConcrete,0,0.09,0,false);
- const face=new THREE.Mesh(roadsideBoardGeo,getCachedCanvasMaterial("roadside-label:"+label,tex));
- face.position.set(0,3.1,.12);board.add(face);
+ const board=buildPatengaFramedBoard(
+  parent,4.4,1.35,
+  "patenga-roadside:"+label,
+  (ctx,w,h)=>{
+   drawPatengaSignCanvas(ctx,w,h,[
+    {text:label,yFrac:0.50,size:74,color:PATENGA_SIGN_THEME.header,weight:"900"}
+   ]);
+  },
+  1024,320,false,3.1,0
+ );
  board.position.set(f.cx+f.rightX*lat,f.y,lz+f.rightZ*lat);
  board.rotation.y=f.angle;
- parent.add(board);
 }
 
 function placeAtRoadNormal(obj,meters,chunkCenter,latOffset,dy=0,rotOffset=0){
@@ -23995,53 +24408,7 @@ function updatePolicePursuit(dt){
    triggerEchallanPopup();
   }
  }
- // Physical 3D CMP Police Roadblock at >= 75% heat (clear drivable gap + exact per-barricade collision)
- const onExpOrLoopPol=onExpresswayViaduct||(typeof ULTRA_ENGINE!=="undefined"&&Boolean(ULTRA_ENGINE.activeLoopRamp));
- if(policeHeat>=75&&!onFlyover&&!onExpOrLoopPol&&!activeBranch&&!activeRoadblock){
-  const rbM=distance+240;
-  const rf=getRoadFrame(rbM);
-  const halfRb=getZoneRoadWidth(rbM)*0.5;
-  const rbGroup=new THREE.Group();
-  const gapSide=(Math.random()>0.5?1:-1);
-  // Place barricades only on the blocked side + inner lane, leaving a clean >= 4m gap on gapSide outer shoulder
-  const rawBarricades=gapSide>0?[-Math.min(7.4,halfRb-2.0),-3.6,1.2]:[-1.2,3.6,Math.min(7.4,halfRb-2.0)];
-  const barricadeLats=[];
-  for(const lat of rawBarricades){
-   if(Math.abs(lat)>halfRb-1.4)continue;
-   barricadeLats.push(lat);
-   addBox(rbGroup,2.6,1.05,0.65,M.policeBlue,lat,0.52,0);
-   addBox(rbGroup,2.65,0.22,0.68,M.white,lat,0.75,0);
-   addCylinder(rbGroup,0.22,0.75,M.orangeCone,lat,0.38,0.9);
-  }
-  const bL=addBox(rbGroup,0.4,0.18,0.24,M.policeBeaconBlue,barricadeLats[0]??-3.2,1.2,0);
-  const bR=addBox(rbGroup,0.4,0.18,0.24,M.policeBeaconRed,barricadeLats[barricadeLats.length-1]??3.2,1.2,0);
-  policeCarLights.push({blue:bL,red:bR});
-  rbGroup.position.set(rf.cx,rf.y,rf.z);
-  rbGroup.rotation.y=rf.angle;
-  scene.add(rbGroup);
-  activeRoadblock={group:rbGroup,meters:rbM,gapSide,barricadeLats,hit:false};
-  showToast(`🚧 CMP POLICE ROADBLOCK AHEAD • ${gapSide>0?"ডান":"বাম"} পাশের ফাঁকা দিয়ে যান!`);
- }
- if(activeRoadblock){
-  if(Math.abs(distance-activeRoadblock.meters)<2.2&&!onFlyover&&!onExpOrLoopPol&&!activeRoadblock.hit){
-   const pHalfW=(playerVehicleDims&&playerVehicleDims.halfW)?playerVehicleDims.halfW:1.07;
-   const bLats=activeRoadblock.barricadeLats||[];
-   const hitAnyBarricade=bLats.some(bLat=>Math.abs(roadOffset-bLat)<(1.22+pHalfW*0.82));
-   if(hitAnyBarricade){
-    activeRoadblock.hit=true;
-    handleCollision(Math.abs(speed)*0.85+22,player.position.x,player.position.z);
-    showToast("🚓 SMASHED THROUGH POLICE BARRICADE!");
-   }else{
-    coins+=250;updateStats();
-    activeRoadblock.hit=true;
-    showToast("🔥 CLEAN ROADBLOCK EVASION +250 BDT");
-   }
-  }
-  if(Math.abs(distance-activeRoadblock.meters)>320||policeHeat<25){
-   disposeGroup(activeRoadblock.group);
-   activeRoadblock=null;
-  }
- }
+
 }
 
 function triggerEchallanPopup(){
@@ -27155,12 +27522,12 @@ const ENVIRONMENT_ASSET_REGISTRY = Object.freeze({
   return {
    quality: q,
    perfTier: tier,
-   chunksAhead: isLow ? 6 : (isMed ? 7 : 9),
-   lod0MaxDistM: isLow ? 220 : (isMed ? 280 : 340),
-   lod1MaxDistM: isLow ? 560 : (isMed ? 720 : 900),
-   maxVegetationInstancesPerChunk: isLow ? 68 : (isMed ? 105 : 148),
-   maxUnderstoryInstancesPerChunk: isLow ? 26 : (isMed ? 52 : 76),
-   maxCropInstancesPerChunk: isLow ? 24 : (isMed ? 48 : 72),
+   chunksAhead: isLow ? 4 : (isMed ? 5 : 6),
+   lod0MaxDistM: isLow ? 200 : (isMed ? 250 : 310),
+   lod1MaxDistM: isLow ? 480 : (isMed ? 620 : 780),
+   maxVegetationInstancesPerChunk: isLow ? 48 : (isMed ? 78 : 114),
+   maxUnderstoryInstancesPerChunk: isLow ? 18 : (isMed ? 36 : 54),
+   maxCropInstancesPerChunk: isLow ? 18 : (isMed ? 34 : 52),
    foliageShadowMode: isLow ? "none" : (isMed ? "none" : "near_key_trees_only")
   };
  },
@@ -27648,28 +28015,19 @@ function createRouteMilepostSign(parent, item, chunkCenter) {
  const f = getRoadFrame(item.m);
  const rw = getZoneRoadWidth(item.m);
  const lz = f.z - chunkCenter;
- const key = "milepost:" + item.m;
- const tex = getCachedCanvasTexture(key, 640, 192, (ctx) => {
-  ctx.fillStyle = "#0b3b24"; ctx.fillRect(0, 0, 640, 192);
-  ctx.strokeStyle = "#f2d477"; ctx.lineWidth = 8; ctx.strokeRect(6, 6, 628, 180);
-  ctx.fillStyle = "#f2d477"; ctx.font = "900 36px 'Noto Sans Bengali',sans-serif";
-  ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillText(item.top, 320, 66);
-  ctx.fillStyle = "#ffffff"; ctx.font = "700 26px 'Noto Sans Bengali',sans-serif";
-  ctx.fillText(item.sub, 320, 134);
- });
- const g = new THREE.Group();
- addCylinder(g, 0.10, 3.6, M.steel, -2.0, 1.8, 0);
- addCylinder(g, 0.10, 3.6, M.steel, 2.0, 1.8, 0);
- const face = new THREE.Mesh(
-  new THREE.PlaneGeometry(5.2, 1.55),
-  getCachedCanvasMaterial(key, tex)
+ const g = buildPatengaFramedBoard(
+  parent, 5.4, 1.75,
+  "patenga-milepost:" + item.m,
+  (ctx, w, h) => {
+   drawPatengaSignCanvas(ctx, w, h, [
+    { text: item.top, yFrac: 0.34, size: 58, color: PATENGA_SIGN_THEME.header, weight: "900" },
+    { text: item.sub, yFrac: 0.68, size: 44, color: PATENGA_SIGN_THEME.primary, weight: "700" }
+   ]);
+  },
+  1024, 384, true, 3.2, 0
  );
- face.position.set(0, 3.3, 0.12);
- g.add(face);
  g.position.set(f.cx + f.rightX * (rw / 2 + 4.4), f.y, lz + f.rightZ * (rw / 2 + 4.4));
  g.rotation.y = f.angle;
- parent.add(g);
 }
 
 
@@ -31116,19 +31474,50 @@ function registerVehicleHook(fn) {
 }
 
 /* Hook once into the existing lifecycle without adding more _orig chains */
+ULTRA_ENGINE.pendingBuilderQueue = [];
 const _ultraBaseChunkProps = createExtendedWorldProps;
 createExtendedWorldProps = function(parent, startM, endM, chunkCenter) {
  if (endM <= 4000) return;
  const effStartM = Math.max(4000, startM);
- _ultraBaseChunkProps(parent, effStartM, endM, chunkCenter);
- for (let i = 0; i < ULTRA_ENGINE.chunkBuilders.length; i++) {
-  try {
-   ULTRA_ENGINE.chunkBuilders[i](parent, effStartM, endM, chunkCenter);
-  } catch (err) {
-   console.warn("Ultra chunk builder error:", err);
+ try { _ultraBaseChunkProps(parent, effStartM, endM, chunkCenter); } catch (e) {}
+ const isBoot = (typeof chunks !== "undefined" && chunks.size < 3);
+ if (isBoot) {
+  for (let i = 0; i < ULTRA_ENGINE.chunkBuilders.length; i++) {
+   try {
+    ULTRA_ENGINE.chunkBuilders[i](parent, effStartM, endM, chunkCenter);
+   } catch (err) {
+    console.warn("Ultra chunk builder error:", err);
+   }
   }
+ } else {
+  ULTRA_ENGINE.pendingBuilderQueue.push({ parent, startM: effStartM, endM, chunkCenter, idx: 0 });
  }
 };
+registerFrameTicker(function processUltraChunkQueue() {
+ const q = ULTRA_ENGINE.pendingBuilderQueue;
+ if (!q || q.length === 0) return;
+ const budget = 14;
+ let ran = 0;
+ while (q.length > 0 && ran < budget) {
+  const job = q[0];
+  if (!job.parent || !job.parent.parent) {
+   q.shift();
+   continue;
+  }
+  while (job.idx < ULTRA_ENGINE.chunkBuilders.length && ran < budget) {
+   try {
+    ULTRA_ENGINE.chunkBuilders[job.idx](job.parent, job.startM, job.endM, job.chunkCenter);
+   } catch (err) {
+    console.warn("Ultra chunk builder error:", err);
+   }
+   job.idx++;
+   ran++;
+  }
+  if (job.idx >= ULTRA_ENGINE.chunkBuilders.length) {
+   q.shift();
+  }
+ }
+});
 
 const _ultraBaseFrameTick = checkZoneDiscoveryAndRest;
 checkZoneDiscoveryAndRest = function(dt) {
@@ -32045,41 +32434,29 @@ function createCCCDigitalGantry(parent, startM, endM, chunkCenter) {
   if (item.m < startM || item.m >= endM) continue;
   const f = getRoadFrame(item.m);
   const rw = getZoneRoadWidth(item.m);
+  const deckY = getFlyoverDeckY(item.m);
+  if (deckY > 0.2 && deckY < 3.5) continue;
+  const onFly = deckY >= 3.5;
+  const fz = onFly ? getFlyoverZone(item.m) : null;
   const lz = f.z - chunkCenter;
+  const span = onFly ? ((fz ? fz.width : 13.2) + 0.4) : (rw + 3.2);
+  const signW = Math.min(16.0, span - 2.0);
 
-  const g = new THREE.Group();
-  const span = rw + 3.2;
-  addCylinder(g, 0.22, 6.8, M.steel, -span * 0.5, 3.4, 0, false);
-  addCylinder(g, 0.22, 6.8, M.steel, span * 0.5, 3.4, 0, false);
-  addBox(g, span + 0.6, 1.85, 0.36, M.black, 0, 6.9, 0, false);
-  addBox(g, span + 0.8, 0.14, 0.40, M.gold, 0, 7.88, 0, false);
-
-  const key = "ccc-led-gantry:" + item.m;
-  const tex = getCachedCanvasTexture(key, 1024, 160, (ctx) => {
-   ctx.fillStyle = "#060a10";
-   ctx.fillRect(0, 0, 1024, 160);
-   ctx.strokeStyle = "#f59e0b";
-   ctx.lineWidth = 6;
-   ctx.strokeRect(6, 6, 1012, 148);
-   ctx.fillStyle = "#f59e0b";
-   ctx.font = "900 32px 'Noto Sans Bengali', sans-serif";
-   ctx.textAlign = "center";
-   ctx.fillText(item.title, 512, 54);
-   ctx.fillStyle = "#38bdf8";
-   ctx.font = "700 28px 'Noto Sans Bengali', sans-serif";
-   ctx.fillText(item.msg, 512, 114);
-  });
-
-  const face = new THREE.Mesh(
-   new THREE.PlaneGeometry(span - 0.8, 1.55),
-   getCachedCanvasMaterial(key, tex)
+  const g = buildPatengaCurvedGantry(
+   parent, span, 7.0, signW, 2.5,
+   "patenga-ccc-gantry:" + item.m,
+   (ctx, w, h) => {
+    drawPatengaSignCanvas(ctx, w, h, [
+     { text: item.title, yFrac: 0.34, size: 74, color: PATENGA_SIGN_THEME.header, weight: "900" },
+     { text: item.msg, yFrac: 0.65, size: 58, color: PATENGA_SIGN_THEME.primary, weight: "800" },
+     { text: "চট্টগ্রাম সিটি কর্পোরেশন • CCC TRAFFIC PORTAL", yFrac: 0.86, size: 34, color: PATENGA_SIGN_THEME.sub, weight: "700" }
+    ]);
+   },
+   2048, 440, 0
   );
-  face.position.set(0, 6.9, 0.21);
-  g.add(face);
-
-  g.position.set(f.cx, f.y, lz);
+  g.position.set(f.cx, f.y + (onFly ? deckY : 0), lz);
   g.rotation.y = f.angle;
-  parent.add(g);
+  if (onFly) g.rotation.x = getFlyoverSlope(item.m);
  }
 }
 
@@ -32919,8 +33296,8 @@ function createFlyoverExpansionJoints(parent, startM, endM, chunkCenter) {
    const deckY = f.y + getFlyoverDeckY(m);
    if (deckY < 0.8) continue;
    const lz = f.z - chunkCenter;
-   const joint = new THREE.Mesh(jointGeo, M.steel);
-   joint.position.set(f.cx, deckY + 0.025, lz);
+   const joint = new THREE.Mesh(jointGeo, M.expansionJoint);
+   joint.position.set(f.cx, deckY + 0.032, lz);
    joint.rotation.order = "YXZ";
    joint.rotation.y = f.angle;
    joint.rotation.x = getFlyoverSlope(m);
@@ -33179,25 +33556,19 @@ function createFootbridgeBannersAndLighting(parent, startM, endM, chunkCenter) {
    "চান্দগাঁও ও বহদ্দারহাট • চট্টগ্রাম সিটি কর্পোরেশন",
    "অক্সিজেন মোড় • ট্রাফিক আইন মেনে চলুন"
   ];
-  const key = "footbridge-banner:" + fm;
-  const tex = getCachedCanvasTexture(key, 1024, 160, (ctx) => {
-   ctx.fillStyle = "#0b2e1d";
-   ctx.fillRect(0, 0, 1024, 160);
-   ctx.strokeStyle = "#f2d477";
-   ctx.lineWidth = 8;
-   ctx.strokeRect(6, 6, 1012, 148);
-   ctx.fillStyle = "#f2d477";
-   ctx.font = "900 38px 'Noto Sans Bengali', sans-serif";
-   ctx.textAlign = "center";
-   ctx.textBaseline = "middle";
-   ctx.fillText(labels[i % labels.length], 512, 80);
+  const key = "patenga-fb-banner:" + fm;
+  const tex = getCachedCanvasTexture(key, 2048, 320, (ctx, w, h) => {
+   drawPatengaSignCanvas(ctx, w, h, [
+    { text: labels[i % labels.length], yFrac: 0.42, size: 74, color: PATENGA_SIGN_THEME.header, weight: "900" },
+    { text: "SAFE PEDESTRIAN OVERPASS • সড়ক ও জনপথ / সিটি কর্পোরেশন", yFrac: 0.76, size: 38, color: PATENGA_SIGN_THEME.sub, weight: "700" }
+   ]);
   });
 
   const faceF = new THREE.Mesh(
    new THREE.PlaneGeometry(24, 2.1),
    getCachedCanvasMaterial(key, tex)
   );
-  faceF.position.set(0, 8.2, 1.52);
+  faceF.position.set(0, 8.2, 1.64);
   bannerGroup.add(faceF);
 
   const faceB = new THREE.Mesh(
@@ -33205,7 +33576,7 @@ function createFootbridgeBannersAndLighting(parent, startM, endM, chunkCenter) {
    getCachedCanvasMaterial(key, tex)
   );
   faceB.rotation.y = Math.PI;
-  faceB.position.set(0, 8.2, -1.52);
+  faceB.position.set(0, 8.2, -1.64);
   bannerGroup.add(faceB);
 
   // Overhead Canopy Roof & Warm Tube Lights
@@ -34259,41 +34630,28 @@ function createHighwayDistanceGantries(parent, startM, endM, chunkCenter) {
   if (item.m < startM || item.m >= endM) continue;
   const f = getRoadFrame(item.m);
   const rw = getZoneRoadWidth(item.m);
+  const deckY = getFlyoverDeckY(item.m);
+  if (deckY > 0.2 && deckY < 3.5) continue;
+  const onFly = deckY >= 3.5;
+  const fz = onFly ? getFlyoverZone(item.m) : null;
   const lz = f.z - chunkCenter;
-
-  const g = new THREE.Group();
-  const span = rw + 3.0;
-  addCylinder(g, 0.20, 6.6, M.steel, -span * 0.5, 3.3, 0, false);
-  addCylinder(g, 0.20, 6.6, M.steel, span * 0.5, 3.3, 0, false);
-  addBox(g, span + 0.5, 2.0, 0.32, M.green, 0, 6.8, 0, false);
-  addBox(g, span + 0.7, 0.14, 0.36, M.gold, 0, 7.85, 0, false);
-
-  const key = "hwy-dist-gantry:" + item.m;
-  const tex = getCachedCanvasTexture(key, 1024, 180, (ctx) => {
-   ctx.fillStyle = "#0e4228";
-   ctx.fillRect(0, 0, 1024, 180);
-   ctx.strokeStyle = "#e5c15d";
-   ctx.lineWidth = 8;
-   ctx.strokeRect(6, 6, 1012, 168);
-   ctx.fillStyle = "#f2d477";
-   ctx.font = "900 36px 'Noto Sans Bengali', sans-serif";
-   ctx.textAlign = "center";
-   ctx.fillText(item.left, 512, 62);
-   ctx.fillStyle = "#ffffff";
-   ctx.font = "700 30px 'Noto Sans Bengali', sans-serif";
-   ctx.fillText("↑ " + item.right, 512, 128);
-  });
-
-  const face = new THREE.Mesh(
-   new THREE.PlaneGeometry(span - 0.8, 1.7),
-   getCachedCanvasMaterial(key, tex)
+  const span = onFly ? ((fz ? fz.width : 13.2) + 0.4) : (rw + 3.2);
+  const signW = Math.min(16.0, span - 2.0);
+  const g = buildPatengaCurvedGantry(
+   parent, span, 6.9, signW, 2.5,
+   "patenga-hwy-dist:" + item.m,
+   (ctx, w, h) => {
+    drawPatengaSignCanvas(ctx, w, h, [
+     { text: item.left, yFrac: 0.34, size: 78, color: PATENGA_SIGN_THEME.header, weight: "900" },
+     { text: "↑ " + item.right, yFrac: 0.66, size: 64, color: PATENGA_SIGN_THEME.primary, weight: "800" },
+     { text: "বাংলাদেশ সড়ক ও জনপথ • RHD HIGHWAY", yFrac: 0.86, size: 34, color: PATENGA_SIGN_THEME.sub, weight: "700" }
+    ]);
+   },
+   2048, 440, 0
   );
-  face.position.set(0, 6.8, 0.19);
-  g.add(face);
-
-  g.position.set(f.cx, f.y + getFlyoverDeckY(item.m), lz);
+  g.position.set(f.cx, f.y + (onFly ? deckY : 0), lz);
   g.rotation.y = f.angle;
-  parent.add(g);
+  if (onFly) g.rotation.x = getFlyoverSlope(item.m);
  }
 }
 
@@ -36267,6 +36625,47 @@ renderVehicles = function() {
 
 const animatedPortTrolleys = [];
 
+function _getRealisticRumbleMat() {
+ if (window._realisticRumbleMat) return window._realisticRumbleMat;
+ const c = document.createElement("canvas");
+ c.width = 512; c.height = 64;
+ const ctx = c.getContext("2d");
+ ctx.fillStyle = "#d9d6cd";
+ ctx.fillRect(0, 0, 512, 64);
+ // Realistic tire-wear fade & asphalt grit so strips never look like cartoon paint
+ for (const cx of [110, 190, 322, 402]) {
+  const g = ctx.createLinearGradient(cx - 32, 0, cx + 32, 0);
+  g.addColorStop(0, "rgba(44,48,54,0)");
+  g.addColorStop(0.5, "rgba(44,48,54,0.48)");
+  g.addColorStop(1, "rgba(44,48,54,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(cx - 32, 0, 64, 64);
+ }
+ for (let i = 0; i < 1600; i++) {
+  const x = (Math.sin(i * 12.9898) * 43758.5453 % 1 + 1) % 1 * 512;
+  const y = (Math.sin(i * 78.233) * 29183.123 % 1 + 1) % 1 * 64;
+  ctx.fillStyle = i % 2 === 0 ? "rgba(35,38,42,0.22)" : "rgba(255,255,255,0.12)";
+  ctx.fillRect(x, y, 2, 2);
+ }
+ const tex = new THREE.CanvasTexture(c);
+ tex.colorSpace = THREE.SRGBColorSpace;
+ tex.anisotropy = getMaxAniso();
+ tex.needsUpdate = true;
+ if (typeof sharedTextures !== "undefined") sharedTextures.add(tex);
+ const mat = new THREE.MeshStandardMaterial({
+  map: tex,
+  roughness: 0.78,
+  metalness: 0.02,
+  depthWrite: false,
+  polygonOffset: true,
+  polygonOffsetFactor: -3,
+  polygonOffsetUnits: -3
+ });
+ if (typeof protectedMats !== "undefined") protectedMats.add(mat);
+ window._realisticRumbleMat = mat;
+ return mat;
+}
+
 function createThermoplasticRumbleStrips(parent, startM, endM, chunkCenter) {
  const midM = (startM + endM) * 0.5;
  const area = getArea(midM);
@@ -36274,24 +36673,22 @@ function createThermoplasticRumbleStrips(parent, startM, endM, chunkCenter) {
  if (isIntersectionAt(midM) || isSpecialZoneAt(midM) || getFlyoverDeckY(midM) > 0.1) return;
 
  const stripBaseM = startM + 16;
- const f = getRoadFrame(stripBaseM);
- const rw = getZoneRoadWidth(stripBaseM);
- const lz = f.z - chunkCenter;
-
+ const rMat = _getRealisticRumbleMat();
  for (let r = 0; r < 4; r++) {
-  const rm = stripBaseM + r * 2.2;
+  const rm = stripBaseM + r * 1.45;
   const rf = getRoadFrame(rm);
+  const rw = getZoneRoadWidth(rm);
   const rlz = rf.z - chunkCenter;
   const bar = addBox(
    parent,
-   rw * 0.86,
-   0.075,
-   0.42,
-   M.yellow,
+   rw * 0.84,
+   0.008,
+   0.14,
+   rMat,
    rf.cx,
-   rf.y + 0.035,
+   rf.y + 0.018,
    rlz,
-   true
+   false
   );
   bar.rotation.y = rf.angle;
  }
@@ -36527,43 +36924,23 @@ function createZoneWelcomeArches(parent, startM, endM, chunkCenter) {
   const f = getRoadFrame(archM);
   const rw = getZoneRoadWidth(archM);
   const lz = f.z - chunkCenter;
+  const span = rw + 3.0;
+  const signW = Math.min(15.5, span - 2.2);
 
-  const isHill = loc.zone === "kaptai" || loc.zone === "ghagra_sitapahar" || loc.zone === "rangamati" || loc.zone === "chunati";
-  const isCoast = loc.zone === "coxsbazar" || loc.zone === "marinedrive" || loc.zone === "inani";
-  const th = isHill ? ZONE_ARCH_THEMES.hill : (isCoast ? ZONE_ARCH_THEMES.coast : ZONE_ARCH_THEMES.city);
-
-  const g = new THREE.Group();
-  const span = rw + 2.8;
-  addCylinder(g, 0.20, 6.8, M.white, -span * 0.5, 3.4, 0, false);
-  addCylinder(g, 0.20, 6.8, M.white, span * 0.5, 3.4, 0, false);
-  addBox(g, span + 0.4, 1.75, 0.32, isCoast ? M.policeBlue : (isHill ? M.brickWall : M.green), 0, 6.8, 0, false);
-
-  const key = "zone-arch:" + loc.zone;
-  const tex = getCachedCanvasTexture(key, 1024, 160, (ctx) => {
-   ctx.fillStyle = th.bg;
-   ctx.fillRect(0, 0, 1024, 160);
-   ctx.strokeStyle = th.border;
-   ctx.lineWidth = 8;
-   ctx.strokeRect(6, 6, 1012, 148);
-   ctx.fillStyle = th.text;
-   ctx.font = "900 42px 'Noto Sans Bengali', sans-serif";
-   ctx.textAlign = "center";
-   ctx.fillText(`স্বাগতম • ${loc.bn}`, 512, 62);
-   ctx.fillStyle = "#ffffff";
-   ctx.font = "bold 28px Arial, sans-serif";
-   ctx.fillText(`WELCOME TO ${loc.name} (${loc.km.toFixed(1)} KM)`, 512, 122);
-  });
-
-  const face = new THREE.Mesh(
-   new THREE.PlaneGeometry(span - 0.8, 1.5),
-   getCachedCanvasMaterial(key, tex)
+  const g = buildPatengaCurvedGantry(
+   parent, span, 6.9, signW, 2.5,
+   "patenga-zone-arch:" + loc.zone,
+   (ctx, w, h) => {
+    drawPatengaSignCanvas(ctx, w, h, [
+     { text: `স্বাগতম • ${loc.bn}`, yFrac: 0.33, size: 84, color: PATENGA_SIGN_THEME.header, weight: "900" },
+     { text: `WELCOME TO ${loc.name} (${loc.km.toFixed(1)} KM)`, yFrac: 0.63, size: 52, color: PATENGA_SIGN_THEME.primary, weight: "800", family: "Arial, sans-serif" },
+     { text: "চট্টগ্রাম - রাঙ্গামাটি - কক্সবাজার হাইওয়ে করিডোর", yFrac: 0.85, size: 36, color: PATENGA_SIGN_THEME.sub, weight: "700" }
+    ]);
+   },
+   2048, 440, 0
   );
-  face.position.set(0, 6.8, 0.19);
-  g.add(face);
-
   g.position.set(f.cx, f.y, lz);
   g.rotation.y = f.angle;
-  parent.add(g);
  }
 }
 
@@ -37229,37 +37606,19 @@ function createBusBayRouteSignboards(parent, startM, endM, chunkCenter) {
   const rw = getZoneRoadWidth(st.m);
   const lz = f.z - chunkCenter;
 
-  const board = new THREE.Group();
-  addCylinder(board, 0.08, 2.8, M.steel, -1.4, 1.4, 0, false);
-  addCylinder(board, 0.08, 2.8, M.steel, 1.4, 1.4, 0, false);
-  addBox(board, 3.6, 1.4, 0.14, M.policeBlue, 0, 2.4, 0, false);
-
-  const key = "busbay-map:" + st.m;
-  const tex = getCachedCanvasTexture(key, 512, 192, (ctx) => {
-   ctx.fillStyle = "#0f2957";
-   ctx.fillRect(0, 0, 512, 192);
-   ctx.strokeStyle = "#f2d477";
-   ctx.lineWidth = 8;
-   ctx.strokeRect(5, 5, 502, 182);
-   ctx.fillStyle = "#f2d477";
-   ctx.font = "900 32px 'Noto Sans Bengali', sans-serif";
-   ctx.textAlign = "center";
-   ctx.fillText(st.title, 256, 68);
-   ctx.fillStyle = "#ffffff";
-   ctx.font = "700 24px 'Noto Sans Bengali', sans-serif";
-   ctx.fillText(st.routes, 256, 134);
-  });
-
-  const face = new THREE.Mesh(
-   new THREE.PlaneGeometry(3.4, 1.25),
-   getCachedCanvasMaterial(key, tex)
+  const board = buildPatengaFramedBoard(
+   parent, 3.8, 1.45,
+   "patenga-busbay:" + st.m,
+   (ctx, w, h) => {
+    drawPatengaSignCanvas(ctx, w, h, [
+     { text: st.title, yFrac: 0.34, size: 62, color: PATENGA_SIGN_THEME.header, weight: "900" },
+     { text: st.routes, yFrac: 0.68, size: 46, color: PATENGA_SIGN_THEME.primary, weight: "700" }
+    ]);
+   },
+   1024, 384, true, 2.5, 0
   );
-  face.position.set(0, 2.4, 0.09);
-  board.add(face);
-
   board.position.set(f.cx - f.rightX * (rw * 0.5 + 3.6), f.y, lz - f.rightZ * (rw * 0.5 + 3.6));
   board.rotation.y = f.angle + Math.PI * 0.5;
-  parent.add(board);
  }
 }
 
@@ -37296,37 +37655,19 @@ function createHighwayHelplineBoards(parent, startM, endM, chunkCenter) {
   const rw = getZoneRoadWidth(hm);
   const lz = f.z - chunkCenter;
 
-  const g = new THREE.Group();
-  addCylinder(g, 0.10, 3.2, M.steel, -1.6, 1.6, 0, false);
-  addCylinder(g, 0.10, 3.2, M.steel, 1.6, 1.6, 0, false);
-  addBox(g, 4.4, 1.5, 0.16, M.policeBlue, 0, 2.8, 0, false);
-
-  const key = "helpline-board:" + hm;
-  const tex = getCachedCanvasTexture(key, 512, 192, (ctx) => {
-   ctx.fillStyle = "#0f2957";
-   ctx.fillRect(0, 0, 512, 192);
-   ctx.strokeStyle = "#ffffff";
-   ctx.lineWidth = 8;
-   ctx.strokeRect(5, 5, 502, 182);
-   ctx.fillStyle = "#facc15";
-   ctx.font = "900 34px 'Noto Sans Bengali', sans-serif";
-   ctx.textAlign = "center";
-   ctx.fillText("জরুরি সেবা: ৯৯৯ (999)", 256, 68);
-   ctx.fillStyle = "#ffffff";
-   ctx.font = "700 26px 'Noto Sans Bengali', sans-serif";
-   ctx.fillText("হাইওয়ে পুলিশ ও ফায়ার সার্ভিস সহায়তা", 256, 134);
-  });
-
-  const face = new THREE.Mesh(
-   new THREE.PlaneGeometry(4.2, 1.35),
-   getCachedCanvasMaterial(key, tex)
+  const g = buildPatengaFramedBoard(
+   parent, 4.4, 1.55,
+   "patenga-helpline:" + hm,
+   (ctx, w, h) => {
+    drawPatengaSignCanvas(ctx, w, h, [
+     { text: "জরুরি সেবা: ৯৯৯ (999)", yFrac: 0.34, size: 64, color: PATENGA_SIGN_THEME.header, weight: "900" },
+     { text: "হাইওয়ে পুলিশ ও ফায়ার সার্ভিস সহায়তা", yFrac: 0.68, size: 46, color: PATENGA_SIGN_THEME.primary, weight: "700" }
+    ]);
+   },
+   1024, 384, true, 2.9, 0
   );
-  face.position.set(0, 2.8, 0.10);
-  g.add(face);
-
   g.position.set(f.cx + f.rightX * (rw * 0.5 + 3.8), f.y, lz + f.rightZ * (rw * 0.5 + 3.8));
   g.rotation.y = f.angle;
-  parent.add(g);
  }
 }
 
@@ -37479,12 +37820,14 @@ function enhanceRoadMaterialShader(mat, isRoadDeck) {
 attribute vec4 aRoadProfile;
 attribute vec2 aRoadMeta;
 varying vec4 vRoadProfile;
-varying vec2 vRoadMeta;`
+varying vec2 vRoadMeta;
+varying float vRoadUv;`
     )
     .replace(
      "#include <project_vertex>",
      `vRoadProfile = aRoadProfile;
 vRoadMeta = aRoadMeta;
+vRoadUv = uv.y;
 #include <project_vertex>`
     );
   }
@@ -37499,7 +37842,7 @@ uniform float uNightFactor;
 uniform vec3 uSkyHorizon;
 uniform vec3 uSkyZenith;
 varying vec3 vUltraWorldPos;
-${isRoadDeck ? "varying vec4 vRoadProfile; varying vec2 vRoadMeta;" : ""}
+${isRoadDeck ? "varying vec4 vRoadProfile; varying vec2 vRoadMeta; varying float vRoadUv;" : ""}
 float ultraHash21(vec2 p) {
  p = fract(p * vec2(123.34, 456.21));
  p += dot(p, p + 45.32);
@@ -37536,8 +37879,8 @@ vec3 hillMod = mix(vec3(0.98 + (coarseAggregate - 0.5) * 0.14), vec3(1.22, 0.92,
 // D. Coastal Roads: salt-bleached grey + wind-blown sand edge drift
 vec3 coastMod = mix(vec3(1.08, 1.07, 1.03), vec3(1.30, 1.22, 1.02), laneEdge * smoothstep(0.42, 0.82, roadN2));
 vec3 profileMod = urbanMod * vRoadProfile.x + ruralDust * vRoadProfile.y + hillMod * vRoadProfile.z + coastMod * vRoadProfile.w;
-// E. Bridge & Elevated Expansion Joints every 18m
-float bridgeJoint = smoothstep(0.965, 0.998, 1.0 - abs(fract(vUltraWorldPos.z * 0.0555) - 0.5) * 2.0) * vRoadMeta.x;
+// E. Bridge & Elevated Expansion Joints every 18m (aligned perpendicular to curved road via vUv.y)
+float bridgeJoint = smoothstep(0.972, 0.998, 1.0 - abs(fract(vRoadUv * 0.6944) - 0.5) * 2.0) * vRoadMeta.x;
 profileMod = mix(profileMod, vec3(0.72), bridgeJoint * 0.45);
 diffuseColor.rgb *= profileMod;
 ` : `diffuseColor.rgb *= (1.0 + microGrain);`}
@@ -40790,20 +41133,175 @@ const ALL_SPEED_BREAKERS = HIGHWAY_SPEED_BREAKERS.concat(RURAL_UNMARKED_BREAKERS
 let _lastBreakerFrontM = -999;
 let _lastBreakerRearM = -999;
 
-function createSpeedBreakersInChunk(parent, chunkStart, chunkEnd) {
+function _getSpeedBreakerMaterial(isUnmarked) {
+ if (isUnmarked) return M.road;
+ if (window._ultraSpeedBreakerMat) return window._ultraSpeedBreakerMat;
+ const W = 1024, H = 256;
+ const c = document.createElement("canvas");
+ c.width = W; c.height = H;
+ const ctx = c.getContext("2d");
+
+ // Base weathered asphalt
+ ctx.fillStyle = "#2b2f36";
+ ctx.fillRect(0, 0, W, H);
+
+ // Diagonal weathered off-white & muted-amber thermoplastic chevrons
+ const stripeCount = 14;
+ const step = W / stripeCount;
+ for (let i = -1; i <= stripeCount; i++) {
+  const sx = i * step;
+  ctx.fillStyle = (i % 2 === 0) ? "rgba(224, 220, 208, 0.88)" : "rgba(208, 168, 56, 0.82)";
+  ctx.beginPath();
+  ctx.moveTo(sx, H);
+  ctx.lineTo(sx + step * 0.44, H);
+  ctx.lineTo(sx + step * 0.72, 0);
+  ctx.lineTo(sx + step * 0.28, 0);
+  ctx.closePath();
+  ctx.fill();
+ }
+
+ // Realistic tire-wear darkening along wheel paths
+ for (const cx of [190, 320, 704, 834]) {
+  const g = ctx.createLinearGradient(cx - 56, 0, cx + 56, 0);
+  g.addColorStop(0, "rgba(26,29,34,0)");
+  g.addColorStop(0.5, "rgba(26,29,34,0.52)");
+  g.addColorStop(1, "rgba(26,29,34,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(cx - 56, 0, 112, H);
+ }
+
+ // Fine asphalt mineral grit
+ for (let i = 0; i < 6500; i++) {
+  const x = (Math.sin(i * 12.9898) * 43758.5453 % 1 + 1) % 1 * W;
+  const y = (Math.sin(i * 78.233) * 29183.123 % 1 + 1) % 1 * H;
+  ctx.fillStyle = i % 2 === 0 ? "rgba(255,255,255,0.06)" : "rgba(18,20,24,0.22)";
+  ctx.fillRect(x, y, 2, 2);
+ }
+
+ const tex = new THREE.CanvasTexture(c);
+ tex.colorSpace = THREE.SRGBColorSpace;
+ tex.minFilter = THREE.LinearMipmapLinearFilter;
+ tex.magFilter = THREE.LinearFilter;
+ tex.anisotropy = getMaxAniso();
+ tex.needsUpdate = true;
+ if (typeof sharedTextures !== "undefined") sharedTextures.add(tex);
+
+ const mat = new THREE.MeshStandardMaterial({
+  map: tex,
+  normalMap: (typeof roadPBR !== "undefined" && roadPBR.normTex) ? roadPBR.normTex : null,
+  normalScale: new THREE.Vector2(0.32, 0.32),
+  roughness: 0.74,
+  metalness: 0.04,
+  polygonOffset: true,
+  polygonOffsetFactor: -2,
+  polygonOffsetUnits: -2
+ });
+ if (typeof protectedMats !== "undefined") protectedMats.add(mat);
+ window._ultraSpeedBreakerMat = mat;
+ return mat;
+}
+
+function _getParabolicHumpGeo(width) {
+ const qw = Math.round(width * 2) * 0.5;
+ if (!window._parabolicHumpCache) window._parabolicHumpCache = new Map();
+ if (window._parabolicHumpCache.has(qw)) return window._parabolicHumpCache.get(qw);
+
+ const halfW = qw * 0.5;
+ const halfD = 0.75; // 1.50m realistic parabolic asphalt hump
+ const maxH = 0.095;
+ const zSegs = 12;
+ const xSegs = 4;
+ const pos = [], uvs = [], idx = [];
+
+ for (let iz = 0; iz <= zSegs; iz++) {
+  const tz = iz / zSegs;
+  const z = (tz - 0.5) * 2 * halfD;
+  const profile = Math.pow(Math.cos((tz - 0.5) * Math.PI), 1.35);
+  const y = maxH * profile;
+  for (let ix = 0; ix <= xSegs; ix++) {
+   const tx = ix / xSegs;
+   const x = (tx - 0.5) * 2 * halfW;
+   const edgeTaper = Math.min(1, Math.min(tx, 1 - tx) * 8);
+   pos.push(x, y * edgeTaper + 0.004, z);
+   uvs.push(tx, tz);
+  }
+ }
+ const stride = xSegs + 1;
+ for (let iz = 0; iz < zSegs; iz++) {
+  for (let ix = 0; ix < xSegs; ix++) {
+   const a = iz * stride + ix;
+   const b = a + 1;
+   const c = a + stride;
+   const d = c + 1;
+   idx.push(a, c, b, b, c, d);
+  }
+ }
+ const geo = new THREE.BufferGeometry();
+ geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+ geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+ geo.setIndex(idx);
+ geo.computeVertexNormals();
+ if (typeof protectedGeos !== "undefined") protectedGeos.add(geo);
+ window._parabolicHumpCache.set(qw, geo);
+ return geo;
+}
+
+function createSpeedBreakersInChunk(parent, chunkStart, chunkEnd, chunkCenter) {
+ const cc = chunkCenter || 0;
+ const rMat = _getRealisticRumbleMat();
  for (const bm of ALL_SPEED_BREAKERS) {
-  if (bm < chunkStart || bm >= chunkEnd) continue;
-  const isUnmarked = RURAL_UNMARKED_BREAKERS.includes(bm);
-  const f = getRoadFrame(bm);
-  const rw = getZoneRoadWidth(bm);
-  const humpGeo = new THREE.CylinderGeometry(0.11, 0.16, rw * 0.92, 10);
-  humpGeo.rotateZ(Math.PI * 0.5);
-  humpGeo.scale(1, 0.45, 1.35);
-  const humpMesh = new THREE.Mesh(humpGeo, isUnmarked ? M.road : M.yellow);
-  humpMesh.position.set(f.cx, f.y + 0.02, f.z);
-  humpMesh.rotation.y = f.angle;
-  humpMesh.receiveShadow = true;
-  parent.add(humpMesh);
+  if (bm >= chunkStart && bm < chunkEnd) {
+   if (isIntersectionAt(bm) || getFlyoverDeckY(bm) > 0.15) continue;
+   const isUnmarked = RURAL_UNMARKED_BREAKERS.includes(bm);
+   const f = getRoadFrame(bm);
+   const rw = getZoneRoadWidth(bm);
+   const humpW = rw * 0.90;
+   const humpGeo = _getParabolicHumpGeo(humpW);
+   const humpMesh = new THREE.Mesh(humpGeo, _getSpeedBreakerMaterial(isUnmarked));
+   humpMesh.position.set(f.cx, f.y, f.z - cc);
+   humpMesh.rotation.y = f.angle;
+   humpMesh.receiveShadow = true;
+   humpMesh.castShadow = true;
+   parent.add(humpMesh);
+
+   // Reflective Cat's-Eye Studs on marked speed breakers
+   if (!isUnmarked) {
+    for (let sx = -humpW * 0.42; sx <= humpW * 0.43; sx += humpW * 0.21) {
+     const stud = addBox(parent, 0.14, 0.025, 0.14, M.amber, f.cx + f.rightX * sx, f.y + 0.032, (f.z - cc) + f.rightZ * sx, false);
+     stud.rotation.y = f.angle;
+    }
+   }
+  }
+
+  // 30m Pre-Warning Flush Acoustic Strips + Patenga Warning Signboard
+  const warnM = bm - 30;
+  if (warnM >= chunkStart && warnM < chunkEnd && !RURAL_UNMARKED_BREAKERS.includes(bm)) {
+   if (isIntersectionAt(warnM) || getFlyoverDeckY(warnM) > 0.15) continue;
+   for (let r = 0; r < 3; r++) {
+    const rm = warnM + r * 1.4;
+    const rf = getRoadFrame(rm);
+    const rrw = getZoneRoadWidth(rm);
+    const strip = addBox(parent, rrw * 0.84, 0.008, 0.14, rMat, rf.cx, rf.y + 0.018, rf.z - cc, false);
+    strip.rotation.y = rf.angle;
+   }
+   const wf = getRoadFrame(warnM);
+   const wrw = getZoneRoadWidth(warnM);
+   if (typeof buildPatengaFramedBoard === "function") {
+    const wBoard = buildPatengaFramedBoard(
+     parent, 3.0, 1.35,
+     "patenga-sb-warn",
+     (ctx, w, h) => {
+      drawPatengaSignCanvas(ctx, w, h, [
+       { text: "⚠ সামনে স্পিড ব্রেকার", yFrac: 0.36, size: 68, color: PATENGA_SIGN_THEME.header, weight: "900" },
+       { text: "SLOW DOWN • গতি কমান", yFrac: 0.70, size: 48, color: PATENGA_SIGN_THEME.primary, weight: "800" }
+      ]);
+     },
+     1024, 384, false, 2.9, 0
+    );
+    wBoard.position.set(wf.cx + wf.rightX * (wrw * 0.5 + 3.4), wf.y, (wf.z - cc) + wf.rightZ * (wrw * 0.5 + 3.4));
+    wBoard.rotation.y = wf.angle;
+   }
+  }
  }
 }
 if (typeof registerChunkBuilder === "function") {
