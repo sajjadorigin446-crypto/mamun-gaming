@@ -2876,9 +2876,10 @@ function getBaseRoadY(meters){
   Math.sin(mDist*0.0098)*4.0
  )*hillWindow;
  // Chunati rolling forest hills (110km - 120km) & flat sea-level Cox's Bazar Marine Drive (128km+)
+ const bandarbanClimb=THREE.MathUtils.smoothstep(s,100500,104800)*(1-THREE.MathUtils.smoothstep(s,106800,110500))*(46.0+Math.sin(s*0.0028)*14.0);
  const chunatiHills=THREE.MathUtils.smoothstep(s,109000,112000)*(1-THREE.MathUtils.smoothstep(s,118000,121000))*(Math.sin(s*0.0025)*7.5+8.5);
  const marineElevate=THREE.MathUtils.smoothstep(s,128000,131000)*1.8;
- return Math.max(0,tigerpassHill+foothillBump+baseClimb+ridgeWaves+chunatiHills+marineElevate);
+ return Math.max(0,tigerpassHill+foothillBump+baseClimb+ridgeWaves+bandarbanClimb+chunatiHills+marineElevate);
 }
 
 /* TRUE ARC-LENGTH LOOKUP TABLE (0 - 95 KM) */
@@ -5656,6 +5657,51 @@ function getNextLocation(meters){
    ========================================================= */
 
 const player=new THREE.Group();
+(function attachCarContactShadow(){
+ const csCanv=document.createElement("canvas");
+ csCanv.width=128;csCanv.height=256;
+ const ctx=csCanv.getContext("2d");
+ ctx.clearRect(0,0,128,256);
+ const g=ctx.createRadialGradient(64,128,14,64,128,62);
+ g.addColorStop(0.0,"rgba(4,8,16,0.72)");
+ g.addColorStop(0.45,"rgba(4,8,16,0.44)");
+ g.addColorStop(0.78,"rgba(4,8,16,0.14)");
+ g.addColorStop(1.0,"rgba(4,8,16,0.0)");
+ ctx.save();
+ ctx.translate(64,128);ctx.scale(1.0,1.95);ctx.translate(-64,-128);
+ ctx.fillStyle=g;ctx.fillRect(0,0,128,256);
+ ctx.restore();
+ const csTex=new THREE.CanvasTexture(csCanv);
+ const csMat=new THREE.MeshBasicMaterial({map:csTex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+ const csMesh=new THREE.Mesh(new THREE.PlaneGeometry(2.65,5.35),csMat);
+ csMesh.rotation.x=-Math.PI*0.5;
+ csMesh.position.set(0,0.035,0);
+ csMesh.renderOrder=1;
+ csMesh.castShadow=false;csMesh.receiveShadow=false;
+ player.add(csMesh);
+})();
+(function attachVolumetricHeadlightCones(){
+ const cCanv=document.createElement("canvas");
+ cCanv.width=64;cCanv.height=128;
+ const ctx=cCanv.getContext("2d");
+ const g=ctx.createLinearGradient(0,0,0,128);
+ g.addColorStop(0.0,"rgba(255,246,214,0.0)");
+ g.addColorStop(0.75,"rgba(255,244,206,0.14)");
+ g.addColorStop(1.0,"rgba(255,248,225,0.42)");
+ ctx.fillStyle=g;ctx.fillRect(0,0,64,128);
+ const cTex=new THREE.CanvasTexture(cCanv);
+ const cMat=new THREE.MeshBasicMaterial({
+  map:cTex,transparent:true,opacity:0.0,depthWrite:false,
+  blending:THREE.AdditiveBlending,side:THREE.DoubleSide
+ });
+ const cGeo=new THREE.ConeGeometry(2.1,26,14,1,true);
+ cGeo.rotateX(-Math.PI*0.5);
+ const coneL=new THREE.Mesh(cGeo,cMat);coneL.position.set(-0.68,0.68,-14.8);
+ const coneR=new THREE.Mesh(cGeo,cMat);coneR.position.set(0.68,0.68,-14.8);
+ coneL.castShadow=false;coneR.castShadow=false;
+ player.add(coneL);player.add(coneR);
+ window._playerHeadFogConesMat=cMat;
+})();
 scene.add(player);
 
 const vehicleBody=new THREE.Group();
@@ -11889,7 +11935,7 @@ function buildContinuousRoadGeometry(startM,endM,chunkCenter,steps,roadMat,isMou
  const laneDashPos=[],laneDashIdx=[];
 
  // 14-band high-density lateral terrain distances (dense 4m-50m slope bands + 420m far ridge closure!)
- const APRON_BANDS=[0, 4.0, 8.5, 14.5, 22.5, 34.0, 50.0, 74.0, 106.0, 148.0, 200.0, 260.0, 340.0, 420.0];
+ const APRON_BANDS=[0, 1.4, 3.2, 5.8, 9.2, 14.0, 21.0, 32.0, 48.0, 72.0, 104.0, 146.0, 198.0, 260.0, 340.0, 420.0];
  const bandCount=APRON_BANDS.length; // 8 vertices per slice per side
 
  for(let i=0;i<=steps;i++){
@@ -12025,6 +12071,10 @@ function buildContinuousRoadGeometry(startM,endM,chunkCenter,steps,roadMat,isMou
      const hT=THREE.MathUtils.smoothstep(bIdx,6,11);
      cR=THREE.MathUtils.lerp(cR,0.28,0.78+0.22*hT);cG=THREE.MathUtils.lerp(cG,0.48,0.78+0.22*hT);cB=THREE.MathUtils.lerp(cB,0.22,0.78+0.22*hT);
     }
+   }
+   if((env.zoneId==="kaptai"||env.zoneId==="ghagra_sitapahar"||env.zoneId==="rangamati"||env.zoneId==="chunati"||isTigerpassSlice)&&bIdx<=2){
+    const shT=1.0-(bIdx*0.32);
+    cR=THREE.MathUtils.lerp(cR,0.52,shT);cG=THREE.MathUtils.lerp(cG,0.31,shT);cB=THREE.MathUtils.lerp(cB,0.19,shT);
    }
    if(isTigerpassSlice&&bIdx>=5){
     const hT=THREE.MathUtils.smoothstep(bIdx,4,10);
@@ -20663,12 +20713,12 @@ function applyGraphics(){
  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
  sun.castShadow=shadowsOn&&(timeOfDay!=="night");
 
- sun.shadow.radius=graphicsQuality==="ultra"?1.8:(graphicsQuality==="high"?2.0:2.4);
- sun.shadow.bias=graphicsQuality==="ultra"?-0.00028:(graphicsQuality==="high"?-0.00035:-0.00055);
- sun.shadow.normalBias=graphicsQuality==="ultra"?0.038:(graphicsQuality==="high"?0.045:0.065);
+ sun.shadow.radius=graphicsQuality==="ultra"?1.5:(graphicsQuality==="high"?1.8:2.2);
+ sun.shadow.bias=graphicsQuality==="ultra"?-0.00014:(graphicsQuality==="high"?-0.00018:-0.00032);
+ sun.shadow.normalBias=graphicsQuality==="ultra"?0.012:(graphicsQuality==="high"?0.016:0.024);
  const shadowRes=
   graphicsQuality==="ultra"?2048:
-  graphicsQuality==="high"?1536:768;
+  graphicsQuality==="high"?2048:1024;
  if(sun.shadow.mapSize.x!==shadowRes){
   sun.shadow.mapSize.set(shadowRes,shadowRes);
   if(sun.shadow.map){
@@ -20678,7 +20728,7 @@ function applyGraphics(){
  }
 
  syncRendererResolution(scales[graphicsQuality]);
- const bound=graphicsQuality==="ultra"?62:(graphicsQuality==="high"?68:60);
+ const bound=graphicsQuality==="ultra"?42:(graphicsQuality==="high"?48:54);
  sun.shadow.camera.left=-bound;sun.shadow.camera.right=bound;
  sun.shadow.camera.top=bound;sun.shadow.camera.bottom=-bound;
  sun.shadow.camera.updateProjectionMatrix();
@@ -22299,22 +22349,34 @@ window.addEventListener("resize",()=>{
    ========================================================= */
 
 const _sunDirTmp=new THREE.Vector3();
+const _sunSnapRight=new THREE.Vector3();
+const _sunSnapUp=new THREE.Vector3();
+const _sunSnapFwd=new THREE.Vector3();
 function syncSunToPlayer(){
- const shadowW=(sun.shadow.camera.right-sun.shadow.camera.left)||88;
- const mapW=sun.shadow.mapSize.x||1024;
- const texel=shadowW/mapW;
- const snapX=Math.round(player.position.x/texel)*texel;
- const snapY=Math.round(playerY/texel)*texel;
- const snapZ=Math.round(player.position.z/texel)*texel;
-
  if(typeof skySunVec!=="undefined"&&skySunVec.lengthSq()>0.1&&skySunVec.y>-0.04){
   _sunDirTmp.copy(skySunVec).normalize();
-  const elevY=Math.max(28,_sunDirTmp.y*185);
-  sun.position.set(snapX+_sunDirTmp.x*165,snapY+elevY,snapZ+_sunDirTmp.z*165);
   if(typeof sunDisc!=="undefined")sunDisc.position.copy(_sunDirTmp).multiplyScalar(900);
  }else{
-  sun.position.set(snapX+68,snapY+115,snapZ-78);
+  _sunDirTmp.set(0.45,0.76,-0.46).normalize();
  }
+ const shadowW=(sun.shadow.camera.right-sun.shadow.camera.left)||84;
+ const mapW=sun.shadow.mapSize.x||2048;
+ const texel=shadowW/mapW;
+ // Orthonormal light-space basis for jitter-free texel snapping
+ _sunSnapFwd.copy(_sunDirTmp);
+ _sunSnapRight.set(0,1,0).cross(_sunSnapFwd);
+ if(_sunSnapRight.lengthSq()<1e-4)_sunSnapRight.set(1,0,0);
+ _sunSnapRight.normalize();
+ _sunSnapUp.copy(_sunSnapFwd).cross(_sunSnapRight).normalize();
+ const px=player.position.x,py=playerY,pz=player.position.z;
+ const uCoord=Math.round((px*_sunSnapRight.x+py*_sunSnapRight.y+pz*_sunSnapRight.z)/texel)*texel;
+ const vCoord=Math.round((px*_sunSnapUp.x+py*_sunSnapUp.y+pz*_sunSnapUp.z)/texel)*texel;
+ const wCoord=(px*_sunSnapFwd.x+py*_sunSnapFwd.y+pz*_sunSnapFwd.z);
+ const snapX=_sunSnapRight.x*uCoord+_sunSnapUp.x*vCoord+_sunSnapFwd.x*wCoord;
+ const snapY=_sunSnapRight.y*uCoord+_sunSnapUp.y*vCoord+_sunSnapFwd.y*wCoord;
+ const snapZ=_sunSnapRight.z*uCoord+_sunSnapUp.z*vCoord+_sunSnapFwd.z*wCoord;
+ const elevDist=165;
+ sun.position.set(snapX+_sunDirTmp.x*elevDist,snapY+Math.max(32,_sunDirTmp.y*elevDist),snapZ+_sunDirTmp.z*elevDist);
  sun.target.position.set(snapX,snapY,snapZ);
  sun.target.updateMatrixWorld();
 }
@@ -22584,9 +22646,14 @@ function animate(now){
   camera.lookAt(player.position.x,lookY,player.position.z);
   renderOnce();
  }else if(running&&(!paused||photoMode)&&!document.hidden){
+  if(window._playerHeadFogConesMat){
+   const isFoggyHill=(distance>=52000&&distance<=120000);
+   const isWetW=(typeof weather!=="undefined"&&weather!=="clear");
+   const targetOp=(timeOfDay==="night")?0.36:((timeOfDay==="evening"||isWetW)?0.18:(isFoggyHill?0.09:0.0));
+   window._playerHeadFogConesMat.opacity+=(targetOp-window._playerHeadFogConesMat.opacity)*0.08;
+  }
   if(renderer.shadowMap&&renderer.shadowMap.enabled&&!renderer.shadowMap.autoUpdate&&sun.castShadow){
-   animate._shadowTick=((animate._shadowTick||0)+1)%3;
-   if(animate._shadowTick===0)renderer.shadowMap.needsUpdate=true;
+   renderer.shadowMap.needsUpdate=true;
   }
   renderOnce();
  }
@@ -23607,8 +23674,15 @@ function createKaptaiLandmark(parent,startM,endM,chunkCenter){
    const bf=getRoadFrame(bm);
    const brw=getZoneRoadWidth(bm);
    const bLakeY=bf.y-3.05;
-   const latW=brw*0.5+38+seeded(bm*17)*54;
+   const latW=brw*0.5+22+seeded(bm*17)*26;
    const bx=bf.cx-bf.rightX*latW,bz=(bf.z-chunkCenter)-bf.rightZ*latW;
+   if(!window._kaptaiWakeGeo){
+    const wShape=new THREE.Shape();
+    wShape.moveTo(0,0);wShape.lineTo(1.8,-7.5);wShape.lineTo(0.8,-7.5);wShape.lineTo(0,-1.4);wShape.lineTo(-0.8,-7.5);wShape.lineTo(-1.8,-7.5);wShape.closePath();
+    window._kaptaiWakeGeo=new THREE.ShapeGeometry(wShape);
+    window._kaptaiWakeGeo.rotateX(-Math.PI*0.5);
+    protectedGeos.add(window._kaptaiWakeGeo);
+   }
    if(bi===1&&seeded(bm*23)>0.38){
     // Traditional Bamboo Log Raft
     const raft=new THREE.Group();
@@ -23631,6 +23705,8 @@ function createKaptaiLandmark(parent,startM,endM,chunkCenter){
     chhoi.position.set(0,0.18,0);chhoi.castShadow=true;boat.add(chhoi);
     const bLamp=new THREE.Mesh(sphereGeo,M.streetLampBulb);
     bLamp.scale.setScalar(0.13);bLamp.position.set(0,0.65,1.6);boat.add(bLamp);
+    const wake=new THREE.Mesh(window._kaptaiWakeGeo,hpbrLake.waterfallFoamMat||M.white);
+    wake.position.set(0,0.12,-3.2);boat.add(wake);
     boat.position.set(bx,bLakeY,bz);
     boat.rotation.y=bf.angle+(seeded(bm*11)-0.5)*1.2;
     boat.userData.isKaptaiBoat=true;boat.userData.baseZ=boat.position.z;boat.userData.phase=bm*0.025;
@@ -29010,19 +29086,32 @@ function createRangamatiMachangHouses(parent, startM, endM, chunkCenter) {
  const arch = ensureArchitectureAssets();
  const hpbr = ensureUltraHillPBRTextures();
  const house = new THREE.Group();
- // Bamboo stilts with cross-bracing anchored into hillside
+ // Bamboo stilts with diagonal X-bracing anchored into hillside
  for (const px of [-2.4, 0, 2.4]) {
   for (const pz of [-2.2, 0.4, 2.4]) {
    addCylinder(house, 0.11, 4.6, hpbr.bambooCulmMat, px, 1.5, pz);
   }
  }
+ for (const bx of [-1.2, 1.2]) {
+  const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 3.3, 6), hpbr.bambooCulmMat);
+  b1.position.set(bx, 1.9, 2.4); b1.rotation.z = 0.72; house.add(b1);
+  const b2 = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 3.3, 6), hpbr.bambooCulmMat);
+  b2.position.set(bx, 1.9, 2.4); b2.rotation.z = -0.72; house.add(b2);
+ }
  // Raised open bamboo Machang deck + front veranda
  addSculptedExtrude(house, arch, "rm_deck2", () => makeChamferedRectShape(6.4, 6.2, 0.22), 0.22, hpbr.bambooCulmMat, 0, 3.50, 0.3, false, true);
- // Woven bamboo Bera main cabin (set back so front 1.5m is open balcony)
+ // Woven bamboo Bera main cabin + recessed doorway & shuttered windows
  addSculptedExtrude(house, arch, "rm_wall2", () => makeChamferedRectShape(5.2, 4.1, 0.20), 2.55, hpbr.bambooBeraMat, 0, 3.72, -0.55, true, true);
- // Front balcony bamboo railing posts + horizontal rail
+ addSculptedExtrude(house, arch, "rm_door_f", () => makeChamferedRectShape(0.98, 0.10, 0.03), 1.85, M.trunk, -0.75, 3.72, 1.50, false, false);
+ addSculptedExtrude(house, arch, "rm_door_p", () => makeChamferedRectShape(0.82, 0.12, 0.02), 1.72, M.windowLight, -0.75, 3.78, 1.52, false, false);
+ addSculptedExtrude(house, arch, "rm_win_f", () => makeChamferedRectShape(0.88, 0.10, 0.03), 0.78, M.trunk, 1.25, 4.55, 1.50, false, false);
+ addSculptedExtrude(house, arch, "rm_win_g", () => makeChamferedRectShape(0.72, 0.12, 0.02), 0.62, M.windowLight, 1.25, 4.62, 1.52, false, false);
+ // Front balcony bamboo railing posts + corner veranda roof-support posts
  for (const rx of [-2.8, -1.4, 0, 1.4, 2.8]) {
   addCylinder(house, 0.045, 0.95, hpbr.bambooCulmMat, rx, 4.18, 3.15);
+ }
+ for (const vx of [-2.65, 2.65]) {
+  addCylinder(house, 0.065, 2.55, hpbr.bambooCulmMat, vx, 5.0, 2.65);
  }
  const railBar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 5.8, 6), hpbr.bambooCulmMat);
  railBar.rotation.z = Math.PI * 0.5; railBar.position.set(0, 4.55, 3.15); house.add(railBar);
@@ -29602,17 +29691,43 @@ function createKaptaiDamSpillwayLandmark(parent, startM, endM, chunkCenter) {
 
  const archDam = ensureArchitectureAssets();
  const hpbrDam = ensureUltraHillPBRTextures();
- addSculptedExtrude(dam, archDam, "kdam_wall", () => makeChamferedRectShape(46, 8, 0.45), 16.0, M.flyoverConcrete, 0, 0, 0, true, true);
- addSculptedExtrude(dam, archDam, "kdam_crest", () => makeChamferedRectShape(47, 8.6, 0.25), 0.5, M.gold, 0, 16.0, 0, false, true);
-
- for (let gate = -16; gate <= 16; gate += 8) {
-  const chute = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 13), hpbrDam.waterfallSheetMat || M.lake);
-  chute.position.set(gate, 7.2, 4.35);
-  chute.rotation.x = -0.10;
-  dam.add(chute);
-  addCylinder(dam, 0.42, 14, M.steel, gate - 2.8, 8.2, 4.2);
+ if (!window._kdamPierGeo) {
+  const pShape = new THREE.Shape();
+  pShape.moveTo(-5.8, 0); pShape.lineTo(5.8, 0);
+  pShape.lineTo(4.2, 16.4); pShape.lineTo(-4.0, 16.4); pShape.closePath();
+  window._kdamPierGeo = new THREE.ExtrudeGeometry(pShape, { depth: 1.8, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 1 });
+  window._kdamPierGeo.rotateY(Math.PI * 0.5); window._kdamPierGeo.translate(-0.9, 0, 0);
+  protectedGeos.add(window._kdamPierGeo);
  }
- const basin = new THREE.Mesh(new THREE.PlaneGeometry(58, 36), M.lake);
+ // Recessed core weir wall + angled hillside wing walls
+ addSculptedExtrude(dam, archDam, "kdam_core", () => makeChamferedRectShape(44, 5.4, 0.4), 13.8, M.flyoverConcrete, 0, 0, -1.0, true, true);
+ for (const wx of [-24.5, 24.5]) {
+  addSculptedExtrude(dam, archDam, "kdam_wing", () => makeChamferedRectShape(6.5, 9.5, 0.45), 16.5, M.flyoverConcrete, wx, 0, -1.5, true, true);
+ }
+ // Top service bridge deck + gold safety parapet
+ addSculptedExtrude(dam, archDam, "kdam_deck", () => makeChamferedRectShape(48, 4.6, 0.28), 0.7, M.flyoverConcrete, 0, 16.1, 0, true, true);
+ addSculptedExtrude(dam, archDam, "kdam_crest", () => makeChamferedRectShape(48.4, 0.45, 0.12), 0.55, M.gold, 0, 16.8, 2.05, false, true);
+ addSculptedExtrude(dam, archDam, "kdam_crest", () => makeChamferedRectShape(48.4, 0.45, 0.12), 0.55, M.gold, 0, 16.8, -2.05, false, true);
+
+ // Tapered concrete buttress piers + sloped ogee spillway chutes + sluice gates
+ for (const px of [-20, -12, -4, 4, 12, 20]) {
+  const pier = new THREE.Mesh(window._kdamPierGeo, M.flyoverConcrete);
+  pier.position.set(px, 0, 0.4); pier.castShadow = true; pier.receiveShadow = true;
+  dam.add(pier);
+  addCylinder(dam, 0.12, 2.8, M.steel, px, 17.8, 2.0, false);
+  addSphere(dam, 0.18, 0.18, 0.18, M.streetLampBulb, px, 19.25, 2.0, false);
+ }
+ for (let gate = -16; gate <= 16; gate += 8) {
+  addSculptedExtrude(dam, archDam, "kdam_gate", () => makeChamferedRectShape(5.6, 0.35, 0.06), 3.4, M.steel, gate, 12.2, 1.85, true, false);
+  const chute = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 14.5), hpbrDam.waterfallSheetMat || M.lake);
+  chute.position.set(gate, 6.4, 4.2);
+  chute.rotation.x = -0.42;
+  dam.add(chute);
+  const splash = new THREE.Mesh(hpbrDam.foamSplashGeo || new THREE.PlaneGeometry(6.2, 5.2), hpbrDam.waterfallFoamMat || M.white);
+  splash.position.set(gate, 0.55, 7.6);
+  dam.add(splash);
+ }
+ const basin = new THREE.Mesh(new THREE.PlaneGeometry(58, 36), hpbrDam.kaptaiLakeMat || M.lake);
  basin.rotation.x = -Math.PI / 2;
  basin.position.set(0, 0.4, 22);
  dam.add(basin);
@@ -31862,15 +31977,7 @@ function createHillEnvironmentEnhancements(parent, startM, endM, chunkCenter) {
   const nearBr = BRANCH_ROUTES.some(br => m >= br.entryM - 15 && m <= br.exitM + 15);
   const angDiff = getRoadTangentAngle(f.z - 25) - f.angle;
   if (!nearBr) {
-   if (isSteepCutZone && Math.sin(m * 0.013) > -0.15) {
-    const grX = f.cx - f.rightX * (rw * 0.5 + 0.92);
-    const grZ = lz - f.rightZ * (rw * 0.5 + 0.92);
-    const rail = new THREE.Mesh(hpbr.wBeamGeo, M.steel);
-    rail.position.set(grX, f.y + 0.65, grZ);
-    rail.rotation.y = f.angle;
-    parent.add(rail);
-    addCylinder(parent, 0.075, 0.88, M.steel, grX, f.y + 0.44, grZ, false);
-   } else if (zId !== "chunati") {
+   if (!isSteepCutZone && zId !== "chunati") {
     // Classic BD B&W Concrete Guide Posts along Kaptai & open Rangamati edges
     for (const bpOff of [-9, 5]) {
      const bm = m + bpOff;
@@ -33638,11 +33745,22 @@ function createBataliHillTerracedSettlements(parent, startM, endM, chunkCenter) 
    const tierY = hf.y + 4.5 + (h % 3) * 4.2;
    const house = new THREE.Group();
    addSculptedExtrude(house, arch, "bat_ret", () => makeChamferedRectShape(6.2, 5.4, 0.35), 2.2, M.brickWall, 0, -2.2, 0, false, true);
+   for (const rx of [-2.2, 0, 2.2]) {
+    addSculptedExtrude(house, arch, "bat_rib", () => makeChamferedRectShape(0.36, 0.38, 0.08), 2.2, M.flyoverConcrete, rx, -2.2, 2.75, false, true);
+   }
+   for (const wxp of [-1.1, 1.1]) {
+    const wp = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.36, 6), M.steel);
+    wp.rotation.x = Math.PI * 0.5; wp.position.set(wxp, -1.2, 2.78); house.add(wp);
+   }
    addSculptedExtrude(house, arch, "bat_wall", () => makeChamferedRectShape(5.4, 4.6, 0.24), 2.8, h % 2 === 0 ? M.buildingTerra : M.white, 0, 0, 0, true, true);
-   const bRoof = new THREE.Mesh(getCachedPitchedTinRoofGeo(arch, 5.2, 4.4, 0.75), arch.mats.tinCorrugated);
+   const bRoof = new THREE.Mesh(getCachedPitchedTinRoofGeo(arch, 5.6, 4.8, 0.85), arch.mats.tinCorrugated);
    bRoof.position.set(0, 2.8, 0); bRoof.castShadow = true; house.add(bRoof);
-   addSculptedExtrude(house, arch, "bat_win", () => makeChamferedRectShape(0.7, 0.08, 0.02), 0.8, M.windowLight, -1.2, 1.1, 2.32, false, false);
-   addSculptedExtrude(house, arch, "bat_win", () => makeChamferedRectShape(0.7, 0.08, 0.02), 0.8, M.windowLight, 1.2, 1.1, 2.32, false, false);
+   addSculptedExtrude(house, arch, "bat_door", () => makeChamferedRectShape(0.86, 0.12, 0.03), 1.85, M.trunk, 0, 0, 2.30, false, false);
+   for (const wx of [-1.45, 1.45]) {
+    addSculptedExtrude(house, arch, "bat_wfrm", () => makeChamferedRectShape(0.84, 0.10, 0.02), 0.92, M.trunk, wx, 1.04, 2.30, false, false);
+    addSculptedExtrude(house, arch, "bat_win", () => makeChamferedRectShape(0.68, 0.12, 0.02), 0.76, M.windowLight, wx, 1.12, 2.32, false, false);
+    addSculptedExtrude(house, arch, "bat_chaj", () => makeChamferedRectShape(1.02, 0.34, 0.04), 0.10, M.sidewalk, wx, 1.98, 2.42, false, true);
+   }
    house.position.set(wx, tierY, wz);
    house.rotation.y = hf.angle + (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
    parent.add(house);
@@ -33664,9 +33782,17 @@ function createChattogramUtilityTransformers(parent, startM, endM, chunkCenter) 
 
  const pole = new THREE.Group();
  addCylinder(pole, 0.15, 6.4, M.flyoverConcrete, 0, 3.2, 0, false);
- addBox(pole, 1.6, 0.14, 0.14, M.steel, 0, 5.8, 0, false);
+ const xArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.6, 6), M.steel);
+ xArm.rotation.z = Math.PI * 0.5; xArm.position.set(0, 5.8, 0); pole.add(xArm);
+ for (const ix of [-0.65, 0, 0.65]) addCylinder(pole, 0.06, 0.16, M.white, ix, 5.92, 0, false);
  addCylinder(pole, 0.34, 1.05, M.building3, 0, 4.6, 0, false); // cylindrical transformer drum
- addBox(pole, 0.42, 0.65, 0.26, M.amber, 0, 2.4, 0.18, false); // yellow PDB meter box
+ if (!window._pdbMeterGeo) {
+  window._pdbMeterGeo = new THREE.ExtrudeGeometry(makeChamferedRectShape(0.42, 0.26, 0.05), { depth: 0.65, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 1 });
+  window._pdbMeterGeo.rotateX(-Math.PI * 0.5);
+  protectedGeos.add(window._pdbMeterGeo);
+ }
+ const meterMesh = new THREE.Mesh(window._pdbMeterGeo, M.amber);
+ meterMesh.position.set(0, 2.08, 0.18); pole.add(meterMesh);
  pole.position.set(f.cx + f.rightX * lat, f.y, lz + f.rightZ * lat);
  pole.rotation.y = f.angle;
  parent.add(pole);
@@ -33877,15 +34003,27 @@ function createKaptaiLanternBoatsAndWatchtowers(parent, startM, endM, chunkCente
  const hull = new THREE.Mesh(window._kaptaiBoatHullGeo, M.white);
  hull.castShadow = true; hull.receiveShadow = true;
  launch.add(hull);
- addSculptedExtrude(launch, arch, "kaptai_boat_cabin", () => makeChamferedRectShape(2.55, 7.6, 0.35), 1.25, M.tarpBlue, 0, 1.15, 0.4, true, true);
- addSculptedExtrude(launch, arch, "kaptai_boat_win", () => makeChamferedRectShape(2.62, 6.4, 0.12), 0.52, M.windowLight, 0, 1.52, 0.4, false, false);
- addSculptedExtrude(launch, arch, "kaptai_boat_canopy", () => makeChamferedRectShape(2.85, 8.2, 0.35), 0.14, M.white, 0, 2.42, 0.4, true, true);
- addCylinder(launch, 0.04, 0.9, M.steel, 0, 2.9, -4.2);
- const navLight = new THREE.Mesh(sphereGeo, M.amber);
- navLight.scale.setScalar(0.16);
- navLight.position.set(0, 3.35, -4.2);
- launch.add(navLight);
- launch.position.set(f.cx - f.rightX * (rw * 0.5 + 78), lakeY + 0.1, lz - f.rightZ * (rw * 0.5 + 78));
+ // Lower curved wooden salon + panoramic windows + upper bamboo sun-deck with arched Chhoi canopy
+ addSculptedExtrude(launch, arch, "kaptai_boat_cabin", () => makeChamferedRectShape(2.65, 8.2, 0.55), 1.35, M.trunk, 0, 1.15, 0.2, true, true);
+ addSculptedExtrude(launch, arch, "kaptai_boat_win", () => makeChamferedRectShape(2.74, 6.8, 0.18), 0.56, M.windowLight, 0, 1.55, 0.2, false, false);
+ addSculptedExtrude(launch, arch, "kaptai_boat_deck2", () => makeChamferedRectShape(2.95, 8.8, 0.65), 0.18, M.wood, 0, 2.50, 0.2, true, true);
+ for (const rx of [-1.32, 1.32]) {
+  for (let rz = -3.4; rz <= 3.8; rz += 1.8) {
+   addCylinder(launch, 0.04, 1.1, hpbr.bambooCulmMat, rx, 3.15, rz);
+  }
+ }
+ const upperRoof = new THREE.Mesh(getCachedPitchedTinRoofGeo(arch, 2.9, 8.6, 0.65), hpbr.thatchRoofMat);
+ upperRoof.position.set(0, 3.70, 0.2); upperRoof.castShadow = true; launch.add(upperRoof);
+ for (const lzOff of [-3.2, -1.0, 1.2, 3.4]) {
+  const nl = new THREE.Mesh(sphereGeo, M.amber);
+  nl.scale.setScalar(0.14); nl.position.set(-1.38, 3.62, lzOff); launch.add(nl);
+  const nr = nl.clone(); nr.position.x = 1.38; launch.add(nr);
+ }
+ if (window._kaptaiWakeGeo) {
+  const lWake = new THREE.Mesh(window._kaptaiWakeGeo, hpbr.waterfallFoamMat || M.white);
+  lWake.scale.set(1.8, 1.0, 1.6); lWake.position.set(0, 0.18, -6.2); launch.add(lWake);
+ }
+ launch.position.set(f.cx - f.rightX * (rw * 0.5 + 32), lakeY + 0.1, lz - f.rightZ * (rw * 0.5 + 32));
  launch.rotation.y = f.angle + 0.15;
  launch.userData.isKaptaiBoat = true;
  launch.userData.baseZ = launch.position.z;
@@ -33902,10 +34040,19 @@ function createChattogramBusRouteTotems(parent, startM, endM, chunkCenter) {
   const lz = f.z - chunkCenter;
 
   const totem = new THREE.Group();
+  if (!window._totemBoardGeo) {
+   window._totemBoardGeo = new THREE.ExtrudeGeometry(makeChamferedRectShape(0.95, 0.10, 0.04), { depth: 1.35, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 1 });
+   window._totemBoardGeo.rotateX(-Math.PI * 0.5);
+   window._totemTopGeo = new THREE.ExtrudeGeometry(makeChamferedRectShape(0.82, 0.12, 0.03), { depth: 0.42, bevelEnabled: false });
+   window._totemTopGeo.rotateX(-Math.PI * 0.5);
+   window._totemSubGeo = new THREE.ExtrudeGeometry(makeChamferedRectShape(0.78, 0.12, 0.03), { depth: 0.62, bevelEnabled: false });
+   window._totemSubGeo.rotateX(-Math.PI * 0.5);
+   protectedGeos.add(window._totemBoardGeo); protectedGeos.add(window._totemTopGeo); protectedGeos.add(window._totemSubGeo);
+  }
   addCylinder(totem, 0.09, 3.2, M.steel, 0, 1.6, 0, false);
-  addBox(totem, 0.95, 1.35, 0.12, M.green, 0, 2.8, 0, false);
-  addBox(totem, 0.82, 0.42, 0.14, M.gold, 0, 3.15, 0, false);
-  addBox(totem, 0.78, 0.62, 0.14, M.white, 0, 2.52, 0, false);
+  const tb = new THREE.Mesh(window._totemBoardGeo, M.green); tb.position.y = 2.12; totem.add(tb);
+  const tt = new THREE.Mesh(window._totemTopGeo, M.gold); tt.position.y = 2.94; totem.add(tt);
+  const ts = new THREE.Mesh(window._totemSubGeo, M.white); ts.position.y = 2.21; totem.add(ts);
 
   totem.position.set(f.cx - f.rightX * (rw * 0.5 + 1.8), f.y, lz - f.rightZ * (rw * 0.5 + 1.8));
   totem.rotation.y = f.angle;
@@ -34026,8 +34173,10 @@ function createUrbanPedestrianCrosswalkPoles(parent, startM, endM, chunkCenter) 
   for (const side of [-1, 1]) {
    const pole = new THREE.Group();
    addCylinder(pole, 0.08, 3.0, M.black, 0, 1.5, 0, false);
-   addBox(pole, 0.48, 0.48, 0.08, M.policeBlue, 0, 2.8, 0, false);
-   addBox(pole, 0.32, 0.32, 0.10, M.white, 0, 2.8, 0.02, false);
+   const sgOut = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.06, 8), M.policeBlue);
+   sgOut.rotation.x = Math.PI * 0.5; sgOut.position.set(0, 2.8, 0); pole.add(sgOut);
+   const sgIn = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.08, 8), M.white);
+   sgIn.rotation.x = Math.PI * 0.5; sgIn.position.set(0, 2.8, 0.01); pole.add(sgIn);
    placeAtRoadNormal(pole, jm + 15, chunkCenter, side * (rw * 0.5 + 1.4));
    parent.add(pole);
   }
@@ -34345,8 +34494,10 @@ function createMarineDriveParasails(parent, startM, endM, chunkCenter) {
  const dome = new THREE.Mesh(sphereGeo, M.trainRed);
  dome.scale.set(3.2, 1.4, 2.2);
  para.add(dome);
- addBox(para, 2.2, 0.8, 1.2, M.yellow, 0, -0.3, 0, false);
- addBox(para, 0.4, 0.6, 0.4, M.black, 0, -4.5, 0, false);
+ const wingSkirt = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.5, 0.65, 10, 1, true), M.yellow);
+ wingSkirt.scale.set(1.3, 1.0, 0.85); wingSkirt.position.set(0, -0.35, 0); para.add(wingSkirt);
+ addCylinder(para, 0.16, 0.65, M.black, 0, -4.45, 0, false);
+ addSphere(para, 0.16, 0.16, 0.16, M.black, 0, -4.05, 0, false);
 
  para.position.set(f.cx - f.rightX * (rw * 0.5 + 95), f.y + 26, lz - f.rightZ * (rw * 0.5 + 95));
  para.userData.isKaptaiBoat = true;
@@ -35170,8 +35321,30 @@ function createRangamatiCliffWaterfallsAndFlags(parent, startM, endM, chunkCente
  const rw = getZoneRoadWidth(midM);
  const lz = f.z - chunkCenter;
 
- // Mountain Stream Culvert & Prayer/Festive Banner Line across Valley Edge
+ // Cascading Cliffside Waterfall + Plunge Pool (+1 rock cliff) & Prayer Banner Line (-1 valley)
  const hpbr = ensureUltraHillPBRTextures();
+ if (hpbr.waterfallRibbonGeo && hpbr.waterfallSheetMat) {
+  const wf = new THREE.Group();
+  const wfSheet = new THREE.Mesh(hpbr.waterfallRibbonGeo, hpbr.waterfallSheetMat);
+  wfSheet.position.set(0, 6.7, 0);
+  wf.add(wfSheet);
+  if (hpbr.foamSplashGeo && hpbr.waterfallFoamMat) {
+   const wfSplash = new THREE.Mesh(hpbr.foamSplashGeo, hpbr.waterfallFoamMat);
+   wfSplash.position.set(0, 0.18, 0.9);
+   wf.add(wfSplash);
+  }
+  if (hpbr.boulderGeo && hpbr.boulderMat) {
+   for (const bx of [-1.5, -0.6, 0.7, 1.6]) {
+    const b = new THREE.Mesh(hpbr.boulderGeo, hpbr.boulderMat);
+    b.scale.set(0.85, 0.55, 0.75);
+    b.position.set(bx, 0.22, 1.3 + Math.abs(bx) * 0.25);
+    wf.add(b);
+   }
+  }
+  wf.position.set(f.cx + f.rightX * (rw * 0.5 + 8.5), f.y - 0.1, lz + f.rightZ * (rw * 0.5 + 8.5));
+  wf.rotation.y = f.angle - Math.PI * 0.5;
+  parent.add(wf);
+ }
  const arch = new THREE.Group();
  addCylinder(arch, 0.09, 4.4, hpbr.bambooCulmMat, 0, 2.2, 0);
  addCylinder(arch, 0.09, 4.4, hpbr.bambooCulmMat, 0, 2.2, 12);
@@ -35198,11 +35371,28 @@ function createHighwayEmergencyCallBoxes(parent, startM, endM, chunkCenter) {
  const rw = getZoneRoadWidth(m);
  const lz = f.z - chunkCenter;
 
+ if (!window._callBoxHoodGeo) {
+  const cbShape = new THREE.Shape();
+  cbShape.moveTo(-0.27, -0.18); cbShape.lineTo(0.27, -0.18);
+  cbShape.lineTo(0.27, 0.18); cbShape.lineTo(0.20, 0.24);
+  cbShape.lineTo(-0.20, 0.24); cbShape.lineTo(-0.27, 0.18); cbShape.closePath();
+  window._callBoxHoodGeo = new THREE.ExtrudeGeometry(cbShape, { depth: 0.72, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.02, bevelSegments: 2 });
+  window._callBoxHoodGeo.rotateX(-Math.PI * 0.5);
+  window._callBoxFaceGeo = new THREE.ExtrudeGeometry(makeChamferedRectShape(0.32, 0.05, 0.02), { depth: 0.24, bevelEnabled: false });
+  window._callBoxFaceGeo.rotateX(-Math.PI * 0.5);
+  protectedGeos.add(window._callBoxHoodGeo);
+  protectedGeos.add(window._callBoxFaceGeo);
+ }
  const box = new THREE.Group();
  addCylinder(box, 0.10, 2.2, M.orangeCone, 0, 1.1, 0, false);
- addBox(box, 0.55, 0.72, 0.36, M.orangeCone, 0, 1.75, 0, false);
- addBox(box, 0.32, 0.24, 0.06, M.white, 0, 1.85, 0.20, false);
- addBox(box, 0.22, 0.22, 0.22, M.amber, 0, 2.32, 0, false);
+ const cbBody = new THREE.Mesh(window._callBoxHoodGeo, M.orangeCone);
+ cbBody.position.y = 1.40;
+ box.add(cbBody);
+ const cbFace = new THREE.Mesh(window._callBoxFaceGeo, M.white);
+ cbFace.position.set(0, 1.72, 0.20);
+ box.add(cbFace);
+ addCylinder(box, 0.12, 0.10, M.steel, 0, 2.18, 0, false);
+ addSphere(box, 0.11, 0.13, 0.11, M.amber, 0, 2.30, 0, false);
 
  box.position.set(f.cx + f.rightX * (rw * 0.5 + 1.9), f.y, lz + f.rightZ * (rw * 0.5 + 1.9));
  box.rotation.y = f.angle;
@@ -37297,11 +37487,21 @@ function createKaptaiKayakingPier(parent, startM, endM, chunkCenter) {
   addCylinder(pier, 0.14, 2.4, M.trunk, px, -1.0, -2.2);
   addCylinder(pier, 0.14, 2.4, M.trunk, px, -1.0, 2.2);
  }
+ if (!window._sculptedKayakGeo) {
+  const kyPts = [
+   new THREE.Vector2(0.0, -2.1), new THREE.Vector2(0.24, -1.3),
+   new THREE.Vector2(0.42, 0.0), new THREE.Vector2(0.24, 1.3),
+   new THREE.Vector2(0.0, 2.1)
+  ];
+  window._sculptedKayakGeo = new THREE.LatheGeometry(kyPts, 12);
+  window._sculptedKayakGeo.rotateX(Math.PI * 0.5);
+  window._sculptedKayakGeo.scale(1.0, 0.52, 1.0);
+  protectedGeos.add(window._sculptedKayakGeo);
+ }
  for (let k = 0; k < 4; k++) {
   const mat = k % 2 === 0 ? M.amber : M.tarpBlue;
-  const kayak = new THREE.Mesh(sphereGeo, mat);
-  kayak.scale.set(0.45, 0.22, 1.95);
-  kayak.position.set(-5 + k * 3.2, 0.52, 1.5);
+  const kayak = new THREE.Mesh(window._sculptedKayakGeo, mat);
+  kayak.position.set(-5 + k * 3.2, 0.46, 1.5);
   pier.add(kayak);
  }
  addCylinder(pier, 0.06, 1.8, M.steel, 6.5, 0.9, 0);
@@ -39069,9 +39269,22 @@ function createCurveDelineatorReflectorPosts(parent, startM, endM, chunkCenter) 
   const rw = getZoneRoadWidth(m);
   const lz = f.z - chunkCenter;
   for (const s of [-1, 1]) {
+   if (!window._hillDelineatorPostGeo) {
+    const dpShape = makeChamferedRectShape(0.14, 0.11, 0.03);
+    window._hillDelineatorPostGeo = new THREE.ExtrudeGeometry(dpShape, { depth: 0.95, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.012, bevelSegments: 1 });
+    window._hillDelineatorPostGeo.rotateX(-Math.PI * 0.5);
+    const rfShape = makeChamferedRectShape(0.16, 0.13, 0.025);
+    window._hillDelineatorRefGeo = new THREE.ExtrudeGeometry(rfShape, { depth: 0.18, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 1 });
+    window._hillDelineatorRefGeo.rotateX(-Math.PI * 0.5);
+    protectedGeos.add(window._hillDelineatorPostGeo);
+    protectedGeos.add(window._hillDelineatorRefGeo);
+   }
    const post = new THREE.Group();
-   addBox(post, 0.14, 0.95, 0.14, M.white, 0, 0.48, 0, false);
-   addBox(post, 0.16, 0.18, 0.16, s < 0 ? M.red : M.amber, 0, 0.82, 0, false);
+   const pMesh = new THREE.Mesh(window._hillDelineatorPostGeo, M.white);
+   post.add(pMesh);
+   const rMesh = new THREE.Mesh(window._hillDelineatorRefGeo, s < 0 ? M.red : M.amber);
+   rMesh.position.y = 0.72;
+   post.add(rMesh);
    post.position.set(
     f.cx + f.rightX * (s * (rw * 0.5 + 0.85)),
     f.y,
@@ -39537,11 +39750,13 @@ float uTNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mi
     `#include <color_fragment>
 float macroN = uTNoise(vUltraWorldPos.xz * 0.035);
 float detailN = uTNoise(vUltraWorldPos.xz * 0.28);
-float strata = sin(vUltraWorldPos.y * 1.45 + macroN * 4.5) * 0.5 + 0.5;
-float slopeFactor = smoothstep(0.68, 0.35, abs(vUltraNormalY));
-vec3 redLaterite = vec3(0.54, 0.30, 0.17) * (0.84 + 0.26 * detailN);
-vec3 cliffRock = vec3(0.26, 0.25, 0.23) * (0.78 + 0.32 * strata);
-vec3 cliffMix = mix(redLaterite, cliffRock, smoothstep(0.45, 0.85, strata * 0.6 + slopeFactor * 0.5));
+float triWallN = uTNoise(vec2((vUltraWorldPos.x + vUltraWorldPos.z) * 0.32, vUltraWorldPos.y * 0.85));
+float fissureN = uTNoise(vec2((vUltraWorldPos.x - vUltraWorldPos.z) * 0.72, vUltraWorldPos.y * 0.22));
+float strata = sin(vUltraWorldPos.y * 1.65 + macroN * 4.5 + triWallN * 1.8) * 0.5 + 0.5;
+float slopeFactor = smoothstep(0.72, 0.32, abs(vUltraNormalY));
+vec3 redLaterite = vec3(0.55, 0.30, 0.17) * (0.80 + 0.28 * mix(detailN, triWallN, slopeFactor));
+vec3 cliffRock = vec3(0.25, 0.24, 0.22) * (0.74 + 0.36 * strata) * (0.85 + 0.25 * fissureN);
+vec3 cliffMix = mix(redLaterite, cliffRock, smoothstep(0.40, 0.86, strata * 0.55 + slopeFactor * 0.55));
 float biomeSand = smoothstep(2.1, 2.9, uBiomeMode);
 float biomeForest = smoothstep(1.1, 1.9, uBiomeMode) * (1.0 - biomeSand);
 float rippleSand = sin(vUltraWorldPos.x * 1.8 + macroN * 3.0) * 0.5 + 0.5;
@@ -40184,8 +40399,8 @@ function updateBiomeHorizonBackdrop(isCoastal, isHillOrLake, isRuralOrFoot) {
   BIOME_HORIZON.ruralMatFar.color.setHex(0x3a402a);
   if (M && M.lake) BIOME_HORIZON.seaMatFar.color.copy(M.lake.color).lerp(_zoneColorTmp.setHex(0x463f4e), 0.35); else BIOME_HORIZON.seaMatFar.color.setHex(0x463f4e);
  } else {
-  BIOME_HORIZON.hillMatNear.color.setHex(0x284723);
-  BIOME_HORIZON.hillMatFar.color.setHex(0x566e58);
+  BIOME_HORIZON.hillMatNear.color.setHex(0x224029);
+  BIOME_HORIZON.hillMatFar.color.setHex(0x6d92ad);
   BIOME_HORIZON.cityMatFar.color.setHex(0x3b4654);
   BIOME_HORIZON.ruralMatFar.color.setHex(0x2e4a2b);
   if (typeof _patengaAssets !== "undefined" && _patengaAssets && distance < 4100) BIOME_HORIZON.seaMatFar.color.copy(_patengaAssets.seaMat.color); else if (M && M.lake) BIOME_HORIZON.seaMatFar.color.copy(M.lake.color).lerp(ULTRA_SHADERS.uniforms.uSkyHorizon.value, 0.22); else BIOME_HORIZON.seaMatFar.color.setHex(0x0d4368);
@@ -41902,7 +42117,22 @@ registerFrameTicker(updateZoneLivingSoundscape);
   P5_ASSETS.geos.rock = hpbr.boulderGeo;
   P5_ASSETS.geos.cutBank = hpbr.cutSlopeGeo;
   // Mountain steel W-beam guardrail + post
-  P5_ASSETS.geos.guardRail = new RoundedBoxGeometry(0.14, 0.34, 16.0, 2, 0.035);
+  const wbShape5 = new THREE.Shape();
+  wbShape5.moveTo(-0.04, -0.16);
+  wbShape5.lineTo(0.055, -0.13);
+  wbShape5.lineTo(0.055, -0.05);
+  wbShape5.lineTo(-0.015, 0.0);
+  wbShape5.lineTo(0.055, 0.05);
+  wbShape5.lineTo(0.055, 0.13);
+  wbShape5.lineTo(-0.04, 0.16);
+  wbShape5.lineTo(-0.065, 0.12);
+  wbShape5.lineTo(0.01, 0.05);
+  wbShape5.lineTo(-0.045, 0.0);
+  wbShape5.lineTo(0.01, -0.05);
+  wbShape5.lineTo(-0.065, -0.12);
+  wbShape5.closePath();
+  P5_ASSETS.geos.guardRail = new THREE.ExtrudeGeometry(wbShape5, { depth: 16.0, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.012, bevelSegments: 1 });
+  P5_ASSETS.geos.guardRail.translate(0, 0, -8.0);
   P5_ASSETS.geos.guardPost = new THREE.CylinderGeometry(0.06, 0.07, 0.95, 8);
   P5_ASSETS.geos.guardPost.translate(0, 0.45, 0);
   // Fallen forest log / branch
@@ -41911,7 +42141,9 @@ registerFrameTicker(updateZoneLivingSoundscape);
   logGeo.translate(0, 0.14, 0);
   P5_ASSETS.geos.fallenLog = logGeo;
 
-  P5_ASSETS.mats.redEarthCut = new THREE.MeshStandardMaterial({ color: 0x8c4f33, roughness: 0.95 });
+  P5_ASSETS.mats.redEarthCut = hpbr.lateriteRockMat ? hpbr.lateriteRockMat.clone() : new THREE.MeshStandardMaterial({ color: 0x8c4f33, roughness: 0.95 });
+  P5_ASSETS.mats.redEarthCut.color.setHex(0xb87654);
+  if (typeof enhanceTerrainMaterialShader === "function") enhanceTerrainMaterialShader(P5_ASSETS.mats.redEarthCut, true, true);
   P5_ASSETS.mats.rockGrey = new THREE.MeshStandardMaterial({ color: 0x676b6e, roughness: 0.92 });
   if (typeof registerWeatherResponsiveMaterial === "function") { registerWeatherResponsiveMaterial(P5_ASSETS.mats.redEarthCut, 0.95, 0.48); registerWeatherResponsiveMaterial(P5_ASSETS.mats.rockGrey, 0.92, 0.32); }
   P5_ASSETS.mats.guardSteel = new THREE.MeshStandardMaterial({ color: 0xbac2c9, roughness: 0.48, metalness: 0.55 });
@@ -41954,7 +42186,8 @@ registerFrameTicker(updateZoneLivingSoundscape);
    }
 
    // Valley-edge steel W-beam guardrail (-1 side) on steep hill/lake drop-offs
-   if (zId === "ghagra_sitapahar" || zId === "rangamati" || zId === "kaptai") {
+   const nearBranchP5 = (typeof BRANCH_ROUTES !== "undefined") && BRANCH_ROUTES.some(br => m >= br.entryM - 15 && m <= br.exitM + 15);
+   if (!nearBranchP5 && (zId === "ghagra_sitapahar" || zId === "rangamati" || zId === "kaptai")) {
     const gDist = rw * 0.5 + 0.95;
     const gx = f.cx - f.rightX * gDist;
     const gz = (f.z - chunkCenter) - f.rightZ * gDist;
@@ -42019,16 +42252,38 @@ registerFrameTicker(updateZoneLivingSoundscape);
    const sz = (mf.z - chunkCenter) + mf.rightZ * (mRw * 0.5 + 9.0);
    if (isClearOfRoadCorridor(sx, chunkCenter + sz, 6.0)) {
     const sy = mf.y + getContinuousTerrainOffset(sx, chunkCenter + sz, midM, 1, mRw * 0.5 + 9.0, mRw, midEnv);
+    if (!window._mtnStreamGeo) {
+     const sCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-7.2, 0.85, -1.1),
+      new THREE.Vector3(-2.6, 0.35, 0.9),
+      new THREE.Vector3(2.4, 0.08, -0.8),
+      new THREE.Vector3(7.4, -0.35, 0.6)
+     ]);
+     window._mtnStreamGeo = new THREE.TubeGeometry(sCurve, 18, 0.92, 6, false);
+     window._mtnStreamGeo.scale(1.0, 0.16, 1.45);
+     window._mtnWetRockMat = p5.mats.rockGrey.clone();
+     window._mtnWetRockMat.roughness = 0.18;
+     window._mtnWetRockMat.metalness = 0.08;
+     protectedGeos.add(window._mtnStreamGeo);
+     protectedMats.add(window._mtnWetRockMat);
+    }
+    const hpbrS = ensureUltraHillPBRTextures();
     const stream = new THREE.Group();
-    const sWater = new THREE.Mesh(geoSheet, M.lake);
-    sWater.scale.set(14, 1, 3.2);
-    sWater.position.set(0, 0.04, 0);
+    const sWater = new THREE.Mesh(window._mtnStreamGeo, hpbrS.waterfallSheetMat || M.lake);
+    sWater.position.set(0, 0.08, 0);
     stream.add(sWater);
+    if (hpbrS.foamSplashGeo && hpbrS.waterfallFoamMat) {
+     const sFoam = new THREE.Mesh(hpbrS.foamSplashGeo, hpbrS.waterfallFoamMat);
+     sFoam.scale.set(0.45, 1.0, 0.45);
+     sFoam.position.set(-5.8, 0.68, -0.8);
+     stream.add(sFoam);
+    }
     for (let bi = -6; bi <= 6; bi += 2.4) {
-     for (const bz of [-1.85, 1.85]) {
-      const bM = new THREE.Mesh(p5.geos.rock, p5.mats.rockGrey);
-      bM.scale.set(1.1, 0.45, 0.65);
-      bM.position.set(bi, 0.14, bz);
+     const meanderZ = Math.sin(bi * 0.55) * 0.95;
+     for (const bz of [-1.75, 1.75]) {
+      const bM = new THREE.Mesh(p5.geos.rock, window._mtnWetRockMat);
+      bM.scale.set(1.05, 0.48, 0.72);
+      bM.position.set(bi, 0.16 - bi * 0.05, meanderZ + bz);
       bM.rotation.y = bi * 0.7;
       stream.add(bM);
      }
@@ -42201,17 +42456,27 @@ registerFrameTicker(updateZoneLivingSoundscape);
 
   const brLegL = new THREE.CylinderGeometry(0.04, 0.05, 0.92, 6); brLegL.translate(-0.98, 0.46, 0);
   const brLegR = new THREE.CylinderGeometry(0.04, 0.05, 0.92, 6); brLegR.translate(0.98, 0.46, 0);
-  const brFootL = new RoundedBoxGeometry(0.14, 0.06, 0.48, 2, 0.02); brFootL.translate(-0.98, 0.03, 0);
-  const brFootR = new RoundedBoxGeometry(0.14, 0.06, 0.48, 2, 0.02); brFootR.translate(0.98, 0.03, 0);
-  const brRailTop = new RoundedBoxGeometry(2.2, 0.20, 0.08, 2, 0.025); brRailTop.translate(0, 0.78, 0);
-  const brRailMid = new RoundedBoxGeometry(2.1, 0.14, 0.07, 2, 0.02); brRailMid.translate(0, 0.44, 0);
+  const ext7 = (w, d, h, ch, bv=0.015) => {
+   const g = new THREE.ExtrudeGeometry(makeChamferedRectShape(w, d, ch), { depth: h, bevelEnabled: true, bevelThickness: bv, bevelSize: bv, bevelSegments: 1 });
+   g.rotateX(-Math.PI * 0.5);
+   return g;
+  };
+  const brFootL = ext7(0.14, 0.48, 0.06, 0.04); brFootL.translate(-0.98, 0, 0);
+  const brFootR = ext7(0.14, 0.48, 0.06, 0.04); brFootR.translate(0.98, 0, 0);
+  const brRailTop = ext7(2.2, 0.08, 0.18, 0.025); brRailTop.translate(0, 0.69, 0);
+  const brRailMid = ext7(2.1, 0.07, 0.13, 0.02); brRailMid.translate(0, 0.37, 0);
   P7_ASSETS.geos.barrier = mg7([brLegL, brLegR, brFootL, brFootR, brRailTop, brRailMid]);
 
-  const bnSeat1 = new RoundedBoxGeometry(1.86, 0.06, 0.20, 2, 0.02); bnSeat1.translate(0, 0.44, 0.12);
-  const bnSeat2 = new RoundedBoxGeometry(1.86, 0.06, 0.20, 2, 0.02); bnSeat2.translate(0, 0.44, -0.11);
-  const bnBack = new RoundedBoxGeometry(1.86, 0.28, 0.06, 2, 0.02); bnBack.rotateX(-0.14); bnBack.translate(0, 0.72, -0.22);
-  const bnLegL = new RoundedBoxGeometry(0.10, 0.44, 0.46, 2, 0.02); bnLegL.translate(-0.78, 0.22, 0);
-  const bnLegR = new RoundedBoxGeometry(0.10, 0.44, 0.46, 2, 0.02); bnLegR.translate(0.78, 0.22, 0);
+  const bnSeat1 = ext7(1.86, 0.20, 0.05, 0.025); bnSeat1.translate(0, 0.41, 0.12);
+  const bnSeat2 = ext7(1.86, 0.20, 0.05, 0.025); bnSeat2.translate(0, 0.41, -0.11);
+  const bnBack = ext7(1.86, 0.05, 0.26, 0.02); bnBack.rotateX(-0.14); bnBack.translate(0, 0.59, -0.22);
+  const bnLegShape = new THREE.Shape();
+  bnLegShape.moveTo(-0.22, 0); bnLegShape.lineTo(-0.12, 0); bnLegShape.lineTo(-0.08, 0.34);
+  bnLegShape.lineTo(0.08, 0.34); bnLegShape.lineTo(0.12, 0); bnLegShape.lineTo(0.22, 0);
+  bnLegShape.lineTo(0.18, 0.43); bnLegShape.lineTo(-0.18, 0.43); bnLegShape.closePath();
+  const bnLegL = new THREE.ExtrudeGeometry(bnLegShape, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 1 });
+  bnLegL.rotateY(Math.PI * 0.5); bnLegL.translate(-0.82, 0, 0);
+  const bnLegR = bnLegL.clone(); bnLegR.translate(1.56, 0, 0);
   P7_ASSETS.geos.bench = mg7([bnSeat1, bnSeat2, bnBack, bnLegL, bnLegR]);
 
   const wdBody = new THREE.CylinderGeometry(0.32, 0.32, 0.90, 12); wdBody.translate(0, 0.45, 0);
@@ -42219,17 +42484,17 @@ registerFrameTicker(updateZoneLivingSoundscape);
   const wdRib2 = new THREE.TorusGeometry(0.325, 0.02, 6, 12); wdRib2.rotateX(Math.PI / 2); wdRib2.translate(0, 0.62, 0);
   P7_ASSETS.geos.waterDrum = mg7([wdBody, wdRib1, wdRib2]);
 
-  const hcBed = new RoundedBoxGeometry(1.16, 0.18, 1.88, 2, 0.03); hcBed.translate(0, 0.56, 0);
-  const hcSideL = new RoundedBoxGeometry(0.06, 0.22, 1.88, 2, 0.015); hcSideL.translate(-0.55, 0.74, 0);
-  const hcSideR = new RoundedBoxGeometry(0.06, 0.22, 1.88, 2, 0.015); hcSideR.translate(0.55, 0.74, 0);
+  const hcBed = ext7(1.16, 1.88, 0.16, 0.06); hcBed.translate(0, 0.48, 0);
+  const hcSideL = ext7(0.06, 1.88, 0.20, 0.02); hcSideL.translate(-0.55, 0.64, 0);
+  const hcSideR = ext7(0.06, 1.88, 0.20, 0.02); hcSideR.translate(0.55, 0.64, 0);
   const hcWheelL = new THREE.TorusGeometry(0.34, 0.045, 6, 14); hcWheelL.rotateY(Math.PI / 2); hcWheelL.translate(-0.62, 0.34, 0);
   const hcWheelR = new THREE.TorusGeometry(0.34, 0.045, 6, 14); hcWheelR.rotateY(Math.PI / 2); hcWheelR.translate(0.62, 0.34, 0);
   const hcHdlL = new THREE.CylinderGeometry(0.025, 0.025, 0.75, 6); hcHdlL.rotateX(Math.PI * 0.44); hcHdlL.translate(-0.42, 0.64, 1.24);
   const hcHdlR = new THREE.CylinderGeometry(0.025, 0.025, 0.75, 6); hcHdlR.rotateX(Math.PI * 0.44); hcHdlR.translate(0.42, 0.64, 1.24);
   P7_ASSETS.geos.handcart = mg7([hcBed, hcSideL, hcSideR, hcWheelL, hcWheelR, hcHdlL, hcHdlR]);
 
-  const fcBase = new RoundedBoxGeometry(0.84, 0.36, 0.60, 2, 0.03); fcBase.translate(0, 0.18, 0);
-  const fcRim = new RoundedBoxGeometry(0.90, 0.06, 0.66, 2, 0.02); fcRim.translate(0, 0.38, 0);
+  const fcBase = ext7(0.84, 0.60, 0.34, 0.06); fcBase.translate(0, 0, 0);
+  const fcRim = ext7(0.90, 0.66, 0.05, 0.04); fcRim.translate(0, 0.34, 0);
   P7_ASSETS.geos.fishCrate = mg7([fcBase, fcRim]);
   // Bamboo Net-Drying Frame (2 posts + top bar + draped net panel)
   const np1 = new THREE.CylinderGeometry(0.05, 0.06, 2.0, 5); np1.translate(-1.3, 1.0, 0);
@@ -42238,15 +42503,18 @@ registerFrameTicker(updateZoneLivingSoundscape);
   P7_ASSETS.geos.netFrame = (typeof _mergeBufferGeos === "function") ? _mergeBufferGeos([np1, np2, nBar]) : np1;
   P7_ASSETS.geos.netPanel = new THREE.PlaneGeometry(2.4, 1.45);
   P7_ASSETS.geos.netPanel.translate(0, 1.18, 0);
-  // Hillside Timber Rest Shelter Roof + Posts
+  // Hillside Timber Rest Shelter Pitched Corrugated Roof + Posts (Zero Box)
   const sp1 = new THREE.CylinderGeometry(0.07, 0.08, 2.4, 5); sp1.translate(-1.3, 1.2, -0.8);
   const sp2 = new THREE.CylinderGeometry(0.07, 0.08, 2.4, 5); sp2.translate(1.3, 1.2, -0.8);
   const sp3 = new THREE.CylinderGeometry(0.07, 0.08, 2.2, 5); sp3.translate(-1.3, 1.1, 0.8);
   const sp4 = new THREE.CylinderGeometry(0.07, 0.08, 2.2, 5); sp4.translate(1.3, 1.1, 0.8);
-  const sRoofL = new RoundedBoxGeometry(3.3, 0.08, 1.25, 2, 0.02); sRoofL.rotateX(0.28); sRoofL.translate(0, 2.52, -0.58);
-  const sRoofR = new RoundedBoxGeometry(3.3, 0.08, 1.25, 2, 0.02); sRoofR.rotateX(-0.28); sRoofR.translate(0, 2.52, 0.58);
-  const sRidge = new THREE.CylinderGeometry(0.05, 0.05, 3.35, 6); sRidge.rotateZ(Math.PI / 2); sRidge.translate(0, 2.70, 0);
-  P7_ASSETS.geos.hillShelter = (typeof _mergeBufferGeos === "function") ? _mergeBufferGeos([sp1, sp2, sp3, sp4, sRoofL, sRoofR, sRidge]) : sRoofL;
+  const sRoofShape = new THREE.Shape();
+  sRoofShape.moveTo(-1.35, -0.06); sRoofShape.lineTo(0, 0.52); sRoofShape.lineTo(1.35, -0.06);
+  sRoofShape.lineTo(1.30, -0.13); sRoofShape.lineTo(0, 0.44); sRoofShape.lineTo(-1.30, -0.13); sRoofShape.closePath();
+  const sRoofGable = new THREE.ExtrudeGeometry(sRoofShape, { depth: 3.3, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 1 });
+  sRoofGable.rotateY(Math.PI * 0.5); sRoofGable.translate(-1.65, 2.28, 0);
+  const sRidge = new THREE.CylinderGeometry(0.05, 0.05, 3.38, 6); sRidge.rotateZ(Math.PI / 2); sRidge.translate(0, 2.81, 0);
+  P7_ASSETS.geos.hillShelter = (typeof _mergeBufferGeos === "function") ? _mergeBufferGeos([sp1, sp2, sp3, sp4, sRoofGable, sRidge]) : sRoofGable;
 
   P7_ASSETS.mats.wasteBin = new THREE.MeshStandardMaterial({ color: 0x266b3a, roughness: 0.72 });
   P7_ASSETS.mats.barrier = new THREE.MeshStandardMaterial({ color: 0xd4a428, roughness: 0.65, metalness: 0.25 });
@@ -44962,7 +45230,17 @@ function ensureUltraHillPBRTextures() {
  });
  sharedTextures.add(foamTex);
  c.waterfallFoamMat = new THREE.MeshBasicMaterial({ map: foamTex, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
- c.valleyMistMat = new THREE.MeshBasicMaterial({ map: foamTex, color: 0xdbeafe, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide });
+ const mistFeatherTex = getCachedCanvasTexture("uh-valley-mist-soft", 256, 256, (ctx) => {
+  const mg = ctx.createRadialGradient(128, 128, 12, 128, 128, 124);
+  mg.addColorStop(0.0, "rgba(235, 244, 255, 0.90)");
+  mg.addColorStop(0.45, "rgba(224, 238, 255, 0.52)");
+  mg.addColorStop(0.78, "rgba(219, 234, 254, 0.16)");
+  mg.addColorStop(1.0, "rgba(219, 234, 254, 0.0)");
+  ctx.fillStyle = mg;
+  ctx.fillRect(0, 0, 256, 256);
+ });
+ sharedTextures.add(mistFeatherTex);
+ c.valleyMistMat = new THREE.MeshBasicMaterial({ map: mistFeatherTex, color: 0xdbeafe, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide });
 
  // 6. Sculpted Hill Geometries (Zero BoxGeometry)
  const cliffGeo = new THREE.IcosahedronGeometry(5.5, 2);
@@ -45049,10 +45327,23 @@ function ensureUltraHillPBRTextures() {
  c.lateriteShoulderMat = new THREE.MeshStandardMaterial({ color: 0x8b5235, roughness: 0.96, metalness: 0.0 });
 
  // Crossed 3D Wild Fern / Kochu Leaf Clump for Road-Edge Jungle Transition
- const f1 = new THREE.PlaneGeometry(1.35, 1.05);
- f1.translate(0, 0.48, 0);
- const f2 = f1.clone(); f2.rotateY(Math.PI * 0.5);
- const f3 = f1.clone(); f3.rotateY(Math.PI * 0.25);
+ const makeArchedFrond = (rotY) => {
+  const fg = new THREE.PlaneGeometry(1.35, 1.05, 3, 4);
+  const fp = fg.attributes.position;
+  for (let i = 0; i < fp.count; i++) {
+   const fx = fp.getX(i), fy = fp.getY(i) + 0.525;
+   const hFrac = Math.max(0, fy / 1.05);
+   const droopZ = hFrac * hFrac * 0.36;
+   const dropY = hFrac * hFrac * 0.14;
+   fp.setXYZ(i, fx, fy - dropY, droopZ);
+  }
+  fg.computeVertexNormals();
+  fg.rotateY(rotY);
+  return fg;
+ };
+ const f1 = makeArchedFrond(0);
+ const f2 = makeArchedFrond(Math.PI * 0.66);
+ const f3 = makeArchedFrond(Math.PI * 1.33);
  c.wildFernGeo = (typeof _mergeBufferGeos === "function") ? _mergeBufferGeos([f1, f2, f3]) : f1;
  const fernTex = getCachedCanvasTexture("uh-wild-fern", 128, 128, (ctx) => {
   ctx.clearRect(0, 0, 128, 128);
@@ -45125,12 +45416,12 @@ function ensureUltraHillPBRTextures() {
  });
 
   // Crystal-Clear Animated Kaptai Lake Water Shader (Emerald-Turquoise Shallows -> Deep Sapphire-Teal)
-  const kaptaiLakeTex = getCachedCanvasTexture("uh-kaptai-lake", 512, 128, (ctx) => {
+  const kaptaiLakeTex = getCachedCanvasTexture("uh-kaptai-lake-v2", 512, 128, (ctx) => {
    const g = ctx.createLinearGradient(0, 0, 512, 0);
-   g.addColorStop(0.0, "#0e3e39");
-   g.addColorStop(0.48, "#16594f");
-   g.addColorStop(0.84, "#237464");
-   g.addColorStop(1.0, "#54856e");
+   g.addColorStop(0.0, "#09355c");
+   g.addColorStop(0.45, "#0d5e82");
+   g.addColorStop(0.82, "#1799a8");
+   g.addColorStop(1.0, "#7ee8e2");
    ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 128);
   });
   sharedTextures.add(kaptaiLakeTex);
@@ -45156,13 +45447,13 @@ function ensureUltraHillPBRTextures() {
      + "float r1 = sin(vLakeWorldPos.x * 0.42 + uSeaTime * 1.35 + sin(vLakeWorldPos.z * 0.11) * 1.2);\n"
      + "float r2 = cos(vLakeWorldPos.z * 0.36 - uSeaTime * 1.05 + vLakeWorldPos.x * 0.22);\n"
      + "float shoreLap = smoothstep(0.58, 0.94, sin(lShore * 36.0 - uSeaTime * 1.45 + sin(vLakeWorldPos.z * 0.08))) * (1.0 - smoothstep(0.0, 0.06, lShore));\n"
-     + "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.97, 0.96), shoreLap * 0.42);\n"
+     + "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.98, 1.0), shoreLap * 0.65);\n"
      + "vec3 lView = normalize(cameraPosition - vLakeWorldPos);\n"
-     + "float lFresnel = pow(1.0 - clamp(abs(lView.y), 0.0, 1.0), 3.2);\n"
-     + "vec3 lReflCol = mix(vec3(0.18, 0.40, 0.34), vec3(0.68, 0.80, 0.82), smoothstep(0.06, 0.50, lShore));\n"
-     + "diffuseColor.rgb = mix(diffuseColor.rgb, lReflCol, clamp(lFresnel * 0.34, 0.0, 0.38));\n"
-     + "float lGlint = pow(max(0.0, r1 * 0.55 + r2 * 0.45), 9.0);\n"
-     + "diffuseColor.rgb += vec3(0.36, 0.40, 0.32) * lGlint * (0.45 + 0.55 * lShore);"
+     + "float lFresnel = pow(1.0 - clamp(abs(lView.y), 0.0, 1.0), 3.0);\n"
+     + "vec3 lReflCol = mix(vec3(0.16, 0.54, 0.74), vec3(0.74, 0.92, 0.99), smoothstep(0.05, 0.52, lShore));\n"
+     + "diffuseColor.rgb = mix(diffuseColor.rgb, lReflCol, clamp(lFresnel * 0.44, 0.0, 0.48));\n"
+     + "float lGlint = pow(max(0.0, r1 * 0.55 + r2 * 0.45), 8.0);\n"
+     + "diffuseColor.rgb += vec3(0.45, 0.62, 0.68) * lGlint * (0.55 + 0.45 * lShore);"
     );
   };
 
@@ -45221,6 +45512,83 @@ function createUltraHillCanopyAndJhum(parent, startM, endM, chunkCenter) {
   trunks.userData.lodTier = 1; crowns.userData.lodTier = 1;
   parent.add(trunks); parent.add(crowns);
  }
+
+ // Hill Bamboo Clumps (বাঁশঝাড়) clustered on steep slopes & foothills
+ const bCap = 48;
+ const bCulms = new THREE.InstancedMesh(instTrunkGeo, hpbr.bambooCulmMat, bCap);
+ const bTufts = new THREE.InstancedMesh(MASTERCLASS_FLORA.garjanCrownGeo, MASTERCLASS_FLORA.garjanMat, bCap);
+ let bPlaced = 0;
+ for (let c = 0; c < 12 && bPlaced < bCap; c++) {
+  const m = startM + 14 + seeded(startM + c * 43) * (CONFIG.CHUNK_LENGTH - 28);
+  const env = resolveEnvironmentAt(m);
+  if (!isHillZ(env.zoneId)) continue;
+  const f = getRoadFrame(m);
+  const fullRw = getZoneRoadWidth(m);
+  const side = (c % 2 === 0) ? 1 : -1;
+  const dOff = fullRw * 0.5 + 8.5 + seeded(startM + c * 29) * 28.0;
+  const wx = f.cx + f.rightX * (side * dOff);
+  const lz = (f.z - chunkCenter) + f.rightZ * (side * dOff);
+  if (!isClearOfRoadCorridor(wx, chunkCenter + lz, 4.5)) continue;
+  const offY = getContinuousTerrainOffset(wx, chunkCenter + lz, m, side, dOff, fullRw, env);
+  if (env.weights.lake > 0.4 && side === -1 && offY < -3.8) continue;
+  const gY = f.y + offY;
+  for (let k = 0; k < 4 && bPlaced < bCap; k++) {
+   const ang = (k / 4) * Math.PI * 2 + seeded(c * 11 + k) * 0.8;
+   const bh = 6.5 + seeded(c * 19 + k) * 4.5;
+   const lean = 0.12 + seeded(c * 7 + k) * 0.14;
+   dummy.position.set(wx + Math.cos(ang) * 0.45, gY + bh * 0.45, lz + Math.sin(ang) * 0.45);
+   dummy.rotation.set(Math.sin(ang) * lean, ang, -Math.cos(ang) * lean);
+   dummy.scale.set(0.24, bh, 0.24);
+   dummy.updateMatrix();
+   bCulms.setMatrixAt(bPlaced, dummy.matrix);
+   dummy.position.set(wx + Math.cos(ang) * (0.45 + lean * bh * 0.7), gY + bh * 0.92, lz + Math.sin(ang) * (0.45 + lean * bh * 0.7));
+   dummy.rotation.set(0, ang, 0);
+   dummy.scale.set(1.35, 1.15, 1.35);
+   dummy.updateMatrix();
+   bTufts.setMatrixAt(bPlaced, dummy.matrix);
+   bPlaced++;
+  }
+ }
+ if (bPlaced > 0) {
+  bCulms.count = bPlaced; bTufts.count = bPlaced;
+  bCulms.instanceMatrix.needsUpdate = true; bTufts.instanceMatrix.needsUpdate = true;
+  bCulms.userData.lodTier = 1; bTufts.userData.lodTier = 1;
+  parent.add(bCulms); parent.add(bTufts);
+ }
+
+ // High-density near-road wild hill grass & shrubs (1.4m-9.5m) so roadsides never look bare
+ if (hpbr.wildFernGeo && hpbr.wildFernMat) {
+  const gCap = 160;
+  const gIm = new THREE.InstancedMesh(hpbr.wildFernGeo, hpbr.wildFernMat, gCap);
+  let gPlaced = 0;
+  for (let gi = 0; gi < 210 && gPlaced < gCap; gi++) {
+   const m = startM + 2 + seeded(startM + gi * 7.3) * (CONFIG.CHUNK_LENGTH - 4);
+   const env = resolveEnvironmentAt(m);
+   if (!isHillZ(env.zoneId)) continue;
+   const f = getRoadFrame(m);
+   const fullRw = getZoneRoadWidth(m);
+   const side = (gi % 2 === 0) ? 1 : -1;
+   const dOff = fullRw * 0.5 + 1.45 + seeded(startM + gi * 19.1) * 8.0;
+   const wx = f.cx + f.rightX * (side * dOff);
+   const lz = (f.z - chunkCenter) + f.rightZ * (side * dOff);
+   if (!isClearOfRoadCorridor(wx, chunkCenter + lz, 0.8)) continue;
+   const offY = getContinuousTerrainOffset(wx, chunkCenter + lz, m, side, dOff, fullRw, env);
+   if (env.weights.lake > 0.4 && side === -1 && offY < -3.2) continue;
+   dummy.position.set(wx, f.y + offY - 0.10, lz);
+   dummy.rotation.set((seeded(gi * 3) - 0.5) * 0.18, seeded(gi * 11) * Math.PI * 2, (seeded(gi * 5) - 0.5) * 0.18);
+   const gSc = 0.72 + seeded(gi * 13) * 1.15;
+   dummy.scale.set(gSc * 1.15, gSc * 0.92, gSc * 1.15);
+   dummy.updateMatrix();
+   gIm.setMatrixAt(gPlaced, dummy.matrix);
+   gPlaced++;
+  }
+  if (gPlaced > 0) {
+   gIm.count = gPlaced;
+   gIm.instanceMatrix.needsUpdate = true;
+   gIm.userData.lodTier = 0;
+   parent.add(gIm);
+  }
+ }
 }
 registerChunkBuilder(createUltraHillCanopyAndJhum);
 
@@ -45234,18 +45602,7 @@ function createMasterclass4BiomeHillWorld(parent, startM, endM, chunkCenter) {
  if (endM > 72000 && startM < 95500) {
   const gStart = Math.max(startM, 72000), gEnd = Math.min(endM, 95500);
   const dummyG = new THREE.Object3D();
-  const cliffMats = [], postMats = [], railMats = [];
-  if (!hpbr.hillRailGeo) {
-   const rShape = new THREE.Shape();
-   rShape.moveTo(-0.04, -0.14); rShape.lineTo(0.05, -0.14);
-   rShape.lineTo(0.05, 0.14); rShape.lineTo(-0.04, 0.14); rShape.closePath();
-   const rg = new THREE.ExtrudeGeometry(rShape, { depth: 15.8, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 1 });
-   rg.translate(0, 0, -7.9);
-   hpbr.hillRailGeo = rg;
-   hpbr.hillPostGeo = new THREE.CylinderGeometry(0.065, 0.075, 0.82, 7);
-   hpbr.hillPostGeo.translate(0, 0.41, 0);
-   protectedGeos.add(rg); protectedGeos.add(hpbr.hillPostGeo);
-  }
+  const cliffMats = [];
   for (let m = Math.ceil(gStart / 16) * 16; m < gEnd; m += 16) {
    if (isIntersectionAt(m)) continue;
    const f = getRoadFrame(m);
@@ -45270,19 +45627,7 @@ function createMasterclass4BiomeHillWorld(parent, startM, endM, chunkCenter) {
     }
    }
 
-   // Valley-side (-1) W-beam highway guardrail & posts
-   const gOff = rw * 0.5 + 1.05;
-   const gx = f.cx - f.rightX * gOff, gz = lz - f.rightZ * gOff;
-   if (isClearOfRoadCorridor(gx, chunkCenter + gz, 1.0)) {
-    dummyG.position.set(gx, f.y - 0.02, gz);
-    dummyG.rotation.set(0, f.angle, 0);
-    dummyG.scale.set(1, 1, 1);
-    dummyG.updateMatrix();
-    postMats.push(dummyG.matrix.clone());
-    dummyG.position.set(gx, f.y + 0.56, gz);
-    dummyG.updateMatrix();
-    railMats.push(dummyG.matrix.clone());
-   }
+
   }
   if (cliffMats.length && hpbr.cliffButtressGeo) {
    const imC = new THREE.InstancedMesh(hpbr.cliffButtressGeo, hpbr.lateriteRockMat, cliffMats.length);
@@ -45290,14 +45635,7 @@ function createMasterclass4BiomeHillWorld(parent, startM, endM, chunkCenter) {
    imC.instanceMatrix.needsUpdate = true; imC.castShadow = true; imC.receiveShadow = true;
    parent.add(imC);
   }
-  if (postMats.length) {
-   const imP = new THREE.InstancedMesh(hpbr.hillPostGeo, M.steel, postMats.length);
-   postMats.forEach((mt, i) => imP.setMatrixAt(i, mt));
-   imP.instanceMatrix.needsUpdate = true; parent.add(imP);
-   const imR = new THREE.InstancedMesh(hpbr.hillRailGeo, M.silver, railMats.length);
-   railMats.forEach((mt, i) => imR.setMatrixAt(i, mt));
-   imR.instanceMatrix.needsUpdate = true; parent.add(imR);
-  }
+
   if (hpbr.valleyMistMat && graphicsQuality !== "low") {
    const mistGeo = new THREE.PlaneGeometry(34, 18);
    mistGeo.rotateX(-Math.PI * 0.5);
@@ -45419,9 +45757,12 @@ function createMasterclass4BiomeHillWorld(parent, startM, endM, chunkCenter) {
   const crw = getZoneRoadWidth(73400);
   const cp = new THREE.Group();
   const lat = crw * 0.5 + 3.2;
-  addSculptedExtrude(cp, arch, "hill_cp_booth", () => makeChamferedRectShape(3.2, 2.8, 0.16), 2.7, hpbr.pagodaWhiteMat, 0, 0, 0, true, true);
-  const cpRoof = new THREE.Mesh(getCachedPitchedTinRoofGeo(arch, 3.6, 3.2, 0.65), M.signalGreen);
-  cpRoof.position.set(0, 2.7, 0); cp.add(cpRoof);
+  addSculptedExtrude(cp, arch, "hill_cp_plinth", () => makeChamferedRectShape(3.6, 3.2, 0.20), 0.22, M.sidewalk, 0, 0, 0, false, true);
+  addSculptedExtrude(cp, arch, "hill_cp_booth", () => makeChamferedRectShape(3.2, 2.8, 0.16), 2.7, hpbr.pagodaWhiteMat, 0, 0.22, 0, true, true);
+  addSculptedExtrude(cp, arch, "hill_cp_win", () => makeChamferedRectShape(0.10, 1.5, 0.03), 1.05, M.windowLight, -1.60, 1.25, 0, false, false);
+  addSculptedExtrude(cp, arch, "hill_cp_awn", () => makeChamferedRectShape(0.55, 1.8, 0.06), 0.10, M.signalGreen, -1.85, 2.35, 0, false, true);
+  const cpRoof = new THREE.Mesh(getCachedPitchedTinRoofGeo(arch, 3.8, 3.4, 0.72), M.signalGreen);
+  cpRoof.position.set(0, 2.92, 0); cp.add(cpRoof);
   // Boom barrier pole
   addCylinder(cp, 0.12, 1.2, M.yellow, -1.8, 0.6, 0);
   const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 5.2, 8), M.trainRed);
@@ -45522,6 +45863,7 @@ function createMasterclass4BiomeHillWorld(parent, startM, endM, chunkCenter) {
    for (const side of [-1, 1]) {
     const cul = new THREE.Group();
     addSculptedExtrude(cul, arch, "hill_culvert_rail", () => makeChamferedRectShape(0.32, 9.5, 0.06), 0.72, M.white, 0, 0, 0, true, true);
+    addSculptedExtrude(cul, arch, "hill_culvert_cap", () => makeChamferedRectShape(0.42, 9.7, 0.08), 0.12, M.flyoverConcrete, 0, 0.72, 0, false, true);
     for (const pz of [-4.2, 0, 4.2]) {
      addCylinder(cul, 0.18, 0.98, M.black, 0, 0.49, pz);
     }
@@ -45743,7 +46085,16 @@ function createHillSignatureLandmarksAndBiomes(parent, startM, endM, chunkCenter
    const jhumCols = [hpbr.lateriteRockMat, M.hillGrass, M.bambooGreen, hpbr.thatchRoofMat];
    for (let tier = 0; tier < 4; tier++) {
     const rad = 11.5 - tier * 2.1;
-    const step = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.92, rad, 1.15, 16, 1, false, -Math.PI * 0.45, Math.PI * 0.9), jhumCols[tier % jhumCols.length]);
+    const tGeo = new THREE.CylinderGeometry(rad * 0.92, rad, 1.15, 22, 2, false, -Math.PI * 0.48, Math.PI * 0.96);
+    const tp = tGeo.attributes.position;
+    for (let vi = 0; vi < tp.count; vi++) {
+     const vx = tp.getX(vi), vy = tp.getY(vi), vz = tp.getZ(vi);
+     const ang = Math.atan2(vz, vx);
+     const undul = 1.0 + Math.sin(ang * 3.0 + tier * 1.4) * 0.14 + Math.cos(ang * 5.0 - tier) * 0.07;
+     tp.setXYZ(vi, vx * undul, vy + Math.sin(ang * 4.0 + tier) * 0.12, vz * undul);
+    }
+    tGeo.computeVertexNormals();
+    const step = new THREE.Mesh(tGeo, jhumCols[tier % jhumCols.length]);
     step.position.set(0, tier * 1.1, 0);
     step.receiveShadow = true;
     jhum.add(step);
@@ -45859,6 +46210,278 @@ function createHillSignatureLandmarksAndBiomes(parent, startM, endM, chunkCenter
  }
 }
 registerChunkBuilder(createHillSignatureLandmarksAndBiomes);
+
+function createHillMasterclassTouristSpots(parent, startM, endM, chunkCenter) {
+ const hpbr = ensureUltraHillPBRTextures();
+ const arch = ensureArchitectureAssets();
+
+ // A. Kaptai Lake Picnic Island Pagoda & Speedboat Jetty (58,800m)
+ if (58800 >= startM && 58800 < endM) {
+  const f = getRoadFrame(58800);
+  const rw = getZoneRoadWidth(58800);
+  const lz = f.z - chunkCenter;
+  const lakeY = f.y - 3.10;
+  const isl = new THREE.Group();
+  const mound = new THREE.Mesh(hpbr.hillockGeo || sphereGeo, M.hillGrass);
+  mound.scale.set(16, 4.8, 14); mound.position.set(0, -0.6, 0); isl.add(mound);
+  addCylinder(isl, 4.2, 1.0, hpbr.pagodaWhiteMat, 0, 4.2, 0);
+  const islSpire = new THREE.Mesh(new THREE.ConeGeometry(2.2, 5.4, 12), hpbr.pagodaGoldMat);
+  islSpire.position.set(0, 7.4, 0); isl.add(islSpire);
+  // Floating timber water-taxi jetty + moored speedboat
+  addSculptedExtrude(isl, arch, "isl_jetty", () => makeChamferedRectShape(3.2, 10.5, 0.2), 0.22, M.wood, 12.5, 0.35, 0, true, true);
+  if (window._kaptaiSampanGeo) {
+   const sb = new THREE.Mesh(window._kaptaiSampanGeo, M.white);
+   sb.position.set(16.5, 0.1, 2.0); isl.add(sb);
+  }
+  isl.position.set(f.cx - f.rightX * (rw * 0.5 + 42), lakeY, lz - f.rightZ * (rw * 0.5 + 42));
+  isl.rotation.y = f.angle;
+  parent.add(isl);
+  if (typeof createBengaliRoadsideBoard === "function") {
+   createBengaliRoadsideBoard(parent, 58760, chunkCenter, "কাপ্তাই লেক আইল্যান্ড ও পিকনিক জেটি", -1);
+  }
+ }
+
+ // B. Shuvolong-Style 3-Tier Grand Cliff Waterfall & View Balcony (75,200m)
+ if (75200 >= startM && 75200 < endM) {
+  const f = getRoadFrame(75200);
+  const rw = getZoneRoadWidth(75200);
+  const lz = f.z - chunkCenter;
+  const wf = new THREE.Group();
+  for (let tier = 0; tier < 3; tier++) {
+   const yBase = tier * 7.8;
+   const zStep = -tier * 2.4;
+   const ledge = new THREE.Mesh(hpbr.cliffButtressGeo || hpbr.boulderGeo, hpbr.lateriteRockMat);
+   ledge.scale.set(2.2 - tier * 0.25, 1.3, 1.4);
+   ledge.position.set(0, yBase + 2.2, zStep - 2.2);
+   wf.add(ledge);
+   if (hpbr.waterfallRibbonGeo && hpbr.waterfallSheetMat) {
+    const sheet = new THREE.Mesh(hpbr.waterfallRibbonGeo, hpbr.waterfallSheetMat);
+    sheet.scale.set(2.4 - tier * 0.3, 0.68, 1.0);
+    sheet.position.set(0, yBase + 4.4, zStep + 0.5);
+    wf.add(sheet);
+   }
+  }
+  if (hpbr.foamSplashGeo && hpbr.waterfallFoamMat) {
+   const poolFoam = new THREE.Mesh(hpbr.foamSplashGeo, hpbr.waterfallFoamMat);
+   poolFoam.scale.set(1.8, 1.0, 1.8); poolFoam.position.set(0, 0.25, 2.4); wf.add(poolFoam);
+  }
+  const plunge = new THREE.Mesh(new THREE.CircleGeometry(7.5, 20), hpbr.kaptaiLakeMat || M.lake);
+  plunge.rotation.x = -Math.PI * 0.5; plunge.position.set(0, 0.12, 3.2); wf.add(plunge);
+  wf.position.set(f.cx + f.rightX * (rw * 0.5 + 14), f.y - 0.3, lz + f.rightZ * (rw * 0.5 + 14));
+  wf.rotation.y = f.angle - Math.PI * 0.5;
+  parent.add(wf);
+  if (typeof createBengaliRoadsideBoard === "function") {
+   createBengaliRoadsideBoard(parent, 75160, chunkCenter, "শুভলং গিরি ঝরনা ও ভিউপয়েন্ট", 1);
+  }
+ }
+
+ // C. Polwel Park & Love-Point Lakeside Arch + Eco-Resort Cottages (77,800m)
+ if (77800 >= startM && 77800 < endM) {
+  const f = getRoadFrame(77800);
+  const rw = getZoneRoadWidth(77800);
+  const lz = f.z - chunkCenter;
+  const pol = new THREE.Group();
+  addSculptedExtrude(pol, arch, "polwel_deck", () => makeChamferedRectShape(16, 8.5, 0.8), 0.35, M.wood, 0, 0.2, 0, true, true);
+  if (!window._polwelArchGeo) {
+   const aPts = [
+    new THREE.Vector3(-3.2, 0.4, 0), new THREE.Vector3(-3.6, 3.6, 0),
+    new THREE.Vector3(0, 5.4, 0), new THREE.Vector3(3.6, 3.6, 0),
+    new THREE.Vector3(3.2, 0.4, 0)
+   ];
+   window._polwelArchGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(aPts), 24, 0.24, 8, false);
+   protectedGeos.add(window._polwelArchGeo);
+  }
+  const loveArch = new THREE.Mesh(window._polwelArchGeo, M.trainRed);
+  loveArch.position.set(0, 0.3, -2.5); pol.add(loveArch);
+  for (const gx of [-5.2, 5.2]) {
+   addCylinder(pol, 0.12, 3.2, hpbr.bambooCulmMat, gx, 1.8, 1.5);
+   const umb = new THREE.Mesh(new THREE.ConeGeometry(2.4, 1.3, 10), hpbr.thatchRoofMat);
+   umb.position.set(gx, 3.8, 1.5); pol.add(umb);
+  }
+  pol.position.set(f.cx - f.rightX * (rw * 0.5 + 16), f.y - 1.2, lz - f.rightZ * (rw * 0.5 + 16));
+  pol.rotation.y = f.angle;
+  parent.add(pol);
+  if (typeof createBengaliRoadsideBoard === "function") {
+   createBengaliRoadsideBoard(parent, 77760, chunkCenter, "পলওয়েল পার্ক ও লাভ-পয়েন্ট • রাঙামাটি", -1);
+  }
+ }
+
+ // D. Rangamati Hanging Bridge Promenade, Welcome Arch & Pontoon Ghat (83,500m)
+ if (83500 >= startM && 83500 < endM) {
+  const f = getRoadFrame(83500);
+  const rw = getZoneRoadWidth(83500);
+  const lz = f.z - chunkCenter;
+  const prom = new THREE.Group();
+  addSculptedExtrude(prom, arch, "hb_prom_deck", () => makeChamferedRectShape(14, 7.5, 0.6), 0.35, M.sidewalk, 0, 0.1, 0, true, true);
+  for (const px of [-3.2, 3.2]) {
+   addCylinder(prom, 0.24, 4.6, M.trainRed, px, 2.4, 0);
+  }
+  const gateRoof = new THREE.Mesh(new THREE.ConeGeometry(5.2, 1.8, 8), hpbr.pagodaGoldMat);
+  gateRoof.position.set(0, 5.4, 0); prom.add(gateRoof);
+  prom.position.set(f.cx - f.rightX * (rw * 0.5 + 12), f.y - 0.5, lz - f.rightZ * (rw * 0.5 + 12));
+  prom.rotation.y = f.angle + Math.PI * 0.5;
+  parent.add(prom);
+ }
+
+ // E. Sajek / Chimbuk Cloud Resort Geodesic Eco-Domes, Helipad & Bonfire Amphitheatre (109,050m)
+ if (109050 >= startM && 109050 < endM) {
+  const f = getRoadFrame(109050);
+  const rw = getZoneRoadWidth(109050);
+  const lz = f.z - chunkCenter;
+  const resort = new THREE.Group();
+  // Circular Helipad with H-marking
+  const heliPad = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.5, 0.35, 24), M.flyoverConcrete);
+  heliPad.position.set(-14, 0.2, 0); resort.add(heliPad);
+  const hRing = new THREE.Mesh(new THREE.RingGeometry(5.6, 6.2, 24), M.yellow);
+  hRing.rotation.x = -Math.PI * 0.5; hRing.position.set(-14, 0.40, 0); resort.add(hRing);
+  // 3 Geodesic / Bamboo Eco-Dome Resort Cottages on raised stilts (zero BoxGeometry)
+  for (let d = 0; d < 3; d++) {
+   const dx = (d - 1) * 9.5 + 6.0;
+   const dz = (d % 2 === 0 ? -4.5 : 4.5);
+   addCylinder(resort, 3.6, 0.35, M.wood, dx, 1.8, dz);
+   for (let s = 0; s < 4; s++) {
+    const ang = (s / 4) * Math.PI * 2;
+    addCylinder(resort, 0.12, 2.0, hpbr.bambooCulmMat, dx + Math.cos(ang) * 2.8, 0.9, dz + Math.sin(ang) * 2.8);
+   }
+   const dome = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), d === 1 ? M.white : hpbr.bambooBeraMat);
+   dome.position.set(dx, 1.95, dz); resort.add(dome);
+   const cap = new THREE.Mesh(new THREE.ConeGeometry(3.7, 1.4, 12), hpbr.thatchRoofMat);
+   cap.position.set(dx, 4.9, dz); resort.add(cap);
+  }
+  // Stone bonfire ring
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.8, 0.28, 8, 16), hpbr.lateriteRockMat);
+  ring.rotation.x = Math.PI * 0.5; ring.position.set(6, 0.25, 0); resort.add(ring);
+  if (hpbr.bonfireGeo && hpbr.bonfireMat) {
+   const fire = new THREE.Mesh(hpbr.bonfireGeo, hpbr.bonfireMat);
+   fire.scale.setScalar(1.8); fire.position.set(6, 0.3, 0); resort.add(fire);
+  }
+  resort.position.set(f.cx + f.rightX * (rw * 0.5 + 22), f.y + 1.8, lz + f.rightZ * (rw * 0.5 + 22));
+  resort.rotation.y = f.angle;
+  parent.add(resort);
+ }
+}
+registerChunkBuilder(createHillMasterclassTouristSpots);
+
+function createHillLivingWildlifeAndVillagers(parent, startM, endM, chunkCenter) {
+ const hpbr = ensureUltraHillPBRTextures();
+ const isHillZ = (z) => (z === "kaptai" || z === "ghagra_sitapahar" || z === "rangamati" || z === "chunati");
+ if (!isAnyZoneInSpan(startM, endM, isHillZ)) return;
+
+ // A. Maya Deer (মায়া হরিণ) grazing in Chunati & Kaptai forest edges (zero BoxGeometry)
+ const midM = (startM + endM) * 0.5;
+ const env = resolveEnvironmentAt(midM);
+ if ((env.zoneId === "chunati" || env.zoneId === "kaptai") && Math.floor(startM / 336) !== Math.floor(endM / 336)) {
+  const f = getRoadFrame(midM);
+  const rw = getZoneRoadWidth(midM);
+  const side = (Math.floor(startM / 336) % 2 === 0) ? 1 : -1;
+  for (let d = 0; d < 2; d++) {
+   const dOff = rw * 0.5 + 8.5 + d * 3.2;
+   const wx = f.cx + f.rightX * (side * dOff);
+   const lz = (f.z - chunkCenter) + f.rightZ * (side * dOff);
+   if (!isClearOfRoadCorridor(wx, chunkCenter + lz, 3.5)) continue;
+   const groundY = f.y + getContinuousTerrainOffset(wx, chunkCenter + lz, midM, side, dOff, rw, env);
+   if (env.weights.lake > 0.4 && side === -1 && groundY < f.y - 2.5) continue;
+   const deer = new THREE.Group();
+   const body = new THREE.Mesh(sphereGeo, M.amber);
+   body.scale.set(0.36, 0.34, 0.72); body.position.set(0, 0.78, 0); deer.add(body);
+   for (const lx of [-0.18, 0.18]) {
+    for (const lzL of [-0.42, 0.42]) {
+     addCylinder(deer, 0.04, 0.72, M.trunk, lx, 0.36, lzL);
+    }
+   }
+   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.52, 8), M.amber);
+   neck.rotation.x = 0.45; neck.position.set(0, 1.05, 0.52); deer.add(neck);
+   const head = new THREE.Mesh(sphereGeo, M.amber);
+   head.scale.set(0.14, 0.13, 0.22); head.position.set(0, 1.28, 0.72); deer.add(head);
+   if (d === 0) {
+    for (const ax of [-0.08, 0.08]) {
+     const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.025, 0.34, 5), M.white);
+     ant.rotation.z = ax * 3.2; ant.position.set(ax, 1.48, 0.68); deer.add(ant);
+    }
+   }
+   deer.position.set(wx, groundY, lz);
+   deer.rotation.y = f.angle + (d === 0 ? 0.6 : -0.9);
+   parent.add(deer);
+  }
+ }
+
+ // B. Hill Monkeys (বানর) perched on guardrails & rocks in Ghagra-Sitapahar & Chunati
+ if ((env.zoneId === "ghagra_sitapahar" || env.zoneId === "chunati") && Math.floor(startM / 448) !== Math.floor(endM / 448)) {
+  const mf = getRoadFrame(midM);
+  const mrw = getZoneRoadWidth(midM);
+  const mlz = mf.z - chunkCenter;
+  const side = (env.zoneId === "ghagra_sitapahar") ? -1 : 1;
+  const monkey = new THREE.Group();
+  const torso = new THREE.Mesh(sphereGeo, M.trunk);
+  torso.scale.set(0.16, 0.24, 0.15); torso.position.set(0, 0.24, 0); monkey.add(torso);
+  const mHead = new THREE.Mesh(sphereGeo, M.amber);
+  mHead.scale.setScalar(0.12); mHead.position.set(0, 0.50, 0.05); monkey.add(mHead);
+  if (!window._monkeyTailGeo) {
+   const tCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.12, -0.1), new THREE.Vector3(0, 0.35, -0.35), new THREE.Vector3(0.08, 0.55, -0.25)]);
+   window._monkeyTailGeo = new THREE.TubeGeometry(tCurve, 8, 0.025, 5, false);
+   protectedGeos.add(window._monkeyTailGeo);
+  }
+  monkey.add(new THREE.Mesh(window._monkeyTailGeo, M.trunk));
+  monkey.position.set(mf.cx + mf.rightX * (side * (mrw * 0.5 + 1.05)), mf.y + 0.68, mlz + mf.rightZ * (side * (mrw * 0.5 + 1.05)));
+  monkey.rotation.y = mf.angle;
+  parent.add(monkey);
+ }
+
+ // C. Hill Villagers carrying Bamboo Thuring Baskets (থুরং কাঁধে গ্রামবাসী) in Rangamati & Kaptai
+ if ((env.zoneId === "rangamati" || env.zoneId === "kaptai") && Math.floor(startM / 392) !== Math.floor(endM / 392)) {
+  const vf = getRoadFrame(midM + 24);
+  const vrw = getZoneRoadWidth(midM + 24);
+  const vlz = vf.z - chunkCenter;
+  const vil = new THREE.Group();
+  addCylinder(vil, 0.16, 0.95, M.trainRed, 0, 0.68, 0);
+  addCylinder(vil, 0.13, 0.45, M.white, 0, 1.32, 0);
+  const vHead = new THREE.Mesh(sphereGeo, M.amber);
+  vHead.scale.setScalar(0.15); vHead.position.set(0, 1.66, 0); vil.add(vHead);
+  const basket = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.55, 10), hpbr.bambooBeraMat);
+  basket.rotation.x = Math.PI; basket.position.set(0, 1.25, -0.24); vil.add(basket);
+  vil.position.set(vf.cx + vf.rightX * (vrw * 0.5 + 1.6), vf.y, vlz + vf.rightZ * (vrw * 0.5 + 1.6));
+  vil.rotation.y = vf.angle;
+  parent.add(vil);
+ }
+
+ // D. Soaring Hill Eagles (পাহাড়ি চিল) circling above valleys
+ if (hpbr.gullGeo && Math.floor(startM / 300) !== Math.floor(endM / 300)) {
+  const ef = getRoadFrame(midM);
+  for (let b = 0; b < 2; b++) {
+   const bird = new THREE.Mesh(hpbr.gullGeo, M.trunk);
+   bird.scale.setScalar(3.0);
+   bird.position.set(ef.cx + (b - 0.5) * 18, ef.y + 24 + b * 6, (ef.z - chunkCenter) - 14);
+   bird.rotation.y = ef.angle + b * 1.1;
+   parent.add(bird);
+  }
+ }
+
+ // E. Mountain Causeway Water Crossings (67,200m, 74,100m, 81,400m)
+ for (const cwM of [67200, 74100, 81400]) {
+  if (cwM >= startM && cwM < endM) {
+   const cf = getRoadFrame(cwM);
+   const crw = getZoneRoadWidth(cwM);
+   const clz = cf.z - chunkCenter;
+   const cw = new THREE.Group();
+   const flow = new THREE.Mesh(new THREE.PlaneGeometry(crw + 2.4, 5.2), hpbr.waterfallSheetMat || M.lake);
+   flow.rotation.x = -Math.PI * 0.5;
+   flow.position.set(0, 0.045, 0);
+   cw.add(flow);
+   if (hpbr.foamSplashGeo && hpbr.waterfallFoamMat) {
+    const fStrip = new THREE.Mesh(hpbr.foamSplashGeo, hpbr.waterfallFoamMat);
+    fStrip.scale.set(0.65, 1.0, 0.85);
+    fStrip.position.set(-(crw * 0.5 + 1.2), 0.06, 0);
+    cw.add(fStrip);
+   }
+   cw.position.set(cf.cx, cf.y, clz);
+   cw.rotation.y = cf.angle;
+   parent.add(cw);
+  }
+ }
+}
+registerChunkBuilder(createHillLivingWildlifeAndVillagers);
+
+
 
 
 /* =========================================================================
