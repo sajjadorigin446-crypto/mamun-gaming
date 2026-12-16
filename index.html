@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -2620,16 +2621,22 @@ function projectToBranch(branch,wx,wz,hintM){
  return{m:bestM,rawM,roadOffset:offset,angle:ang,pos:p};
 }
 
+const _roadFrameCache=new Map();
 function getRoadFrame(meters){
+ const cached=_roadFrameCache.get(meters);
+ if(cached!==undefined)return cached;
  const wz=-meters;
  const cx=getRoadCenterX(wz);
  const angle=getRoadTangentAngle(wz);
  const y=getBaseRoadY(meters);
- return{
+ const res={
   cx,y,z:wz,angle,
   rightX:Math.cos(angle),
   rightZ:-Math.sin(angle)
  };
+ if(_roadFrameCache.size>=512)_roadFrameCache.clear();
+ _roadFrameCache.set(meters,res);
+ return res;
 }
 
 function projectToHighway(wx,wz,hintM){
@@ -2661,52 +2668,67 @@ function projectToHighway(wx,wz,hintM){
 }
 
 function isClearOfRoadCorridor(worldX,worldZ,minClearance){
+ const minM=Math.max(0,-(worldZ+60));
+ const maxM=Math.max(0,-(worldZ-60));
+ const hasLoops=(maxM>=16100&&minM<=21050&&typeof DRIVABLE_FLYOVER_LOOPS!=="undefined");
+ const activeLoops=hasLoops?DRIVABLE_FLYOVER_LOOPS.filter(lp=>maxM>=lp.mStart-20&&minM<=lp.mEnd+20):null;
+ const activeFly=(typeof flyovers!=="undefined")?flyovers.filter(fz=>maxM>=fz.startM-25&&minM<=fz.endM+25):null;
+ const activeBranches=BRANCH_ROUTES.filter(br=>maxM>=br.entryM-20&&minM<=br.exitM+20);
+ const checkExp=(maxM>=7680&&minM<=11120);
  for(let dz=-60;dz<=60;dz+=5){
   const checkZ=worldZ+dz;
   const checkM=Math.max(0,-checkZ);
   const rcx=getRoadCenterX(checkZ);
-  const rw=getZoneRoadWidth(checkM)*0.5;
-  const d=Math.hypot(worldX-rcx,dz);
-  if(d<rw+minClearance)return false;
-  if(checkM>=7680&&checkM<=11120){
+  const rw=getZoneRoadWidth(checkM)*0.5+minClearance;
+  const dx0=worldX-rcx;
+  if(dx0*dx0+dz*dz<rw*rw)return false;
+  if(checkExp&&checkM>=7680&&checkM<=11120){
    const ef=getRoadFrame(checkM);
    const erw=getZoneRoadWidth(checkM);
    const elat=getExpresswayLateralCenter(checkM,erw);
-   const ex=ef.cx+ef.rightX*elat;
-   const ez=ef.z+ef.rightZ*elat;
-   if(Math.hypot(worldX-ex,worldZ-ez)<5.4+minClearance)return false;
+   const ex=ef.cx+ef.rightX*elat-worldX;
+   const ez=ef.z+ef.rightZ*elat-worldZ;
+   const er=5.4+minClearance;
+   if(ex*ex+ez*ez<er*er)return false;
   }
-  if(checkM>=12180&&checkM<=17120&&typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"){
-   for(const lp of DRIVABLE_FLYOVER_LOOPS){
+  if(activeLoops&&activeLoops.length){
+   for(let i=0;i<activeLoops.length;i++){
+    const lp=activeLoops[i];
     if(checkM>=lp.mStart-20&&checkM<=lp.mEnd+20){
      const lt=THREE.MathUtils.clamp((checkM-lp.mStart)/Math.max(1,lp.mEnd-lp.mStart),0,1);
      const lf=getRoadFrame(checkM);
      const llat=lp.latFn(lt);
-     const lx=lf.cx+lf.rightX*llat;
-     const lz=lf.z+lf.rightZ*llat;
-     if(Math.hypot(worldX-lx,worldZ-lz)<(lp.width*0.5+1.2)+minClearance)return false;
+     const lx=lf.cx+lf.rightX*llat-worldX;
+     const lz=lf.z+lf.rightZ*llat-worldZ;
+     const lr=(lp.width*0.5+1.2)+minClearance;
+     if(lx*lx+lz*lz<lr*lr)return false;
     }
    }
   }
-  if(typeof flyovers!=="undefined"){
-   for(const fz of flyovers){
+  if(activeFly&&activeFly.length){
+   for(let i=0;i<activeFly.length;i++){
+    const fz=activeFly[i];
     if(checkM>=fz.startM-25&&checkM<=fz.endM+25){
      const ff=getRoadFrame(checkM);
-     const flyHw=(fz.width||13.4)*0.5+2.0;
-     if(Math.hypot(worldX-ff.cx,worldZ-ff.z)<flyHw+minClearance)return false;
+     const flyHw=(fz.width||13.4)*0.5+2.0+minClearance;
+     const fx=worldX-ff.cx,fzd=worldZ-ff.z;
+     if(fx*fx+fzd*fzd<flyHw*flyHw)return false;
     }
    }
   }
- for(const br of BRANCH_ROUTES){
-   if(checkM>=br.entryM-20&&checkM<=br.exitM+20){
-    const bf=getRoadFrame(checkM);
-    const lat=getBranchLateralOffset(br,checkM);
-    const bx=bf.cx+bf.rightX*lat;
-    const bz=bf.z+bf.rightZ*lat;
-    const tE=THREE.MathUtils.clamp((checkM-br.entryM)/75,0,1);
-    const tX=THREE.MathUtils.clamp((br.exitM-checkM)/75,0,1);
-    const brHw=5.6+2.4*(1-Math.min(tE,tX))+1.2;
-    if(Math.hypot(worldX-bx,worldZ-bz)<brHw+minClearance)return false;
+  if(activeBranches.length){
+   for(let i=0;i<activeBranches.length;i++){
+    const br=activeBranches[i];
+    if(checkM>=br.entryM-20&&checkM<=br.exitM+20){
+     const bf=getRoadFrame(checkM);
+     const lat=getBranchLateralOffset(br,checkM);
+     const bx=bf.cx+bf.rightX*lat-worldX;
+     const bz=bf.z+bf.rightZ*lat-worldZ;
+     const tE=THREE.MathUtils.clamp((checkM-br.entryM)/75,0,1);
+     const tX=THREE.MathUtils.clamp((br.exitM-checkM)/75,0,1);
+     const brHw=5.6+2.4*(1-Math.min(tE,tX))+1.2+minClearance;
+     if(bx*bx+bz*bz<brHw*brHw)return false;
+    }
    }
   }
  }
@@ -2759,7 +2781,7 @@ function isBillboardPlacementSafe(worldX,worldY,worldZ,halfW,boardTopY,angle,chu
  }
 
  // 4. Drivable Flyover Loops (12180m - 17120m)
- if(centerM>=12140&&centerM<=17160&&typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"){
+ if(centerM>=16100&&centerM<=21050&&typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"){
   for(const lp of DRIVABLE_FLYOVER_LOOPS){
    if(centerM>=lp.mStart-40&&centerM<=lp.mEnd+40){
     const lt=THREE.MathUtils.clamp((centerM-lp.mStart)/Math.max(1,lp.mEnd-lp.mStart),0,1);
@@ -3195,7 +3217,7 @@ let trafficDensity="medium";
 let lightningAlpha=0;
 let nextLightningTime=8;
 let busStopTimers=new WeakMap();
-const QUALITY_DPR_SCALES={low:1.00,medium:1.15,high:1.35,ultra:1.50};
+const QUALITY_DPR_SCALES={low:1.00,medium:1.15,high:1.35,ultra:1.65};
 let perfState={frames:0,accumMs:0,tier:0,cooldown:0,lastFps:60,avgFps:60,frameTimeMs:16.7,maxFrameTimeMs:16.7,spikeCount:0};
 let steering=0;
 let touchSteering=0;
@@ -3730,7 +3752,7 @@ scene.background=new THREE.Color(0x8ec5ea);
 scene.fog=new THREE.FogExp2(0x8ec5ea,0.0);
 
 const camera=new THREE.PerspectiveCamera(
- 70,innerWidth/innerHeight,.65,2200
+ 70,innerWidth/innerHeight,0.85,2200
 );
 
 let renderer=null;
@@ -3744,7 +3766,7 @@ let rendererInitError=null;
 try{
  renderer=new THREE.WebGLRenderer({
   antialias:true,
-  logarithmicDepthBuffer:true,
+  logarithmicDepthBuffer:false,
   powerPreference:"high-performance",
   alpha:false,
   preserveDrawingBuffer:false
@@ -3969,7 +3991,7 @@ function renderOnce(){
    shadowUpdateTick=(shadowUpdateTick+1);
    const shInterval=(graphicsQuality==="ultra")?1:((graphicsQuality==="high")?2:3);
    const movedSq=typeof player!=="undefined"?(Math.pow(player.position.x-(renderOnce._lastShX||0),2)+Math.pow(player.position.z-(renderOnce._lastShZ||0),2)):999;
-   if(movedSq>=2.25||(shadowUpdateTick%shInterval)===0){
+   if(movedSq>=6.25||(shadowUpdateTick%shInterval)===0){
     renderer.shadowMap.needsUpdate=true;
     if(typeof player!=="undefined"){renderOnce._lastShX=player.position.x;renderOnce._lastShZ=player.position.z;}
    }
@@ -3994,7 +4016,7 @@ function renderOnce(){
    const mirrorMod=(graphicsQuality==="low"||graphicsQuality==="medium")?6:4;
    mirrorRenderTick=(mirrorRenderTick+1)%mirrorMod;
    const ang=player.rotation.y;
-   const targetRearFar=graphicsQuality==="low"?85:(graphicsQuality==="medium"?110:(graphicsQuality==="high"?135:165));
+   const targetRearFar=graphicsQuality==="low"?75:(graphicsQuality==="medium"?95:(graphicsQuality==="high"?115:130));
    if(use3DMirror){
     if(mirrorRenderTick===0){
      if(Math.abs(rearCamera.aspect-2.8)>0.01||rearCamera.far!==targetRearFar){
@@ -5061,7 +5083,52 @@ const concreteNormalTex=createConcretePBRMaps();
 const terrainNormalTex=createTerrainNormalMap();
 const glowSpriteTex=createGlowSpriteTexture();
 const waterTexture=createWaterTexture();
+function createViaductAsphaltTexture(){
+ const S=512;
+ const canvas=document.createElement("canvas");
+ canvas.width=S;canvas.height=S;
+ const ctx=canvas.getContext("2d");
+ const img=ctx.createImageData(S,S);
+ const d=img.data;
+ const invS=1/S;
+ for(let y=0;y<S;y++){
+  const v=y*invS;
+  for(let x=0;x<S;x++){
+   const u=x*invS;
+   const idx=(y*S+x)*4;
+   const macro=_toroidalFBM(u,v,4,3);
+   const meso=_toroidalFBM(u+0.23,v+0.41,20,2);
+   const grain=_toroidalHash(x,y,S);
+   // 2-lane proportional tire-wear tracks (u=0..1 across full deck)
+   const tireCenters=[0.22,0.34,0.66,0.78];
+   let tireWear=0;
+   for(let ti=0;ti<tireCenters.length;ti++){
+    const du=(u-tireCenters[ti])/0.045;
+    tireWear+=Math.exp(-du*du);
+   }
+   tireWear=Math.min(1.0,tireWear);
+   const stoneMask=grain>0.91?(grain-0.91)*150:(grain<0.07?-(0.07-grain)*110:0);
+   const base=86+(macro-0.5)*14+(meso-0.5)*11+(grain-0.5)*7+stoneMask*0.55-tireWear*18.0;
+   d[idx]=Math.max(28,Math.min(135,Math.round(base-1)));
+   d[idx+1]=Math.max(30,Math.min(137,Math.round(base)));
+   d[idx+2]=Math.max(34,Math.min(142,Math.round(base+4)));
+   d[idx+3]=255;
+  }
+ }
+ ctx.putImageData(img,0,0);
+ const tex=new THREE.CanvasTexture(canvas);
+ tex.colorSpace=THREE.SRGBColorSpace;
+ tex.wrapS=THREE.RepeatWrapping;
+ tex.wrapT=THREE.RepeatWrapping;
+ tex.minFilter=THREE.LinearMipmapLinearFilter;
+ tex.magFilter=THREE.LinearFilter;
+ tex.generateMipmaps=true;
+ tex.anisotropy=getMaxAniso();
+ tex.needsUpdate=true;
+ return tex;
+}
 const roadTexture=createRoadTexture();
+const viaductAsphaltTex=createViaductAsphaltTexture();
 const bTex1=createBuildingTexture("#94897a","#6e6355");
 const bTex2=createBuildingTexture("#a89b85","#7a6f5d");
 const bTex3=createBuildingTexture("#72797c","#4f5558");
@@ -5121,7 +5188,7 @@ const M={
  shoulderVertexMat:new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:0.95,metalness:0.0,map:createOrganicTerrainTexture("#6d6253","#544b3f"),normalMap:terrainNormalTex,normalScale:new THREE.Vector2(0.45,0.45)}),
  asphaltPatchMat:new THREE.MeshStandardMaterial({color:0x1b1e23,roughness:0.93,metalness:0.02,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}),
  wetRoad:new THREE.MeshPhysicalMaterial({color:0x5b636e,roughness:0.16,metalness:0.12,clearcoat:0.80,clearcoatRoughness:0.14,map:roadTexture,roughnessMap:roadPBR.roughTex,normalMap:roadPBR.normTex,normalScale:new THREE.Vector2(0.20,0.20),envMapIntensity:1.38}),
- flyoverAsphalt:new THREE.MeshStandardMaterial({color:0x848a94,roughness:0.84,metalness:0.04,map:roadTexture,roughnessMap:roadPBR.roughTex,normalMap:roadPBR.normTex,normalScale:new THREE.Vector2(0.32,0.32)}),
+ flyoverAsphalt:new THREE.MeshStandardMaterial({color:0x949aa4,roughness:0.82,metalness:0.04,map:viaductAsphaltTex,roughnessMap:roadPBR.roughTex,normalMap:roadPBR.normTex,normalScale:new THREE.Vector2(0.36,0.36)}),
  flyoverConcrete:new THREE.MeshStandardMaterial({color:0x76726a,roughness:0.90,metalness:0.02,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.35,0.35)}),
  flyoverPillar:new THREE.MeshStandardMaterial({color:0x605c54,roughness:0.92,metalness:0.02,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.35,0.35)}),
  sidewalk:new THREE.MeshStandardMaterial({color:0x8e8a80,roughness:0.89,metalness:0.02,normalMap:concreteNormalTex,normalScale:new THREE.Vector2(0.32,0.32)}),
@@ -8665,7 +8732,7 @@ function createPoliceCheckpoint3D(cp,parent,chunkCenter){
  const worldZ=-cp.meters;
  const roadX=getRoadCenterX(worldZ);
  const roadAngle=getRoadTangentAngle(worldZ);
- const baseY=getBaseRoadY(cp.meters);
+ const _cpDeckY=getFlyoverDeckY(cp.meters);const baseY=getBaseRoadY(cp.meters)+(_cpDeckY>0.5?_cpDeckY:0);
 
  const arch=ensureArchitectureAssets();
  if(typeof ensureSculptedTrafficAssets==="function")ensureSculptedTrafficAssets();
@@ -9381,9 +9448,9 @@ function buildProfiledViaductRibbon(parent, samples, width, deckMat, opts={}){
   const {cx,y,lz,rx,rz}=s;
   const vCoord=(s.v!==undefined)?s.v:i*1.2;
 
-  // 1. Driving Deck Surface
+  // 1. Driving Deck Surface (single 0..1 U mapping so tire tracks align cleanly)
   deckPos.push(cx-rx*njToe,y,lz-rz*njToe, cx+rx*njToe,y,lz+rz*njToe);
-  deckUv.push(0,vCoord, 2,vCoord);
+  deckUv.push(0,vCoord, 1,vCoord);
 
   // 2. Trapezoidal Box-Girder + Cantilever Wings (8-point cross section)
   const wingUnderY=y-wingThick;
@@ -9431,16 +9498,17 @@ function buildProfiledViaductRibbon(parent, samples, width, deckMat, opts={}){
    cx+rx*(railCenter-0.05),y+railY+0.08,lz+rz*(railCenter-0.05)
   );
 
-  // 5. Double Yellow Center Line & White Edge Lines
+  // 5. Center Line (Double Yellow for 2-way flyover, Dashed White for 1-way loop) & Edge Lines (open at Y-mouth)
   const dy=y+0.028;
+  const isOneWay=Boolean(opts.isOneWayRamp);
   cLinePos.push(
    cx-rx*0.22,dy,lz-rz*0.22, cx-rx*0.06,dy,lz-rz*0.06,
    cx+rx*0.06,dy,lz+rz*0.06, cx+rx*0.22,dy,lz+rz*0.22
   );
   const edgeOff=njToe-0.22;
   eLinePos.push(
-   cx-rx*(edgeOff+0.12),dy,lz-rz*(edgeOff+0.12), cx-rx*(edgeOff-0.12),dy,lz-rz*(edgeOff-0.12),
-   cx+rx*(edgeOff-0.12),dy,lz+rz*(edgeOff-0.12), cx+rx*(edgeOff+0.12),dy,lz+rz*(edgeOff+0.12)
+   cx-rx*(edgeOff+0.11),dy,lz-rz*(edgeOff+0.11), cx-rx*(edgeOff-0.11),dy,lz-rz*(edgeOff-0.11),
+   cx+rx*(edgeOff-0.11),dy,lz+rz*(edgeOff-0.11), cx+rx*(edgeOff+0.11),dy,lz+rz*(edgeOff+0.11)
   );
 
   if(i<samples.length-1){
@@ -9478,8 +9546,21 @@ function buildProfiledViaductRibbon(parent, samples, width, deckMat, opts={}){
      b4+3,b4+0,b4+7, b4+0,b4+4,b4+7
     );
    }
-   cLineIdx.push(b4+0,b4+1,b4+4, b4+1,b4+5,b4+4, b4+2,b4+3,b4+6, b4+3,b4+7,b4+6);
-   eLineIdx.push(b4+0,b4+1,b4+4, b4+1,b4+5,b4+4, b4+2,b4+3,b4+6, b4+3,b4+7,b4+6);
+   if(!isOneWay){
+    cLineIdx.push(b4+0,b4+1,b4+4, b4+1,b4+5,b4+4, b4+2,b4+3,b4+6, b4+3,b4+7,b4+6);
+   }else{
+    // 1-way ramp: crisp dashed white center lane divider (skip inside Y-bifurcation mouth)
+    const dashPhase=((s.v||0)*9.0)%7.5;
+    if(dashPhase<3.2&&!s.noLWall&&!s.noRWall){
+     cLineIdx.push(b4+1,b4+2,b4+5, b4+2,b4+6,b4+5);
+    }
+   }
+   if(!s.noLWall&&!sNext.noLWall){
+    eLineIdx.push(b4+0,b4+1,b4+4, b4+1,b4+5,b4+4);
+   }
+   if(!s.noRWall&&!sNext.noRWall){
+    eLineIdx.push(b4+2,b4+3,b4+6, b4+3,b4+7,b4+6);
+   }
   }
  }
 
@@ -9502,7 +9583,7 @@ function buildProfiledViaductRibbon(parent, samples, width, deckMat, opts={}){
  mk(rWallPos,rWallIdx,M.flyoverConcrete,null,false,true).userData.roadSurfaceRole="flyover_struct";
  mk(lRailPos,lRailIdx,M.steel,null,false,false).userData.roadSurfaceRole="flyover_struct";
  mk(rRailPos,rRailIdx,M.steel,null,false,false).userData.roadSurfaceRole="flyover_struct";
- mk(cLinePos,cLineIdx,M.yellow).userData.roadSurfaceRole="flyover_marking";
+ if(cLineIdx.length>0)mk(cLinePos,cLineIdx,opts.isOneWayRamp?M.line:M.yellow).userData.roadSurfaceRole="flyover_marking";
  mk(eLinePos,eLineIdx,M.line).userData.roadSurfaceRole="flyover_marking";
 
  // Steel rail stanchion posts every ~3 samples
@@ -9536,8 +9617,8 @@ function buildContinuousFlyoverStrip(startM,endM,chunkCenter,steps,deckMat){
   let noLWall=false,noRWall=false;
   if(typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"){
    for(const lp of DRIVABLE_FLYOVER_LOOPS){
-    const inFwd=(m>=lp.mStart-4&&m<=lp.mStart+52);
-    const inRev=(lp.rejoinFlyover&&m>=lp.mEnd-52&&m<=lp.mEnd+4);
+    const inFwd=(m>=lp.mStart-4&&m<=lp.mStart+62);
+    const inRev=(lp.rejoinFlyover&&m>=lp.mEnd-62&&m<=lp.mEnd+4);
     if(inFwd||inRev){
      const l0=lp.latFn(inRev?1:0);
      if(l0<0)noLWall=true;
@@ -9548,7 +9629,7 @@ function buildContinuousFlyoverStrip(startM,endM,chunkCenter,steps,deckMat){
   samples.push({
    cx,y:deckY,lz:worldZ-chunkCenter,
    rx:Math.cos(ang),rz:-Math.sin(ang),
-   v:(m-startM)*0.26,
+   v:m*0.11,
    noLWall,noRWall
   });
  }
@@ -14433,7 +14514,7 @@ function updateWorld(){
      if(ps.meters>=startM&&ps.meters<endM)createPetrolStation3D(ps,grp,chunkCenter);
     }
    }catch(e){console.warn("Landmark populate recovered:",i,e);}
-   finalizeChunkOptimization(grp,i);
+   if(!grp.userData._ultraPending)finalizeChunkOptimization(grp,i);
    if(typeof CHUNK_OWNERSHIP_REGISTRY!=="undefined"&&typeof CHUNK_OWNERSHIP_REGISTRY.markPopulated==="function"){
     CHUNK_OWNERSHIP_REGISTRY.markPopulated(i,grp);
    }
@@ -14481,8 +14562,8 @@ function updatePedestrians(dt){
   }
   ped.group.visible=true;
 
-  const distToPlayer=Math.hypot(px-player.position.x,pz-player.position.z);
-  const playerThreat=distToPlayer<14&&Math.abs(speed)>10&&!onFlyover&&!onExpresswayViaduct&&!(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp);
+  const dxP=px-player.position.x,dzP=pz-player.position.z;
+  const playerThreat=(dxP*dxP+dzP*dzP)<196&&Math.abs(speed)>10&&!onFlyover&&!onExpresswayViaduct&&!(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp);
 
   if(ped.canCross&&ped.crossSigM>0){
    const sigPhase=getTrafficSignalPhase(ped.crossSigM);
@@ -19469,8 +19550,10 @@ function updatePlayerStep(dt,isFinalStep){
    if(typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"){
     for(let li=0;li<DRIVABLE_FLYOVER_LOOPS.length;li++){
      const lp=DRIVABLE_FLYOVER_LOOPS[li];
-     const inFwd=(distance>=lp.mStart-4&&distance<=lp.mStart+65);
-     const inRev=(lp.rejoinFlyover&&distance>=lp.mEnd-65&&distance<=lp.mEnd+4);
+     const span=Math.max(1,lp.mEnd-lp.mStart);
+     const tL=(distance-lp.mStart)/span;
+     const inFwd=(tL>=-0.01&&tL<=0.24);
+     const inRev=(lp.rejoinFlyover&&tL>=0.76&&tL<=1.01);
      if((inFwd||inRev)&&Math.sign(roadOffset)===Math.sign(lp.latFn(inRev?1:0))){atOpenMouth=true;break;}
     }
    }
@@ -19484,11 +19567,30 @@ function updatePlayerStep(dt,isFinalStep){
  }
 
  const expDeckY=onExpresswayViaduct?getExpresswayDeckY(distance):0;
- const loopDeckY=(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp)?ULTRA_ENGINE.loopDeckY:0;
+ let loopDeckY=(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp)?ULTRA_ENGINE.loopDeckY:0;
+ if(!onFlyover&&!onExpresswayViaduct&&!(typeof ULTRA_ENGINE!=="undefined"&&ULTRA_ENGINE.activeLoopRamp)&&relPlayerY>1.5&&typeof DRIVABLE_FLYOVER_LOOPS!=="undefined"){
+  for(let li=0;li<DRIVABLE_FLYOVER_LOOPS.length;li++){
+   const lp=DRIVABLE_FLYOVER_LOOPS[li];
+   if(distance>=lp.mStart&&distance<=lp.mEnd){
+    const tL=THREE.MathUtils.clamp((distance-lp.mStart)/Math.max(1,lp.mEnd-lp.mStart),0,1);
+    const ly=lp.yFn(tL);
+    if(ly>0.2&&Math.abs(roadOffset-lp.latFn(tL))<=lp.width*0.58&&Math.abs(relPlayerY-ly)<3.2){
+     ULTRA_ENGINE.activeLoopRamp=lp;
+     ULTRA_ENGINE.loopDeckY=ly;
+     loopDeckY=ly;
+     break;
+    }
+   }
+  }
+  if(!ULTRA_ENGINE.activeLoopRamp&&deckY>1.0&&Math.abs(roadOffset)<=flyHalfW+1.2&&Math.abs(relPlayerY-deckY)<3.2){
+   onFlyover=true;
+  }
+ }
  const onAnyDeck=(onFlyover||expDeckY>0.05||loopDeckY>0.05);
  const roadSurfDelta=(!activeBranch&&!onAnyDeck&&typeof getRoadSurfaceDeltaY==="function")?getRoadSurfaceDeltaY(distance,roadOffset):0;
  const branchElev=(activeBranch&&typeof getBranchElevationOffset==="function")?getBranchElevationOffset(activeBranch,distance):0;
- const targetGroundY=baseRoadY+(onFlyover?Math.max(0,deckY):Math.max(expDeckY,loopDeckY))+roadSurfDelta+branchElev;
+ const elevY=onFlyover?Math.max(0,deckY,loopDeckY):Math.max(expDeckY,loopDeckY);
+ const targetGroundY=baseRoadY+elevY+roadSurfDelta+branchElev;
  const groundDropRate=(targetGroundY-prevPlayerGroundY)/Math.max(0.001,dt);
  prevPlayerGroundY=targetGroundY;
  playerY=THREE.MathUtils.lerp(playerY,targetGroundY,1-Math.pow(0.00001,dt));
@@ -20769,6 +20871,7 @@ function startGame(){
  }
  syncDriveModeButtons();
  applyEnvironment(true);
+ if(renderer&&typeof renderer.compileAsync==="function"&&!startGame._shadersCompiled){startGame._shadersCompiled=true;renderer.compileAsync(scene,camera).catch(()=>{});}
  if(!missionState.initialized||missionState.finished){
   startMission(activeMissionIndex);
  }
@@ -22302,7 +22405,6 @@ function animate(now){
    syncSunToPlayer();
    updatePooledStreetLights();
    updateWorld();
-   updateChunkLodTiers(false);
    updateTraffic(dt);
    updatePedestrians(dt);
    updateHighwayEvents(dt);
@@ -22421,7 +22523,11 @@ function animate(now){
    saveAccumulator+=dt;
    if(saveAccumulator>=30){
     saveAccumulator=0;
-    saveGame();
+    if(typeof requestIdleCallback==="function"){
+     requestIdleCallback(()=>saveGame(),{timeout:1500});
+    }else{
+     setTimeout(()=>saveGame(),0);
+    }
    }
 
    const ftMs=dt*1000;
@@ -29060,6 +29166,10 @@ const ROUTE_MILEPOST_SIGNS = [
 function createRouteMilepostSign(parent, item, chunkCenter) {
  const f = getRoadFrame(item.m);
  const rw = getZoneRoadWidth(item.m);
+ const deckY = getFlyoverDeckY(item.m);
+ const onFly = deckY > 0.5;
+ const fz = onFly ? getFlyoverZone(item.m) : null;
+ const latOff = onFly ? ((fz ? fz.width : 13.2) * 0.5 + 0.65) : (rw / 2 + 4.4);
  const lz = f.z - chunkCenter;
  const g = buildPatengaFramedBoard(
   parent, 5.4, 1.75,
@@ -29072,7 +29182,7 @@ function createRouteMilepostSign(parent, item, chunkCenter) {
   },
   1024, 384, true, 3.2, 0
  );
- g.position.set(f.cx + f.rightX * (rw / 2 + 4.4), f.y, lz + f.rightZ * (rw / 2 + 4.4));
+ g.position.set(f.cx + f.rightX * latOff, f.y + (onFly ? deckY : 0), lz + f.rightZ * latOff);
  g.rotation.y = f.angle;
 }
 
@@ -31419,13 +31529,17 @@ function createRampGoreNose(parent, x, y, z, angle, dirSign=1) {
  parent.add(gore);
 }
 
-function buildMergedLoopStrip(parent, pts, width, deckMat) {
+function buildMergedLoopStrip(parent, pts, width, deckMat, baseV) {
  if (pts.length < 2) return;
  const samples = [];
+ let accV = baseV || 0;
  for (let i = 0; i < pts.length; i++) {
   const p = pts[i];
   const pPrev = pts[Math.max(0, i - 1)];
   const pNext = pts[Math.min(pts.length - 1, i + 1)];
+  if (i > 0) {
+   accV += Math.hypot(p.x - pPrev.x, p.z - pPrev.z) * 0.11;
+  }
   let tx = pNext.x - pPrev.x;
   let tz = pNext.z - pPrev.z;
   const tl = Math.hypot(tx, tz) || 1;
@@ -31433,41 +31547,87 @@ function buildMergedLoopStrip(parent, pts, width, deckMat) {
   samples.push({
    cx: p.x, y: p.y, lz: p.z,
    rx: -tz, rz: tx,
-   v: i * 1.4
+   v: accV,
+   noLWall: Boolean(p.noLWall),
+   noRWall: Boolean(p.noRWall)
   });
  }
- buildProfiledViaductRibbon(parent, samples, width, deckMat, { girderDepth: 1.05, botRatio: 0.56 });
+ buildProfiledViaductRibbon(parent, samples, width, deckMat, { girderDepth: 1.05, botRatio: 0.56, isOneWayRamp: true });
 }
 
 function buildFlyoverLoopGroupGeometry(parent, startM, endM, chunkCenter, loopsSubset) {
  const deckMat = (weather === "rain" || weather === "heavy_rain" || weather === "thunderstorm" || weather === "kalboishakhi") ? M.wetRoad : M.flyoverAsphalt;
+ if (!window._loopStudGeo) {
+  window._loopStudGeo = new THREE.CylinderGeometry(0.075, 0.095, 0.04, 6);
+  protectedGeos.add(window._loopStudGeo);
+ }
+ if (!window._loopChevPostGeo) {
+  window._loopChevPostGeo = new THREE.CylinderGeometry(0.05, 0.05, 1.3, 6);
+  window._loopChevBoardGeo = new THREE.PlaneGeometry(0.95, 0.65);
+  window._loopExpJointGeo = new THREE.BoxGeometry(1, 0.032, 0.24);
+  protectedGeos.add(window._loopChevPostGeo, window._loopChevBoardGeo, window._loopExpJointGeo);
+ }
+ if (!window._loopArrowTex) {
+  const ac = document.createElement("canvas");
+  ac.width = 128; ac.height = 256;
+  const ax = ac.getContext("2d");
+  ax.clearRect(0, 0, 128, 256);
+  ax.fillStyle = "rgba(248, 250, 252, 0.92)";
+  ax.beginPath();
+  ax.moveTo(64, 16);
+  ax.lineTo(116, 108);
+  ax.lineTo(82, 108);
+  ax.lineTo(82, 240);
+  ax.lineTo(46, 240);
+  ax.lineTo(46, 108);
+  ax.lineTo(12, 108);
+  ax.closePath();
+  ax.fill();
+  const at = new THREE.CanvasTexture(ac);
+  at.colorSpace = THREE.SRGBColorSpace;
+  window._loopArrowTex = at;
+  window._loopArrowMat = new THREE.MeshBasicMaterial({ map: at, transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  window._loopArrowGeo = new THREE.PlaneGeometry(1.15, 2.8);
+  window._loopArrowGeo.rotateX(-Math.PI / 2);
+  sharedTextures.add(at);
+  protectedMats.add(window._loopArrowMat);
+  protectedGeos.add(window._loopArrowGeo);
+ }
  for (const lp of loopsSubset) {
-  if (endM < lp.mStart || startM > lp.mEnd) continue;
-  const segCount = 48;
+  if (endM <= lp.mStart || startM >= lp.mEnd) continue;
+  const spanM = Math.max(1, lp.mEnd - lp.mStart);
+  const segMStart = Math.max(lp.mStart, startM);
+  const segMEnd = Math.min(lp.mEnd, endM);
+  const subSpan = Math.max(1, segMEnd - segMStart);
+  const segCount = Math.max(16, Math.round(subSpan / 2.5));
   const runPts = [];
   for (let i = 0; i <= segCount; i++) {
-   const t = i / segCount;
-   const m = THREE.MathUtils.lerp(lp.mStart, lp.mEnd, t);
-   if (m < startM - 32 || m > endM + 32) {
-    if (runPts.length >= 2) buildMergedLoopStrip(parent, runPts, lp.width, deckMat);
-    runPts.length = 0;
-    continue;
-   }
+   const m = THREE.MathUtils.lerp(segMStart, segMEnd, i / segCount);
+   const t = THREE.MathUtils.clamp((m - lp.mStart) / spanM, 0, 1);
    const f = getRoadFrame(m);
    const lat = lp.latFn(t);
    const deckH = lp.yFn(t);
+   const outSign = Math.sign(lat) || 1;
+   const inBifurcFwd = (t <= 0.16);
+   const inBifurcRev = (lp.rejoinFlyover && t >= 0.84);
+   const inBifurc = inBifurcFwd || inBifurcRev;
+   // Suppress inner concrete parapet inside Y-bifurcation overlap so it never clips main flyover deck
+   const noLWall = inBifurc && outSign > 0;
+   const noRWall = inBifurc && outSign < 0;
    const pt = {
     x: f.cx + f.rightX * lat,
     y: f.y + deckH,
-    z: (f.z - chunkCenter) + f.rightZ * lat
+    z: (f.z - chunkCenter) + f.rightZ * lat,
+    noLWall,
+    noRWall
    };
    runPts.push(pt);
-   if (i % 4 === 2 && deckH > 2.4 && m >= startM && m < endM) {
+
+   if (i % 12 === 6 && deckH > 2.4 && m >= startM && m < endM) {
     const loopAngle = getLoopTangentAngle(lp, m);
     createRealisticFlyoverPier(parent, pt.x, f.y, pt.z, deckH, lp.width, loopAngle, "loop", false, false);
 
     // Curved Cobra-Head LED Pole on outer parapet of loop
-    const outSign = Math.sign(lat) || 1;
     const poleOff = outSign * (lp.width * 0.5 - 0.16);
     const rx = Math.cos(loopAngle), rz = -Math.sin(loopAngle);
     const px = pt.x + rx * poleOff, pz = pt.z + rz * poleOff;
@@ -31480,18 +31640,30 @@ function buildFlyoverLoopGroupGeometry(parent, startM, endM, chunkCenter, loopsS
     });
    }
 
-   // Curve Chevron Warning Signs (>>>) on loop outer parapet
-   if ((i === 10 || i === 16 || i === 22) && m >= startM && m < endM) {
+   // Reflective Cat's-Eye Studs along loop outer & inner edges
+   if (i % 5 === 0 && m >= startM && m < endM) {
     const loopAngle = getLoopTangentAngle(lp, m);
-    const outSign = Math.sign(lat) || 1;
+    const rx = Math.cos(loopAngle), rz = -Math.sin(loopAngle);
+    const edgeOff = lp.width * 0.5 - 0.62;
+    for (const sSide of [-1, 1]) {
+     if ((sSide === -1 && noLWall) || (sSide === 1 && noRWall)) continue;
+     const st = new THREE.Mesh(window._loopStudGeo, M.amber);
+     st.position.set(pt.x + rx * sSide * edgeOff, pt.y + 0.032, pt.z + rz * sSide * edgeOff);
+     parent.add(st);
+    }
+   }
+
+   // Curve Chevron Warning Signs (>>>) on loop outer parapet
+   if ((i === Math.round(segCount * 0.24) || i === Math.round(segCount * 0.42) || i === Math.round(segCount * 0.60)) && m >= startM && m < endM) {
+    const loopAngle = getLoopTangentAngle(lp, m);
     const rx = Math.cos(loopAngle), rz = -Math.sin(loopAngle);
     const sx = pt.x + rx * (outSign * (lp.width * 0.5 - 0.18));
     const sz = pt.z + rz * (outSign * (lp.width * 0.5 - 0.18));
     const chev = new THREE.Group();
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.3, 6), M.steel);
+    const post = new THREE.Mesh(window._loopChevPostGeo, M.steel);
     post.position.y = 1.35;
     chev.add(post);
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.65), M.amber);
+    const board = new THREE.Mesh(window._loopChevBoardGeo, M.amber);
     board.position.set(0, 1.85, 0.06);
     chev.add(board);
     chev.position.set(sx, pt.y, sz);
@@ -31499,25 +31671,59 @@ function buildFlyoverLoopGroupGeometry(parent, startM, endM, chunkCenter, loopsS
     parent.add(chev);
    }
   }
-  if (runPts.length >= 2) buildMergedLoopStrip(parent, runPts, lp.width, deckMat);
+  if (runPts.length >= 2) buildMergedLoopStrip(parent, runPts, lp.width, deckMat, segMStart * 0.11);
+  // Painted directional ramp arrows on asphalt
+  for (const arrT of [0.10, 0.35, 0.62, 0.84]) {
+   const am = THREE.MathUtils.lerp(lp.mStart, lp.mEnd, arrT);
+   if (am >= startM && am < endM) {
+    const af = getRoadFrame(am);
+    const alat = lp.latFn(arrT);
+    const ay = af.y + lp.yFn(arrT) + 0.035;
+    const loopA = getLoopTangentAngle(lp, am);
+    const rx = Math.cos(loopA), rz = -Math.sin(loopA);
+    for (const laneOff of [-1.55, 1.55]) {
+     const arw = new THREE.Mesh(window._loopArrowGeo, window._loopArrowMat);
+     arw.position.set(af.cx + af.rightX * alat + rx * laneOff, ay, (af.z - chunkCenter) + af.rightZ * alat + rz * laneOff);
+     arw.rotation.y = loopA;
+     parent.add(arw);
+    }
+   }
+  }
+
+  // Steel Expansion Joint plates at loop bifurcation & rejoin seams
+  for (const seamT of (lp.rejoinFlyover ? [0.02, 0.98] : [0.02])) {
+   const sm = THREE.MathUtils.lerp(lp.mStart, lp.mEnd, seamT);
+   if (sm >= startM && sm < endM) {
+    const sf = getRoadFrame(sm);
+    const slat = lp.latFn(seamT);
+    const sy = sf.y + lp.yFn(seamT) + 0.024;
+    const ej = new THREE.Mesh(window._loopExpJointGeo, M.steel);
+    ej.scale.x = lp.width - 0.9;
+    ej.position.set(sf.cx + sf.rightX * slat, sy, (sf.z - chunkCenter) + sf.rightZ * slat);
+    ej.rotation.y = getLoopTangentAngle(lp, sm);
+    parent.add(ej);
+   }
+  }
 
   // Gore nose & crash attenuators cleanly at bifurcation apex
-  const goreM = lp.mStart + 42;
+  const goreT = 0.16;
+  const goreM = THREE.MathUtils.lerp(lp.mStart, lp.mEnd, goreT);
   if (goreM >= startM && goreM < endM) {
    const fm = getRoadFrame(goreM);
-   const tG = 42 / Math.max(1, lp.mEnd - lp.mStart);
-   const outSign = Math.sign(lp.latFn(tG)) || 1;
-   const gLat = outSign * 6.55;
+   const outSign = Math.sign(lp.latFn(goreT)) || 1;
+   const fHalf = (typeof getFlyoverWidth === "function" ? getFlyoverWidth(goreM) : CONFIG.FLYOVER_WIDTH) * 0.5;
+   const gLat = outSign * (fHalf + 0.15);
    createRampGoreNose(parent, fm.cx + fm.rightX * gLat, fm.y + getFlyoverDeckY(goreM), (fm.z - chunkCenter) + fm.rightZ * gLat, fm.angle, 1);
   }
  }
 }
 
 function create2NoGateMultiFlyoverInterchange(parent, startM, endM, chunkCenter) {
- // Spans 12,180m to 13,020m around 2 No. Gate junction (12,500m)
- if (endM < 12180 || startM > 13020) return;
- const loops = DRIVABLE_FLYOVER_LOOPS.filter(lp => lp.mStart >= 12000 && lp.mStart < 13200);
- buildFlyoverLoopGroupGeometry(parent, startM, endM, chunkCenter, loops);
+ // Render 2 No. Gate + Akhtaruzzaman loops (16,140m - 17,020m) & Bahaddarhat loops (20,480m - 21,000m)
+ const activeLoops = DRIVABLE_FLYOVER_LOOPS.filter(lp => endM >= lp.mStart - 20 && startM <= lp.mEnd + 20);
+ if (activeLoops.length > 0) {
+  buildFlyoverLoopGroupGeometry(parent, startM, endM, chunkCenter, activeLoops);
+ }
 
  // Overhead 5-Way Directional Flyover Truss Gantry at 12,420m
  if (12420 >= startM && 12420 < endM) {
@@ -31765,10 +31971,8 @@ updateZoneEnvironmentalMood = function() {
    ========================================================================= */
 
 function createBahaddarhatFlyoverLoops(parent, startM, endM, chunkCenter) {
- // Bahaddarhat Flyover Split (16,550m - 17,150m): Arakan Road / Kalurghat loop + Oxygen ramp
- if (endM < 16550 || startM > 17150) return;
- const branches = DRIVABLE_FLYOVER_LOOPS.filter(lp => lp.mStart >= 16500);
- buildFlyoverLoopGroupGeometry(parent, startM, endM, chunkCenter, branches);
+ // Bahaddarhat & 2 No. Gate overhead gantries (loops rendered once in create2NoGateMultiFlyoverInterchange)
+ if (endM < 16180 || startM > 21000) return;
 
  if (16620 >= startM && 16620 < endM) {
   const f = getRoadFrame(16620);
@@ -32591,21 +32795,23 @@ createExtendedWorldProps = function(parent, startM, endM, chunkCenter) {
    }
   }
  } else {
-  ULTRA_ENGINE.pendingBuilderQueue.push({ parent, startM: effStartM, endM, chunkCenter, idx: 0 });
+  parent.userData._ultraPending = true;
+  ULTRA_ENGINE.pendingBuilderQueue.push({ parent, startM: effStartM, endM, chunkCenter, chunkIndex: Math.floor(effStartM / CONFIG.CHUNK_LENGTH), idx: 0 });
  }
 };
 registerFrameTicker(function processUltraChunkQueue() {
  const q = ULTRA_ENGINE.pendingBuilderQueue;
  if (!q || q.length === 0) return;
- const budget = 14;
+ const tStart = performance.now();
+ const timeBudgetMs = 3.2;
  let ran = 0;
- while (q.length > 0 && ran < budget) {
+ while (q.length > 0 && (ran === 0 || (performance.now() - tStart) < timeBudgetMs)) {
   const job = q[0];
   if (!job.parent || !job.parent.parent) {
    q.shift();
    continue;
   }
-  while (job.idx < ULTRA_ENGINE.chunkBuilders.length && ran < budget) {
+  while (job.idx < ULTRA_ENGINE.chunkBuilders.length && (ran === 0 || (performance.now() - tStart) < timeBudgetMs)) {
    try {
     ULTRA_ENGINE.chunkBuilders[job.idx](job.parent, job.startM, job.endM, job.chunkCenter);
    } catch (err) {
@@ -32615,26 +32821,51 @@ registerFrameTicker(function processUltraChunkQueue() {
    ran++;
   }
   if (job.idx >= ULTRA_ENGINE.chunkBuilders.length) {
+   job.parent.userData._ultraPending = false;
+   if (typeof finalizeChunkOptimization === "function") {
+    job.parent.userData.perfOptimized = false;
+    finalizeChunkOptimization(job.parent, job.chunkIndex);
+   }
+   if (typeof updateChunkLodTiers === "function") updateChunkLodTiers(true);
    q.shift();
   }
  }
 });
 
+const _THROTTLED_TICKER_NAMES = new Set([
+ "updateWorldDebugOverlay",
+ "updateTrafficGpsDebugOverlay",
+ "updateZoneSpeedSignAndFps",
+ "updateLandmarkCodexAndStreak",
+ "updateProTelemetryAndCoastalWind",
+ "updateUltraAchievements",
+ "updateActiveBusLineProgress",
+ "updateLighthouseAndCompass",
+ "updateZoneLivingSoundscape",
+ "updateTrafficNightHalos"
+]);
+let _ultraTickSeq = 0;
 const _ultraBaseFrameTick = checkZoneDiscoveryAndRest;
 checkZoneDiscoveryAndRest = function(dt) {
  _ultraBaseFrameTick(dt);
+ _ultraTickSeq = (_ultraTickSeq + 1) & 0x3fffffff;
+ const runSlow = (_ultraTickSeq & 3) === 0;
  for (let i = 0; i < ULTRA_ENGINE.frameTickers.length; i++) {
+  const fn = ULTRA_ENGINE.frameTickers[i];
+  if (!runSlow && fn.name && _THROTTLED_TICKER_NAMES.has(fn.name)) continue;
   try {
-   ULTRA_ENGINE.frameTickers[i](dt);
+   fn(dt);
   } catch (err) {
    console.warn("Ultra frame ticker error:", err);
   }
  }
- for (let i = 0; i < ULTRA_ENGINE.hudTickers.length; i++) {
-  try {
-   ULTRA_ENGINE.hudTickers[i](dt);
-  } catch (err) {
-   console.warn("Ultra hud ticker error:", err);
+ if (runSlow) {
+  for (let i = 0; i < ULTRA_ENGINE.hudTickers.length; i++) {
+   try {
+    ULTRA_ENGINE.hudTickers[i](dt);
+   } catch (err) {
+    console.warn("Ultra hud ticker error:", err);
+   }
   }
  }
 };
@@ -32660,8 +32891,11 @@ function enhanceTrafficVehicleMesh(car) {
  car.group.userData.ultraSculpted = true;
 }
 
+let _trafficEnhanceSeq = 0;
 registerFrameTicker(function enhanceVisibleTrafficPool() {
  if (!running || paused) return;
+ _trafficEnhanceSeq = (_trafficEnhanceSeq + 1) % 15;
+ if (_trafficEnhanceSeq !== 0) return;
  for (let i = 0; i < traffic.length; i++) {
   const car = traffic[i];
   if (car && car.group && car.group.visible && !car.group.userData.ultraSculpted) {
@@ -32678,84 +32912,88 @@ const DRIVABLE_FLYOVER_LOOPS = [
  {
   id: "bayezid_wing",
   name: "2 NO. GATE → BAYEZID ELEVATED WING",
-  mStart: 16220,
-  mEnd: 16620,
+  mStart: 16180,
+  mEnd: 16580,
   width: 7.0,
   rejoinFlyover: false,
   latFn: (t) => {
-   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.84, 0, 1));
-   return -6.5 - s * 4.1;
+   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.86, 0, 1));
+   return -3.3 - s * 7.9;
   },
   yFn: (t) => {
-   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.84, 0, 1));
+   if (t >= 0.88) return 0;
+   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.88, 0, 1));
    return 8.2 * (1 - s);
   }
  },
  {
   id: "panchlaish_slip",
   name: "2 NO. GATE → PANCHLAISH MEDICAL RAMP",
-  mStart: 16240,
-  mEnd: 16620,
+  mStart: 16200,
+  mEnd: 16580,
   width: 7.0,
   rejoinFlyover: false,
   latFn: (t) => {
-   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.84, 0, 1));
-   return 6.5 + s * 4.1;
+   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.86, 0, 1));
+   return 3.3 + s * 7.9;
   },
   yFn: (t) => {
-   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.84, 0, 1));
+   if (t >= 0.88) return 0;
+   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.88, 0, 1));
    return 8.2 * (1 - s);
   }
  },
  {
   id: "oxygen_uloop",
   name: "GEC → OXYGEN HIGH U-LOOP OVERPASS",
-  mStart: 16630,
-  mEnd: 17010,
+  mStart: 16590,
+  mEnd: 16940,
   width: 7.4,
   rejoinFlyover: true,
-  latFn: (t) => -6.4 - Math.sin(t * Math.PI) * 14.2,
+  latFn: (t) => -3.1 - Math.sin(t * Math.PI) * 15.5,
   yFn: (t) => 8.2 + Math.sin(t * Math.PI) * 4.8
  },
  {
   id: "muradpur_arch",
   name: "2 NO. GATE → MURADPUR HIGH ARCH",
-  mStart: 16630,
-  mEnd: 17010,
+  mStart: 16590,
+  mEnd: 16940,
   width: 7.4,
   rejoinFlyover: true,
-  latFn: (t) => 6.4 + Math.sin(t * Math.PI) * 14.2,
+  latFn: (t) => 3.1 + Math.sin(t * Math.PI) * 15.5,
   yFn: (t) => 8.2 + Math.sin(t * Math.PI) * 5.2
  },
  {
   id: "bahaddarhat_kalurghat_loop",
   name: "BAHADDARHAT → KALURGHAT FLYOVER LOOP",
-  mStart: 20580,
-  mEnd: 21040,
+  mStart: 20520,
+  mEnd: 20940,
   width: 7.2,
   rejoinFlyover: false,
   latFn: (t) => {
-   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.84, 0, 1));
-   return 6.4 + s * 4.2;
+   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.86, 0, 1));
+   return 3.1 + s * 8.3;
   },
   yFn: (t) => {
-   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.84, 0, 1));
+   if (t >= 0.88) return 0;
+   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.88, 0, 1));
    return 7.8 * (1 - s);
   }
  },
  {
   id: "bahaddarhat_arakan_wing",
   name: "BAHADDARHAT → ARAKAN ROAD FLYOVER WING",
-  mStart: 20580,
-  mEnd: 21040,
+  mStart: 20520,
+  mEnd: 20940,
   width: 7.0,
   rejoinFlyover: false,
   latFn: (t) => {
-   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.84, 0, 1));
-   return -6.4 - s * 4.2;
+   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.86, 0, 1));
+   return -3.2 - s * 8.0;
   },
   yFn: (t) => {
-   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.84, 0, 1));
+   if (t >= 0.88) return 0;
+   const s = smoothRampT(THREE.MathUtils.clamp(t / 0.88, 0, 1));
    return 7.8 * (1 - s);
   }
  }
@@ -32775,23 +33013,27 @@ function updateDrivableFlyoverLoops(dt, fromPlayerStep) {
 
  const f = getRoadFrame(distance);
  const relLat = (worldX - f.cx) * f.rightX + (worldZ - f.z) * f.rightZ;
+ const fHalf = (typeof getFlyoverWidth === "function" ? getFlyoverWidth(distance) : CONFIG.FLYOVER_WIDTH) * 0.5;
 
  if (!ULTRA_ENGINE.activeLoopRamp) {
-  // Only allow entering a loop from the main flyover (prevents ground-road cars from being sucked into off-ramps)
   if (!onFlyover) return;
   for (let i = 0; i < DRIVABLE_FLYOVER_LOOPS.length; i++) {
    const lp = DRIVABLE_FLYOVER_LOOPS[i];
-   const inFwd = (distance >= lp.mStart && distance <= lp.mStart + 65);
-   const inRev = (lp.rejoinFlyover && distance >= lp.mEnd - 65 && distance <= lp.mEnd);
+   const span = Math.max(1, lp.mEnd - lp.mStart);
+   const t = (distance - lp.mStart) / span;
+   const inFwd = (t >= 0.0 && t <= 0.24);
+   const inRev = (lp.rejoinFlyover && t >= 0.76 && t <= 1.0);
    if (inFwd || inRev) {
-    const t = THREE.MathUtils.clamp((distance - lp.mStart) / Math.max(1, lp.mEnd - lp.mStart), 0, 1);
-    const centerLat = lp.latFn(t);
-    const targetY = f.y + lp.yFn(t);
-    const nearHeight = Math.abs(playerY - targetY) < 2.2;
-    if (nearHeight && Math.abs(relLat - centerLat) < lp.width * 0.58) {
+    const centerLat = lp.latFn(THREE.MathUtils.clamp(t, 0, 1));
+    const targetY = f.y + lp.yFn(THREE.MathUtils.clamp(t, 0, 1));
+    const nearHeight = Math.abs(playerY - targetY) < 2.4;
+    const outSign = Math.sign(centerLat) || 1;
+    // Enter loop smoothly once steering past mainReturnLimit toward the ramp lane
+    const pastInnerThreshold = (outSign < 0) ? (relLat <= -(fHalf - 2.4)) : (relLat >= (fHalf - 2.4));
+    if (nearHeight && pastInnerThreshold && Math.abs(relLat - centerLat) < lp.width * 0.58) {
      onFlyover = false;
      ULTRA_ENGINE.activeLoopRamp = lp;
-     ULTRA_ENGINE.loopDeckY = lp.yFn(t);
+     ULTRA_ENGINE.loopDeckY = lp.yFn(THREE.MathUtils.clamp(t, 0, 1));
      showToast(`🛣️ ${lp.name}`);
      break;
     }
@@ -32799,11 +33041,25 @@ function updateDrivableFlyoverLoops(dt, fromPlayerStep) {
   }
  } else {
   const lp = ULTRA_ENGINE.activeLoopRamp;
-  if (distance < lp.mStart - 4 || distance > lp.mEnd + 4) {
+  const span = Math.max(1, lp.mEnd - lp.mStart);
+  const tRaw = (distance - lp.mStart) / span;
+  const t = THREE.MathUtils.clamp(tRaw, 0, 1);
+
+  // Allow seamless lane-change back onto main flyover ONLY if steered well inside the main flyover lane
+  const inBifurcZone = (tRaw >= 0 && tRaw <= 0.18) || (lp.rejoinFlyover && tRaw >= 0.82 && tRaw <= 1.0);
+  const mainReturnLimit = Math.max(1.8, fHalf - 2.8);
+  if (inBifurcZone && Math.abs(relLat) < mainReturnLimit && getFlyoverDeckY(distance) > 1.0) {
+   onFlyover = true;
+   ULTRA_ENGINE.activeLoopRamp = null;
+   ULTRA_ENGINE.loopDeckY = 0;
+   return;
+  }
+
+  if (distance < lp.mStart - 2 || distance > lp.mEnd + 2) {
    const exitingEnd = distance > lp.mEnd;
    if (exitingEnd && lp.rejoinFlyover && getFlyoverDeckY(distance) > 1.0) {
     onFlyover = true;
-    const fHalfRejoin = (typeof getFlyoverWidth === "function" ? getFlyoverWidth(distance) : CONFIG.FLYOVER_WIDTH) * 0.5 - 1.2;
+    const fHalfRejoin = fHalf - 1.2;
     roadOffset = THREE.MathUtils.clamp(roadOffset, -fHalfRejoin, fHalfRejoin);
     showToast("🛣️ REJOINED MAIN FLYOVER");
    } else if (distance < lp.mStart && getFlyoverDeckY(distance) > 1.0) {
@@ -32816,15 +33072,17 @@ function updateDrivableFlyoverLoops(dt, fromPlayerStep) {
    ULTRA_ENGINE.activeLoopRamp = null;
    ULTRA_ENGINE.loopDeckY = 0;
   } else {
-   const t = THREE.MathUtils.clamp((distance - lp.mStart) / Math.max(1, lp.mEnd - lp.mStart), 0, 1);
    const centerLat = lp.latFn(t);
    const deckH = lp.yFn(t);
    ULTRA_ENGINE.loopDeckY = deckH;
 
-   // Smooth wall collision with tangent heading alignment (prevents wall nose-grinding or snaps)
+   // Smooth outer & inner concrete barrier collision (skip inner wall inside Y-bifurcation zone)
    const halfW = lp.width * 0.5 - playerVehicleDims.halfW * 0.65 - 0.15;
-   if (Math.abs(relLat - centerLat) > halfW) {
-    const clampedLat = centerLat + Math.sign(relLat - centerLat) * halfW;
+   const outSign = Math.sign(centerLat) || 1;
+   const deltaLat = relLat - centerLat;
+   const hittingInner = inBifurcZone && ((outSign < 0 && deltaLat > 0) || (outSign > 0 && deltaLat < 0));
+   if (!hittingInner && Math.abs(deltaLat) > halfW) {
+    const clampedLat = centerLat + Math.sign(deltaLat) * halfW;
     roadOffset = THREE.MathUtils.lerp(roadOffset, clampedLat, 0.55);
     lateralVel *= 0.3;
     velocityX = lateralVel;
@@ -33293,16 +33551,20 @@ function updateBranchAndExpresswayTraffic(dt) {
   }
   v.curSpeed = THREE.MathUtils.lerp(v.curSpeed ?? v.speed, targetLpSpd, Math.min(1, dt * (targetLpSpd < (v.curSpeed ?? v.speed) ? 6.5 : 2.5)));
   v.loopT += (v.curSpeed / span) * dt;
-  if (v.loopT > 0.96) v.loopT = 0.04;
+  if (v.loopT > 0.96) {
+   if (Math.abs(distance - lp.mStart) > 95) v.loopT = 0.04;
+   else { v.loopT = 0.96; v.curSpeed = 0; }
+  }
 
+  if (v.loopLaneOff === undefined) v.loopLaneOff = (i % 2 === 0 ? -1.6 : 1.6);
   const t0 = THREE.MathUtils.clamp(v.loopT, 0, 1);
   const t1 = THREE.MathUtils.clamp(v.loopT + 0.015, 0, 1);
   const m0 = THREE.MathUtils.lerp(lp.mStart, lp.mEnd, t0);
   const m1 = THREE.MathUtils.lerp(lp.mStart, lp.mEnd, t1);
   const f0 = getRoadFrame(m0);
   const f1 = getRoadFrame(m1);
-  const lat0 = lp.latFn(t0);
-  const lat1 = lp.latFn(t1);
+  const lat0 = lp.latFn(t0) + v.loopLaneOff;
+  const lat1 = lp.latFn(t1) + v.loopLaneOff;
   const wx = f0.cx + f0.rightX * lat0;
   const wz = f0.z + f0.rightZ * lat0;
   const wy = f0.y + lp.yFn(t0);
@@ -33536,8 +33798,7 @@ function createCCCDigitalGantry(parent, startM, endM, chunkCenter) {
   const f = getRoadFrame(item.m);
   const rw = getZoneRoadWidth(item.m);
   const deckY = getFlyoverDeckY(item.m);
-  if (deckY > 0.2 && deckY < 3.5) continue;
-  const onFly = deckY >= 3.5;
+  const onFly = deckY > 0.2;
   const fz = onFly ? getFlyoverZone(item.m) : null;
   const lz = f.z - chunkCenter;
   const span = onFly ? ((fz ? fz.width : 13.2) + 0.4) : (rw + 3.2);
@@ -35809,8 +36070,7 @@ function createHighwayDistanceGantries(parent, startM, endM, chunkCenter) {
   const f = getRoadFrame(item.m);
   const rw = getZoneRoadWidth(item.m);
   const deckY = getFlyoverDeckY(item.m);
-  if (deckY > 0.2 && deckY < 3.5) continue;
-  const onFly = deckY >= 3.5;
+  const onFly = deckY > 0.2;
   const fz = onFly ? getFlyoverZone(item.m) : null;
   const lz = f.z - chunkCenter;
   const span = onFly ? ((fz ? fz.width : 13.2) + 0.4) : (rw + 3.2);
@@ -38161,13 +38421,16 @@ function createZoneWelcomeArches(parent, startM, endM, chunkCenter) {
   const loc = locations[i];
   const archM = loc.km * 1000 - 35;
   if (archM < startM || archM >= endM) continue;
-  if (isSpecialZoneAt(archM) || getFlyoverDeckY(archM) > 0.2) continue;
+  if (isSpecialZoneAt(archM)) continue;
 
   const f = getRoadFrame(archM);
   const rw = getZoneRoadWidth(archM);
+  const deckY = getFlyoverDeckY(archM);
+  const onFly = deckY > 0.2;
+  const fz = onFly ? getFlyoverZone(archM) : null;
   const lz = f.z - chunkCenter;
-  const span = rw + 3.0;
-  const signW = Math.min(15.5, span - 2.2);
+  const span = onFly ? ((fz ? fz.width : 13.2) + 0.4) : (rw + 3.0);
+  const signW = Math.min(15.5, span - 2.0);
 
   const g = buildPatengaCurvedGantry(
    parent, span, 6.9, signW, 2.5,
@@ -38181,8 +38444,9 @@ function createZoneWelcomeArches(parent, startM, endM, chunkCenter) {
    },
    2048, 440, 0
   );
-  g.position.set(f.cx, f.y, lz);
+  g.position.set(f.cx, f.y + (onFly ? deckY : 0), lz);
   g.rotation.y = f.angle;
+  if (onFly) g.rotation.x = getFlyoverSlope(archM);
  }
 }
 
@@ -38873,7 +39137,11 @@ function createBusBayRouteSignboards(parent, startM, endM, chunkCenter) {
    },
    1024, 384, true, 2.5, 0
   );
-  board.position.set(f.cx - f.rightX * (rw * 0.5 + 3.6), f.y, lz - f.rightZ * (rw * 0.5 + 3.6));
+  const _bbDeck = getFlyoverDeckY(st.m);
+  const _bbOnFly = _bbDeck > 0.5;
+  const _bbFz = _bbOnFly ? getFlyoverZone(st.m) : null;
+  const _bbOff = _bbOnFly ? ((_bbFz ? _bbFz.width : 13.2) * 0.5 + 0.65) : (rw * 0.5 + 3.6);
+  board.position.set(f.cx - f.rightX * _bbOff, f.y + (_bbOnFly ? _bbDeck : 0), lz - f.rightZ * _bbOff);
   board.rotation.y = f.angle + Math.PI * 0.5;
  }
 }
@@ -38922,23 +39190,18 @@ function createHighwayHelplineBoards(parent, startM, endM, chunkCenter) {
    },
    1024, 384, true, 2.9, 0
   );
-  g.position.set(f.cx + f.rightX * (rw * 0.5 + 3.8), f.y, lz + f.rightZ * (rw * 0.5 + 3.8));
+  const _hlDeck = getFlyoverDeckY(hm);
+  const _hlOnFly = _hlDeck > 0.5;
+  const _hlFz = _hlOnFly ? getFlyoverZone(hm) : null;
+  const _hlOff = _hlOnFly ? ((_hlFz ? _hlFz.width : 13.2) * 0.5 + 0.65) : (rw * 0.5 + 3.8);
+  g.position.set(f.cx + f.rightX * _hlOff, f.y + (_hlOnFly ? _hlDeck : 0), lz + f.rightZ * _hlOff);
   g.rotation.y = f.angle;
  }
 }
 
 registerChunkBuilder(createHighwayHelplineBoards);
 
-// Periodic Odometer & Career Auto-Backup Heartbeat
-let lastUltraHeartbeatTime = 0;
-registerFrameTicker(function updateUltraHeartbeat() {
- if (!running || paused) return;
- const now = performance.now();
- if (now - lastUltraHeartbeatTime > 30000) {
-  lastUltraHeartbeatTime = now;
-  saveGame();
- }
-});
+// Periodic Odometer & Career Auto-Backup Heartbeat (handled cleanly in animate() via requestIdleCallback)
 
 // Diagnostic Summary Helper for In-Game Telemetry & Debug
 ULTRA_ENGINE.getSystemSummary = function() {
@@ -46470,4 +46733,4 @@ registerChunkBuilder(createUltraCoastalMasterclass);
 
 </script>
 </body>
-</html>
+ </html>
