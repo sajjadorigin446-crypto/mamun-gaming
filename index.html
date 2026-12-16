@@ -1,3 +1,5 @@
+```html
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -3058,12 +3060,6 @@ const JUNCTION_METERS=[
 ];
 
 function isIntersectionAt(meters){
- if(meters<4320||meters>71000)return false;
- if(isSpecialZoneAt(meters))return false;
- if(Math.abs((meters%1100)-5)<22)return true;
- for(const jm of JUNCTION_METERS){
-  if(Math.abs(meters-jm)<22)return true;
- }
  return false;
 }
 
@@ -3743,9 +3739,9 @@ try{
  window.ColorGradeShader={
   uniforms:{
    tDiffuse:{value:null},
-   uContrast:{value:1.06},
-   uSaturation:{value:1.12},
-   uVignette:{value:0.04},
+   uContrast:{value:1.09},
+   uSaturation:{value:1.15},
+   uVignette:{value:0.08},
    uTint:{value:new THREE.Vector3(1.0,1.0,1.0)}
   },
   vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
@@ -4106,6 +4102,7 @@ const skyMat=new THREE.ShaderMaterial({
   uSunDir:{value:new THREE.Vector3(-0.4,0.7,-0.5).normalize()},
   uSunColor:{value:new THREE.Color(0xfff1cc)},
   uSunGlow:{value:1.0},
+  uSkyTime:{value:0.0},
   map:{value:skyTexDay}
  },
  vertexShader:`
@@ -4122,6 +4119,7 @@ const skyMat=new THREE.ShaderMaterial({
   uniform vec3 uSunDir;
   uniform vec3 uSunColor;
   uniform float uSunGlow;
+  uniform float uSkyTime;
   varying vec3 vDir;
   float skyHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}
   float skyNoise(vec2 p){
@@ -4146,16 +4144,21 @@ const skyMat=new THREE.ShaderMaterial({
    float halo=pow(sunDot,10.0)*0.22*uSunGlow;
    float corona=pow(sunDot,140.0)*0.65*uSunGlow;
    col+=uSunColor*(halo+corona);
-   if(d.y>0.03&&uSunGlow>0.18){
-    vec2 cuv=d.xz/(d.y+0.18)*1.35;
-    float c1=skyFbm(cuv+vec2(1.4,0.8));
-    float c2=skyFbm(cuv*2.2-vec2(2.1,1.7));
-    float cloudMask=smoothstep(0.46,0.74,c1*0.72+c2*0.28);
-    float horizonFade=smoothstep(0.03,0.19,d.y)*smoothstep(0.95,0.42,d.y);
+   float horizonBand=exp(-max(0.0,d.y)*11.0);
+   col=mix(col,uHorizon*1.06,horizonBand*0.42);
+   if(d.y>0.025&&uSunGlow>0.18){
+    vec2 cuv=d.xz/(d.y+0.19)*1.32;
+    vec2 drift1=vec2(uSkyTime*0.011,uSkyTime*0.004);
+    vec2 drift2=vec2(-uSkyTime*0.007,uSkyTime*0.006);
+    float c1=skyFbm(cuv+vec2(1.4,0.8)+drift1);
+    float c2=skyFbm(cuv*2.3-vec2(2.1,1.7)+drift2);
+    float cloudMask=smoothstep(0.45,0.74,c1*0.70+c2*0.30);
+    float horizonFade=smoothstep(0.025,0.18,d.y)*smoothstep(0.96,0.40,d.y);
     float dayMix=smoothstep(0.18,0.55,uSunGlow);
-    vec3 cloudLit=mix(vec3(0.74,0.80,0.88),vec3(1.0,0.99,0.97),smoothstep(0.45,0.82,c1)+pow(sunDot,4.0)*0.25);
-    cloudLit*=mix(vec3(0.95,0.88,0.85),uSunColor,0.35);
-    col=mix(col,cloudLit,cloudMask*horizonFade*dayMix*0.88);
+    float rimScatter=pow(sunDot,6.0)*(1.0-cloudMask*0.55)*0.45;
+    vec3 cloudShade=mix(vec3(0.66,0.74,0.84),vec3(1.0,0.99,0.96),smoothstep(0.42,0.84,c1)+rimScatter);
+    cloudShade*=mix(vec3(0.94,0.88,0.86),uSunColor,0.38);
+    col=mix(col,cloudShade,cloudMask*horizonFade*dayMix*0.90);
    }
    gl_FragColor=vec4(col,1.0);
   }
@@ -8949,6 +8952,130 @@ function createFlyoverPortalSign(flyoverObj,parent,chunkCenter){
    REALISTIC 4-WAY INTERSECTIONS (CHOWRASTA)
    ========================================================= */
 
+
+const HIGHWAY_GANTRY_SIGN_DATA={
+ 5500:{bn:"↑ কোতোয়ালী • নিউমার্কেট",en:"KOTOWALI • NEW MARKET",route:"N1"},
+ 7200:{bn:"↑ টাইগারপাস • লালখান বাজার",en:"TIGERPASS • LALKHAN BAZAR",route:"N1"},
+ 9500:{bn:"↑ ওয়াসা • জিইসি মোড়",en:"WASA • GEC CIRCLE",route:"N1"},
+ 11200:{bn:"↑ ২ নং গেট • ষোলশহর",en:"2 NO. GATE • SHOLASHAHAR",route:"N106"},
+ 12800:{bn:"↑ মুরাদপুর • বহদ্দারহাট",en:"MURADPUR • BAHADDARHAT",route:"N1"},
+ 14500:{bn:"↑ অক্সিজেন • কাপ্তাই সংযোগ",en:"OXYGEN • KAPTAI LINK",route:"R160"},
+ 16500:{bn:"↑ বহদ্দারহাট • কালুরঘাট",en:"BAHADDARHAT • KALURGHAT",route:"R160"},
+ 18500:{bn:"↑ কুয়াইশ • মদুনাঘাট",en:"KUAISH • MODUNAGHAT",route:"R160"},
+ 20800:{bn:"↑ বায়েজিদ • হাটহাজারী",en:"BAYAZID • HATHAZARI",route:"N106"},
+ 25000:{bn:"↑ হাটহাজারী • রাউজান",en:"HATHAZARI • RAOZAN",route:"N106"},
+ 35000:{bn:"↑ রাঙ্গামাটি • কাপ্তাই",en:"RANGAMATI • KAPTAI",route:"R160"}
+};
+const HIGHWAY_GANTRY_TEX_CACHE=new Map();
+let HIGHWAY_GANTRY_SHARED=null;
+
+function getHighwayGantryTexture(jm){
+ if(HIGHWAY_GANTRY_TEX_CACHE.has(jm))return HIGHWAY_GANTRY_TEX_CACHE.get(jm);
+ const info=HIGHWAY_GANTRY_SIGN_DATA[jm]||{bn:"↑ চট্টগ্রাম হাইওয়ে",en:"CHATTOGRAM HIGHWAY",route:"N1"};
+ const canvas=document.createElement("canvas");
+ canvas.width=1024;
+ canvas.height=320;
+ const ctx=canvas.getContext("2d");
+
+ ctx.fillStyle="#0d4f32";
+ ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.strokeStyle="#e2e8f0";
+ ctx.lineWidth=10;
+ ctx.strokeRect(12,12,canvas.width-24,canvas.height-24);
+
+ // Route shield pill on left
+ ctx.fillStyle="#facc15";
+ ctx.beginPath();
+ ctx.roundRect(36,42,152,86,14);
+ ctx.fill();
+ ctx.fillStyle="#111827";
+ ctx.font="900 46px system-ui, sans-serif";
+ ctx.textAlign="center";
+ ctx.textBaseline="middle";
+ ctx.fillText(info.route,112,86);
+
+ // Bengali & English directional text
+ ctx.textAlign="left";
+ ctx.fillStyle="#ffffff";
+ ctx.font="800 54px 'Noto Sans Bengali', system-ui, sans-serif";
+ ctx.fillText(info.bn,216,105);
+
+ ctx.fillStyle="#fde047";
+ ctx.font="700 34px system-ui, sans-serif";
+ ctx.fillText(info.en+"   ↑   ↑",216,205);
+
+ const tex=new THREE.CanvasTexture(canvas);
+ tex.colorSpace=THREE.SRGBColorSpace;
+ tex.anisotropy=4;
+ HIGHWAY_GANTRY_TEX_CACHE.set(jm,tex);
+ return tex;
+}
+
+function createHighwayDirectionalGantry(parent,worldMeters,chunkCenter){
+ if(!HIGHWAY_GANTRY_SHARED){
+  HIGHWAY_GANTRY_SHARED={
+   poleGeo:new THREE.CylinderGeometry(0.16,0.20,7.6,10),
+   plinthGeo:new THREE.CylinderGeometry(0.36,0.42,0.55,10),
+   beamGeo:new THREE.CylinderGeometry(0.11,0.11,1.0,8),
+   strutGeo:new THREE.CylinderGeometry(0.05,0.05,0.72,6),
+   boardGeo:new THREE.PlaneGeometry(6.4,2.0),
+   backMat:new THREE.MeshStandardMaterial({color:0x334155,roughness:0.65,metalness:0.45})
+  };
+ }
+ const f=getRoadFrame(worldMeters);
+ const rw=getZoneRoadWidth(worldMeters);
+ const span=rw+3.0;
+ const halfSpan=span*0.5;
+ const lz=f.z-chunkCenter;
+
+ const gantry=new THREE.Group();
+ const s=HIGHWAY_GANTRY_SHARED;
+
+ for(const side of [-1,1]){
+  const plinth=new THREE.Mesh(s.plinthGeo,M.flyoverConcrete);
+  plinth.position.set(side*halfSpan,0.275,0);
+  gantry.add(plinth);
+
+  const pole=new THREE.Mesh(s.poleGeo,M.steel);
+  pole.position.set(side*halfSpan,3.8,0);
+  gantry.add(pole);
+ }
+
+ // Upper & lower horizontal truss chords
+ for(const by of [6.55,7.25]){
+  const beam=new THREE.Mesh(s.beamGeo,M.steel);
+  beam.rotation.z=Math.PI*0.5;
+  beam.scale.set(1,span,1);
+  beam.position.set(0,by,0);
+  gantry.add(beam);
+ }
+
+ // Vertical truss web struts
+ const strutCount=Math.max(4,Math.floor(span/2.8));
+ for(let i=0;i<=strutCount;i++){
+  const sx=-halfSpan+0.6+(i/strutCount)*(span-1.2);
+  const strut=new THREE.Mesh(s.strutGeo,M.steel);
+  strut.position.set(sx,6.9,0);
+  gantry.add(strut);
+ }
+
+ // Highway green directional signboard facing approaching player (+Z)
+ const tex=getHighwayGantryTexture(worldMeters);
+ const signMat=new THREE.MeshStandardMaterial({map:tex,roughness:0.35,metalness:0.08});
+ const frontBoard=new THREE.Mesh(s.boardGeo,signMat);
+ frontBoard.position.set(0,6.85,0.16);
+ gantry.add(frontBoard);
+
+ const backBoard=new THREE.Mesh(s.boardGeo,s.backMat);
+ backBoard.rotation.y=Math.PI;
+ backBoard.position.set(0,6.85,-0.16);
+ gantry.add(backBoard);
+
+ gantry.position.set(f.cx,f.y,lz);
+ gantry.rotation.y=f.angle;
+ parent.add(gantry);
+}
+
 function createRealisticIntersection(parent,worldMeters,chunkCenter){
  const group=new THREE.Group();
  const worldZ=-worldMeters;
@@ -13344,14 +13471,13 @@ function createRoadChunk(index){
    createConvexRoadMirror(group,mx,frame.y,mz,frame.angle-0.45);
   }
 
-  if(sliceMidM>=4320&&!isSpecialZoneAt(sliceMidM)&&Math.abs((sliceMidM%1100)-5)<5){
-   createRealisticIntersection(group,sliceMidM,center);
-  }
  }
 
  for(const jm of JUNCTION_METERS){
-  if(jm>=startM&&jm<endM&&!isSpecialZoneAt(jm)&&Math.abs((jm%1100)-5)>=5){
-   createRealisticIntersection(group,jm,center);
+  if(jm>=startM&&jm<endM&&!isSpecialZoneAt(jm)){
+   if(typeof createHighwayDirectionalGantry==="function"){
+    createHighwayDirectionalGantry(group,jm,center);
+   }
   }
  }
 
@@ -17101,7 +17227,8 @@ function applyEnvironment(autoLights=false){
  if(typeof bloomPass!=="undefined"){
   const allowBloom=(graphicsQuality!=="low");
   const maxBloom=graphicsQuality==="ultra"?0.28:(graphicsQuality==="high"?0.20:0.12);
-  bloomPass.strength=!allowBloom?0.0:(targetStreetFactor*maxBloom);
+  const baseDayBloom=graphicsQuality==="ultra"?0.14:(graphicsQuality==="high"?0.10:0.0);
+  bloomPass.strength=!allowBloom?0.0:Math.max(baseDayBloom,targetStreetFactor*maxBloom);
  }
 
  const iblKey=`${timeOfDay}_${weather}`;
@@ -20342,10 +20469,12 @@ function applyGraphics(){
  sun.shadow.camera.updateProjectionMatrix();
 
  if(bloomPass){
-  const allowBloom=(graphicsQuality==="ultra"&&streetLightFactor>0.2);
+  const allowBloom=(graphicsQuality!=="low");
+  const dayB=(graphicsQuality==="ultra"?0.14:(graphicsQuality==="high"?0.10:0.0));
   bloomPass.enabled=allowBloom;
-  bloomPass.strength=allowBloom?(streetLightFactor*0.24):0.0;
-  bloomPass.threshold=0.94;
+  bloomPass.strength=allowBloom?Math.max(dayB,streetLightFactor*0.26):0.0;
+  bloomPass.threshold=0.90;
+  bloomPass.radius=0.36;
  }
  if(window.colorGradePass){
   window.colorGradePass.enabled=(graphicsQuality==="ultra"||graphicsQuality==="high");
@@ -22079,7 +22208,9 @@ function animate(now){
    _patengaAssets.seaNormalTex.offset.y=(_patengaAssets.seaNormalTex.offset.y-dt*0.010)%1;
   }
   if(typeof updatePatengaDynamicWorld==="function")updatePatengaDynamicWorld(dt);
-  if(typeof _coastalSeaUniforms!=="undefined")_coastalSeaUniforms.uSeaTime.value=performance.now()*0.001;
+  const _tNowS=performance.now()*0.001;
+  if(typeof _coastalSeaUniforms!=="undefined")_coastalSeaUniforms.uSeaTime.value=_tNowS;
+  if(typeof skyMat!=="undefined"&&skyMat.uniforms&&skyMat.uniforms.uSkyTime)skyMat.uniforms.uSkyTime.value=_tNowS;
  }
    const tSec=now*0.001;
    if(graphicsQuality!=="low"){
@@ -33714,7 +33845,7 @@ function updatePoliceWhistleCheck() {
   const tp = animatedTrafficPolice[i];
   if (!tp || !tp.group || !tp.group.visible) continue;
   const dist = Math.abs(tp.meters - distance);
-  if (dist < 22 && getTrafficSignalPhase(tp.meters) === "red" && Math.abs(speed) > 18) {
+  if (false && dist < 22 && getTrafficSignalPhase(tp.meters) === "red" && Math.abs(speed) > 18) {
    lastPoliceWhistleTime = now;
    playTrafficPoliceWhistle();
    showToast("👮 ট্রাফিক পুলিশ বাঁশি বাজাচ্ছে! লাল সিগন্যালে থামুন!");
@@ -38654,7 +38785,8 @@ float rPuddle = smoothstep(0.56, 0.68, rN1 * 0.72 + rN2 * 0.28) * uWetness;
 float rippleCell = length(fract(vUltraWorldPos.xz * 0.85) - 0.5);
 float rippleRing = sin(rippleCell * 28.0 - uTime * 9.5) * smoothstep(0.45, 0.05, rippleCell) * step(0.35, uWetness);
 float baseRough = roughnessFactor;
-${isRoadDeck ? `baseRough = clamp(baseRough + vRoadProfile.z * 0.07 + vRoadProfile.y * 0.04 - vRoadProfile.x * 0.03, 0.45, 0.98);` : ""}
+${isRoadDeck ? `float rTireWear = smoothstep(0.18, 0.52, abs(vRoadMeta.y)) * (1.0 - smoothstep(0.55, 0.85, abs(vRoadMeta.y)));
+baseRough = clamp(baseRough - rTireWear * 0.16 + vRoadProfile.z * 0.07 + vRoadProfile.y * 0.04 - vRoadProfile.x * 0.03, 0.42, 0.98);` : ""}
 float dampRough = mix(baseRough, 0.34, uWetness * 0.85);
 roughnessFactor = mix(dampRough, clamp(0.035 + rippleRing * 0.045, 0.02, 0.12), rPuddle);`
    );
@@ -38761,7 +38893,7 @@ float uTNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mi
 float macroN = uTNoise(vUltraWorldPos.xz * 0.035);
 float detailN = uTNoise(vUltraWorldPos.xz * 0.28);
 float strata = sin(vUltraWorldPos.y * 1.45 + macroN * 4.5) * 0.5 + 0.5;
-float slopeFactor = smoothstep(0.84, 0.56, abs(vUltraNormalY));
+float slopeFactor = smoothstep(0.90, 0.60, abs(vUltraNormalY));
 vec3 redLaterite = vec3(0.45, 0.27, 0.17) * (0.82 + 0.25 * detailN);
 vec3 cliffRock = vec3(0.26, 0.25, 0.23) * (0.78 + 0.32 * strata);
 vec3 cliffMix = mix(redLaterite, cliffRock, smoothstep(0.45, 0.85, strata * 0.6 + slopeFactor * 0.5));
@@ -38818,7 +38950,9 @@ if (uValleyFogDensity > 0.001) {
  float distFactor = 1.0 - exp(-distToCam * 0.0065);
  float vMist = clamp(heightAtten * distFactor * uValleyFogDensity, 0.0, 0.82);
  gl_FragColor.rgb = mix(gl_FragColor.rgb, uValleyFogColor, vMist);
-}`
+}
+float aerialDist = smoothstep(130.0, 520.0, length(vViewPosition));
+gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.56, 0.72, 0.86), aerialDist * 0.28);`
   );
 
   shader.fragmentShader = frag;
@@ -39005,6 +39139,27 @@ function applyAllUltraShaders() {
   enhanceUrbanApronShader(M.urbanPavedApron);
  }
  enhanceTerrainMaterialShader(M.shoulderVertexMat, false);
+ if (M.shoulderVertexMat && !M.shoulderVertexMat.userData.ultraShoulderPatched) {
+  M.shoulderVertexMat.userData.ultraShoulderPatched = true;
+  const origCompile = M.shoulderVertexMat.onBeforeCompile;
+  M.shoulderVertexMat.customProgramCacheKey = () => "ultra_shoulder_ao_v1";
+  M.shoulderVertexMat.onBeforeCompile = (shader) => {
+   if (origCompile) origCompile(shader);
+   shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying vec2 vShoulderUv;")
+    .replace("#include <uv_vertex>", "#include <uv_vertex>\nvShoulderUv = uv;");
+   shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", "#include <common>\nvarying vec2 vShoulderUv;\nfloat uSHash(vec2 p){p=fract(p*vec2(127.1,311.7));return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}")
+    .replace(
+     "#include <color_fragment>",
+     "#include <color_fragment>\n"
+     + "float edgeAO = mix(0.68, 1.0, smoothstep(0.0, 0.28, abs(vShoulderUv.x - 0.5) * 2.0));\n"
+     + "float gravel = uSHash(floor(vUltraWorldPos.xz * 4.5));\n"
+     + "diffuseColor.rgb *= edgeAO * (0.90 + 0.18 * gravel);"
+    );
+  };
+  M.shoulderVertexMat.needsUpdate = true;
+ }
  enhanceTerrainMaterialShader(M.hillGrass, true, true);
  enhanceTerrainMaterialShader(M.rockFace, true, true);
  enhanceTerrainMaterialShader(M.coastalSandGrass, false);
@@ -39232,28 +39387,41 @@ function ensureBiomeHorizonBackdrop() {
 
  // 1. Three-Layer Continuous Ridged Chittagong Hill Tracts / Sitapahar Mountain Ring (Zero Sphere Balloons)
  const hillRing = new THREE.Group();
- const hillMatNear = new THREE.MeshStandardMaterial({ color: 0x1e3a28, roughness: 0.95, metalness: 0.0, transparent: true, opacity: 0.88, fog: true, side: THREE.DoubleSide });
- const hillMatFar = new THREE.MeshStandardMaterial({ color: 0x3b5968, roughness: 0.98, metalness: 0.0, transparent: true, opacity: 0.66, fog: true, side: THREE.DoubleSide });
+ const hillMatNear = new THREE.MeshStandardMaterial({ color: 0x1e3a28, vertexColors: true, roughness: 0.95, metalness: 0.0, transparent: true, opacity: 0.88, fog: true, side: THREE.DoubleSide });
+ const hillMatFar = new THREE.MeshStandardMaterial({ color: 0x3b5968, vertexColors: true, roughness: 0.98, metalness: 0.0, transparent: true, opacity: 0.66, fog: true, side: THREE.DoubleSide });
  protectedMats.add(hillMatNear);
  protectedMats.add(hillMatFar);
  const buildRidgedRingGeo = (rBase, hBase, hAmp, segs, phase) => {
   const pos = [];
+  const col = [];
   const idx = [];
+  const bands = 4; // 3D multi-slope mountain spurs instead of flat 2-vertex cardboard wall
   for (let i = 0; i <= segs; i++) {
    const a = (i / segs) * Math.PI * 2;
-   const r1 = Math.abs(Math.sin(a * 5.0 + phase) * 0.55 + Math.cos(a * 11.0 - phase) * 0.30 + Math.sin(a * 23.0) * 0.15);
+   const r1 = Math.abs(Math.sin(a * 5.0 + phase) * 0.52 + Math.cos(a * 11.0 - phase) * 0.31 + Math.sin(a * 23.0) * 0.17);
+   const spur = Math.sin(a * 17.0 + phase * 1.4) * 24.0;
    const ridgeH = hBase + (1.0 - r1) * hAmp;
-   const r = rBase + Math.sin(a * 7.0 + phase) * 35;
+   const r = rBase + Math.sin(a * 7.0 + phase) * 38;
    const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
-   pos.push(cx, -24, cz);
-   pos.push(cx * 0.96, ridgeH, cz * 0.96);
+   for (let bi = 0; bi < bands; bi++) {
+    const t = bi / (bands - 1);
+    const radScale = 1.08 - t * 0.14;
+    const py = THREE.MathUtils.lerp(-24, ridgeH, Math.pow(t, 0.85)) + (bi === 1 || bi === 2 ? spur * 0.22 * Math.sin(t * Math.PI) : 0);
+    pos.push(cx * radScale + spur * (1.0 - t) * 0.35, py, cz * radScale);
+    const shade = 0.62 + 0.38 * t;
+    col.push(shade, shade * 1.03, shade * 1.05);
+   }
   }
   for (let i = 0; i < segs; i++) {
-   const b = i * 2;
-   idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+   for (let bi = 0; bi < bands - 1; bi++) {
+    const a = i * bands + bi;
+    const b = (i + 1) * bands + bi;
+    idx.push(a, a + 1, b, a + 1, b + 1, b);
+   }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   protectedGeos.add(geo);
@@ -43647,8 +43815,12 @@ function ensureUltraHillPBRTextures() {
      + "float r2 = cos(vLakeWorldPos.z * 0.36 - uSeaTime * 1.05 + vLakeWorldPos.x * 0.22);\n"
      + "float shoreLap = smoothstep(0.58, 0.94, sin(lShore * 36.0 - uSeaTime * 1.45 + sin(vLakeWorldPos.z * 0.08))) * (1.0 - smoothstep(0.0, 0.06, lShore));\n"
      + "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.97, 0.96), shoreLap * 0.42);\n"
+     + "vec3 lView = normalize(cameraPosition - vLakeWorldPos);\n"
+     + "float lFresnel = pow(1.0 - clamp(abs(lView.y), 0.0, 1.0), 3.2);\n"
+     + "vec3 lReflCol = mix(vec3(0.14, 0.36, 0.28), vec3(0.56, 0.80, 0.94), smoothstep(0.04, 0.45, lShore));\n"
+     + "diffuseColor.rgb = mix(diffuseColor.rgb, lReflCol, clamp(lFresnel * 0.62, 0.0, 0.65));\n"
      + "float lGlint = pow(max(0.0, r1 * 0.55 + r2 * 0.45), 10.0);\n"
-     + "diffuseColor.rgb += vec3(0.24, 0.34, 0.38) * lGlint * (0.4 + 0.6 * lShore);"
+     + "diffuseColor.rgb += vec3(0.26, 0.36, 0.40) * lGlint * (0.4 + 0.6 * lShore);"
     );
   };
 
@@ -43767,6 +43939,20 @@ function createMasterclass4BiomeHillWorld(parent, startM, endM, chunkCenter) {
    const imR = new THREE.InstancedMesh(hpbr.hillRailGeo, M.silver, railMats.length);
    railMats.forEach((mt, i) => imR.setMatrixAt(i, mt));
    imR.instanceMatrix.needsUpdate = true; parent.add(imR);
+  }
+  if (hpbr.valleyMistMat && graphicsQuality !== "low") {
+   const mistGeo = new THREE.PlaneGeometry(34, 18);
+   mistGeo.rotateX(-Math.PI * 0.5);
+   for (let mm = Math.ceil(gStart / 56) * 56; mm < Math.min(gEnd, 92000); mm += 56) {
+    const mf = getRoadFrame(mm);
+    const mrw = getZoneRoadWidth(mm);
+    const mOff = mrw * 0.5 + 36 + seeded(mm * 19) * 18;
+    const mistMesh = new THREE.Mesh(mistGeo, hpbr.valleyMistMat);
+    mistMesh.position.set(mf.cx - mf.rightX * mOff, mf.y - 2.4, (mf.z - chunkCenter) - mf.rightZ * mOff);
+    mistMesh.rotation.z = mf.angle + seeded(mm * 7) * 0.5;
+    mistMesh.userData.lodTier = 1;
+    parent.add(mistMesh);
+   }
   }
  }
 
@@ -44384,6 +44570,9 @@ function ensureUltraCoastalPBRTextures() {
     + "float crest = smoothstep(0.64, 0.96, w1 * 0.6 + w2 * 0.4) * (1.0 - smoothstep(0.06, 0.45, shoreDist));\n"
     + "float surfLine = smoothstep(0.55, 0.95, sin(shoreDist * 42.0 - uSeaTime * 2.3 + sin(vCoastWorldPos.z * 0.05) * 1.4)) * (1.0 - smoothstep(0.0, 0.08, shoreDist));\n"
     + "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.98, 1.0), clamp(crest * 0.55 + surfLine * 0.72, 0.0, 0.88));\n"
+    + "vec3 cView = normalize(cameraPosition - vCoastWorldPos);\n"
+    + "float cFresnel = pow(1.0 - clamp(abs(cView.y), 0.0, 1.0), 3.0);\n"
+    + "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.60, 0.82, 0.95), clamp(cFresnel * 0.58 * (0.35 + 0.65 * shoreDist), 0.0, 0.62));\n"
     + "float glint = pow(max(0.0, sin(vCoastWorldPos.x * 0.85 + vCoastWorldPos.z * 0.31 + uSeaTime * 2.9)), 12.0);\n"
     + "diffuseColor.rgb += vec3(0.28, 0.34, 0.40) * glint * (0.35 + 0.65 * shoreDist);"
    );
