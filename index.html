@@ -3732,7 +3732,7 @@ scene.background=new THREE.Color(0x8ec5ea);
 scene.fog=new THREE.FogExp2(0x8ec5ea,0.0);
 
 const camera=new THREE.PerspectiveCamera(
- 70,innerWidth/innerHeight,.45,2200
+ 70,innerWidth/innerHeight,.65,2200
 );
 
 let renderer=null;
@@ -3746,13 +3746,14 @@ let rendererInitError=null;
 try{
  renderer=new THREE.WebGLRenderer({
   antialias:true,
+  logarithmicDepthBuffer:true,
   powerPreference:"high-performance",
   alpha:false,
   preserveDrawingBuffer:false
  });
  renderer.outputColorSpace=THREE.SRGBColorSpace;
  renderer.toneMapping=THREE.AgXToneMapping;
- renderer.toneMappingExposure=1.08;
+ renderer.toneMappingExposure=1.02;
  renderer.shadowMap.enabled=true;
  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
  renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
@@ -3765,8 +3766,8 @@ try{
  window.ColorGradeShader={
   uniforms:{
    tDiffuse:{value:null},
-   uContrast:{value:1.09},
-   uSaturation:{value:1.15},
+   uContrast:{value:1.04},
+   uSaturation:{value:1.03},
    uVignette:{value:0.08},
    uTint:{value:new THREE.Vector3(1.0,1.0,1.0)}
   },
@@ -3810,6 +3811,15 @@ try{
   if(typeof roadPBR!=="undefined"&&roadPBR){
    if(roadPBR.roughTex)roadPBR.roughTex.anisotropy=maxAniso;
    if(roadPBR.normTex)roadPBR.normTex.anisotropy=maxAniso;
+  }
+  const applyTexFilter=(t)=>{if(t&&t.isTexture){t.anisotropy=maxAniso;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.needsUpdate=true;}};
+  if(typeof terrainNormalTex!=="undefined")applyTexFilter(terrainNormalTex);
+  if(typeof waterNormalTex!=="undefined")applyTexFilter(waterNormalTex);
+  if(typeof M!=="undefined"&&M){
+   for(const mk of ["grass","ruralSoil","forestSoil","roadShoulder","sidewalk"]){
+    const mat=M[mk];
+    if(mat){applyTexFilter(mat.map);applyTexFilter(mat.normalMap);applyTexFilter(mat.roughnessMap);}
+   }
   }
  }catch(_e){}
  pmremGenerator.compileEquirectangularShader();
@@ -4768,6 +4778,9 @@ function buildBengaliBillboardTextures(){
 
   const tex=new THREE.CanvasTexture(canvas);
   tex.colorSpace=THREE.SRGBColorSpace;
+  tex.magFilter=THREE.LinearFilter;
+  tex.minFilter=THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps=true;
   tex.anisotropy=getMaxAniso();
   tex.needsUpdate=true;
   sharedTextures.add(tex);
@@ -5378,7 +5391,7 @@ protectedMats.add(pedPantMat);
 const billboardMatCache=new Map();
 function getBillboardMat(texIdx,tex){
  if(billboardMatCache.has(texIdx))return billboardMatCache.get(texIdx);
- const mat=new THREE.MeshBasicMaterial({map:tex,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
+ const mat=new THREE.MeshBasicMaterial({map:tex,toneMapped:true,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
  billboardMatCache.set(texIdx,mat);
  protectedMats.add(mat);
  return mat;
@@ -7168,7 +7181,7 @@ function createBusWaitingShed(parent,x,y,z,angle,seed){
  board.scale.set(0.75,0.68,1);
  board.position.set(0,3.15,0.15);
  group.add(board);
- addBox(group,0.25,0.10,0.25,M.streetLampBulb,0,2.62,0.2,false);
+ addCylinder(group,0.16,0.08,M.streetLampBulb,0,2.62,0.2,false);
 
  group.position.set(x,y,z);
  group.rotation.y=angle;
@@ -7512,17 +7525,17 @@ function createGiantBillboard(parent,x,y,z,angle,seed,isRooftop=false){
  addSculptedExtrude(group,arch,`bb_frame_${bwKey}`,()=>makeChamferedRectShape(boardW+0.5,0.38,0.08),boardH+0.5,M.steel,0,legH-0.25,0,true,true);
 
  const frontFace=new THREE.Mesh(bGeo,bMat);
- frontFace.position.set(0,legH+boardH*0.48,.26);
+ frontFace.position.set(0,legH+boardH*0.48,.34);
  group.add(frontFace);
 
  const backFace=new THREE.Mesh(bGeo,bMat);
  backFace.rotation.y=Math.PI;
- backFace.position.set(0,legH+boardH*0.48,-.26);
+ backFace.position.set(0,legH+boardH*0.48,-.34);
  group.add(backFace);
 
- addSculptedExtrude(group,arch,`bb_hood_${bwKey}`,()=>makeChamferedRectShape(boardW*0.9,0.55,0.10),0.16,M.black,0,legH+boardH+0.26,0.35,false,true);
+ addSculptedExtrude(group,arch,`bb_hood_${bwKey}`,()=>makeChamferedRectShape(boardW*0.9,0.55,0.10),0.16,M.black,0,legH+boardH+0.26,0.42,false,true);
  for(let lx=-boardW*0.35;lx<=boardW*0.36;lx+=boardW*0.23){
-  addSphere(group,0.13,0.09,0.13,M.streetLampBulb,lx,legH+boardH+0.24,0.55,false);
+  addSphere(group,0.13,0.09,0.13,M.streetLampBulb,lx,legH+boardH+0.24,0.62,false);
  }
 
  group.position.set(x,y,z);
@@ -8939,10 +8952,10 @@ function createTrussGantry(parent, spanW, clearH, signW, signH, texKey, drawFn, 
  const tex=getCachedCanvasTexture(texKey,1280,240,drawFn);
  const mat=getCachedCanvasMaterial(texKey,tex);
  const frontFace=new THREE.Mesh(new THREE.PlaneGeometry(signW,signH),mat);
- frontFace.position.set(0,baseY+clearH,0.21);
+ frontFace.position.set(0,baseY+clearH,0.28);
  g.add(frontFace);
  const backFace=new THREE.Mesh(new THREE.PlaneGeometry(signW,signH),mat);
- backFace.position.set(0,baseY+clearH,-0.03);
+ backFace.position.set(0,baseY+clearH,-0.12);
  backFace.rotation.y=Math.PI;
  g.add(backFace);
 
@@ -10404,7 +10417,7 @@ function ensurePatengaAssets(){
  const shipDeckMat=new THREE.MeshStandardMaterial({color:0x4f565e,roughness:0.78,metalness:0.18});
  const shipLightMat=new THREE.MeshStandardMaterial({color:0xffe4a8,emissive:0xffcf70,emissiveIntensity:streetLightFactor*3.4,roughness:0.2});
  const dividerStudMat=new THREE.MeshStandardMaterial({color:0xffb830,emissive:0xff9810,emissiveIntensity:1.1,roughness:0.25,metalness:0.3});
- const signMat=new THREE.MeshBasicMaterial({map:signTex,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
+ const signMat=new THREE.MeshBasicMaterial({map:signTex,toneMapped:true,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
  const gantrySteelMat=new THREE.MeshStandardMaterial({color:0xb8c0c8,roughness:0.38,metalness:0.72});
  const bldgWallMat=new THREE.MeshStandardMaterial({color:0xf2efe9,roughness:0.78,metalness:0.04});
  const bldgNavyMat=new THREE.MeshStandardMaterial({color:0x1f3d5c,roughness:0.65,metalness:0.15});
@@ -22798,11 +22811,11 @@ function buildPatengaFramedBoard(parent,boardW,boardH,texKey,drawFn,canvasW=1024
  const mat=getCachedCanvasMaterial(texKey,tex);
  const faceGeo=_getPatengaGeo(`pb_face_${qW.toFixed(1)}_${qH.toFixed(1)}`,()=>new THREE.PlaneGeometry(qW,qH));
  const front=new THREE.Mesh(faceGeo,mat);
- front.position.set(0,cy,0.17);
+ front.position.set(0,cy,0.22);
  g.add(front);
  const back=new THREE.Mesh(faceGeo,mat);
  back.rotation.y=Math.PI;
- back.position.set(0,cy,-0.17);
+ back.position.set(0,cy,-0.22);
  g.add(back);
 
  parent.add(g);
@@ -22813,7 +22826,7 @@ const signTextureCache=new Map();
 const cachedCanvasMaterials=new Map();
 function getCachedCanvasMaterial(key,texture){
  if(cachedCanvasMaterials.has(key))return cachedCanvasMaterials.get(key);
- const mat=new THREE.MeshBasicMaterial({map:texture,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
+ const mat=new THREE.MeshBasicMaterial({map:texture,toneMapped:true,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
  if(cachedCanvasMaterials.size>=400){
   const oldestKey=cachedCanvasMaterials.keys().next().value;
   const oldestMat=cachedCanvasMaterials.get(oldestKey);
@@ -23854,13 +23867,13 @@ function createBranchDirectionalBillboard(parent,br,meters,chunkCenter){
  const mat=getCachedCanvasMaterial(key,tex);
  const frontFace=new THREE.Mesh(billboardRoofGeo,mat);
  frontFace.scale.set(boardW/11.5,boardH/5.6,1);
- frontFace.position.set(0,legH+boardH*0.48,0.25);
+ frontFace.position.set(0,legH+boardH*0.48,0.34);
  group.add(frontFace);
 
  const backFace=new THREE.Mesh(billboardRoofGeo,mat);
  backFace.scale.set(boardW/11.5,boardH/5.6,1);
  backFace.rotation.y=Math.PI;
- backFace.position.set(0,legH+boardH*0.48,-0.25);
+ backFace.position.set(0,legH+boardH*0.48,-0.34);
  group.add(backFace);
 
  // Curved floodlight canopy & bulb bar
@@ -27443,7 +27456,7 @@ const ZONE_ENVIRONMENT_PROFILES = {
   hillProfile: { enabled: false, height: 0 }, waterProfile: { type: "halda_river_ponds", lowLying: false },
   buildingStyle: "rural_tin_roof", roadsideProps: ["fruit_stall", "toll_plaza", "rest_area"],
   fogMult: 1.08, potholeRisk: 0.20, transitionDistance: 200, performanceTier: "low",
-  trafficWeights: { CNG: 24, BUS: 18, TRUCK: 16, PICKUP: 14, RICKSHAW: 12, CAR: 10, BIKE: 6 },
+  trafficWeights: { CNG: 22, TOMTOM: 14, RICKSHAW: 12, BUS: 16, TRUCK: 14, PICKUP: 12, CAR: 6, BIKE: 4 },
   ambientNote: "সবুজ মাঠ, বটগাছ ও বাজারের ভিড়"
  },
  raozan: {
@@ -27453,7 +27466,7 @@ const ZONE_ENVIRONMENT_PROFILES = {
   hillProfile: { enabled: true, height: 14, side: "both" }, waterProfile: { type: "none", lowLying: false },
   buildingStyle: "sparse_rural", roadsideProps: ["speed_radar", "helpline_board", "km_stone"],
   fogMult: 1.15, potholeRisk: 0.15, transitionDistance: 220, performanceTier: "low",
-  trafficWeights: { BUS: 22, TRUCK: 18, CAR: 18, PICKUP: 16, CNG: 14, BIKE: 12 },
+  trafficWeights: { BUS: 20, CNG: 18, TOMTOM: 12, TRUCK: 16, PICKUP: 14, CAR: 12, BIKE: 8 },
   ambientNote: "পাহাড়ি পাদদেশ ও খোলা হাইওয়ে"
  },
  kaptai: {
@@ -27493,7 +27506,7 @@ const ZONE_ENVIRONMENT_PROFILES = {
   hillProfile: { enabled: false, height: 0 }, waterProfile: { type: "karnaphuli_tunnel", lowLying: false },
   buildingStyle: "suburban_highway", roadsideProps: ["tunnel_portal", "highway_inn", "helpline_board"],
   fogMult: 1.05, potholeRisk: 0.16, transitionDistance: 200, performanceTier: "medium",
-  trafficWeights: { BUS: 24, CONTAINER: 16, TRUCK: 18, CAR: 16, MICROBUS: 14, CNG: 12 },
+  trafficWeights: { BUS: 22, CONTAINER: 14, TRUCK: 16, CNG: 14, TOMTOM: 10, CAR: 14, MICROBUS: 10 },
   ambientNote: "দক্ষিণ চট্টগ্রাম এক্সপ্রেস ট্রাফিক"
  },
  dohazari: {
@@ -27503,7 +27516,7 @@ const ZONE_ENVIRONMENT_PROFILES = {
   hillProfile: { enabled: false, height: 0 }, waterProfile: { type: "sangu_river", lowLying: false },
   buildingStyle: "brick_kiln_market", roadsideProps: ["toll_plaza", "weighbridge", "kiln_chimney"],
   fogMult: 1.12, potholeRisk: 0.16, transitionDistance: 200, performanceTier: "medium",
-  trafficWeights: { BUS: 24, TRUCK: 20, PICKUP: 16, CAR: 14, CNG: 14, MICROBUS: 12 },
+  trafficWeights: { BUS: 22, TRUCK: 18, PICKUP: 16, CNG: 14, TOMTOM: 10, CAR: 12, MICROBUS: 8 },
   ambientNote: "শঙ্খ নদীর ব্রিজ ও সবজি বাজার"
  },
  chunati: {
@@ -27523,7 +27536,7 @@ const ZONE_ENVIRONMENT_PROFILES = {
   hillProfile: { enabled: false, height: 0 }, waterProfile: { type: "none", lowLying: false },
   buildingStyle: "safari_suburban", roadsideProps: ["safari_gate", "cmp_post", "rest_area"],
   fogMult: 1.06, potholeRisk: 0.14, transitionDistance: 180, performanceTier: "low",
-  trafficWeights: { BUS: 24, CAR: 22, MICROBUS: 18, PICKUP: 14, CNG: 12, TRUCK: 10 },
+  trafficWeights: { BUS: 22, CAR: 20, MICROBUS: 16, CNG: 14, TOMTOM: 10, PICKUP: 10, TRUCK: 8 },
   ambientNote: "সাফারি পার্ক সংলগ্ন প্রশস্ত মহাসড়ক"
  },
  coxsbazar: {
@@ -28849,44 +28862,34 @@ function createMedicalCollegeZone(parent, startM, endM, chunkCenter) {
 function createHathazariRuralPond(parent, startM, endM, chunkCenter) {
  if (31600 < startM || 31600 >= endM) return;
  const rw = getZoneRoadWidth(31600);
+ const arch = ensureArchitectureAssets();
+ const rpbr = (typeof ensureUltraRuralPBRTextures === "function") ? ensureUltraRuralPBRTextures() : null;
+ const rimMat = rpbr ? rpbr.dirtPathMat : M.grass;
  const p = new THREE.Group();
- const water = new THREE.Mesh(new THREE.PlaneGeometry(24, 28), M.lake);
- water.rotation.x = -Math.PI / 2;
- water.position.set(0, 0.15, 0);
- p.add(water);
- addBox(p, 26, 0.5, 2, M.grass, 0, 0.25, -14.5, false);
- addBox(p, 26, 0.5, 2, M.grass, 0, 0.25, 14.5, false);
- addBox(p, 3.2, 0.35, 6.5, M.trunk, 6, 0.45, -11);
+ if (typeof buildGroundedPond === "function") {
+  buildGroundedPond(p, 0, 0, 0, 12.0, rimMat, 1.15, 1.28);
+ }
+ // Sculpted stepped brick ghat (zero BoxGeometry)
+ for (let gs = 0; gs < 4; gs++) {
+  addSculptedExtrude(p, arch, "hz_ghat_" + gs, () => makeChamferedRectShape(3.4, 0.68, 0.08), 0.16, M.brickWall, 5.5, 0.44 - gs * 0.14, -12.6 + gs * 0.62, false, true);
+ }
+ // Bamboo mooring post & traditional clay kalash on ghat
+ addCylinder(p, 0.07, 1.35, M.bambooGreen, 7.1, 0.68, -11.2, false);
+ if (rpbr && rpbr.clayPotMat) {
+  const kalash = new THREE.Mesh(new THREE.LatheGeometry([
+   new THREE.Vector2(0.01, 0), new THREE.Vector2(0.16, 0.06), new THREE.Vector2(0.24, 0.22),
+   new THREE.Vector2(0.10, 0.38), new THREE.Vector2(0.15, 0.44), new THREE.Vector2(0.11, 0.45)
+  ], 14), rpbr.clayPotMat);
+  kalash.position.set(4.3, 0.60, -12.6);
+  p.add(kalash);
+ }
  placeAtRoadNormal(p, 31600, chunkCenter, -(rw / 2 + 22));
  parent.add(p);
 }
 
 function createRaozanTeaGarden(parent, startM, endM, chunkCenter) {
- if (endM < 42500 || startM > 46500) return;
- const mid = (Math.max(startM, 42500) + Math.min(endM, 46500)) * 0.5;
- const rw = getZoneRoadWidth(mid);
- for (let r = 0; r < 5; r++) {
-  const rowM = mid - 70 + r * 35;
-  const f = getRoadFrame(rowM);
-  const lz = f.z - chunkCenter;
-  for (const side of [-1, 1]) {
-   const lat = side * (rw / 2 + 14 + (r % 2) * 5);
-   const bush = new THREE.Group();
-   if (typeof ensureVegetationAssets === "function") {
-    const vaT = ensureVegetationAssets();
-    for (let tb = -5; tb <= 5; tb += 2.5) {
-     const tm = new THREE.Mesh(vaT.geos.canopyRounded, vaT.mats.mangoLeafMat);
-     tm.position.set((tb % 2) * 0.6, 0.75, tb);
-     tm.scale.set(2.2, 1.15, 2.2);
-     bush.add(tm);
-    }
-   }
-   createTree(bush, 0, 0, 0, Math.floor(rowM) + r + side);
-   bush.position.set(f.cx + f.rightX * lat, f.y, lz + f.rightZ * lat);
-   bush.rotation.y = f.angle;
-   parent.add(bush);
-  }
- }
+ // Superseded: Raozan is authentic Rubber Plantation & Halda Beel corridor (handled by createRaozanRubberPlantation & Unified Rural System)
+ return;
 }
 
 function createRangamatiMachangHouses(parent, startM, endM, chunkCenter) {
@@ -30349,18 +30352,45 @@ function createRuralSolarStreetlights(parent, startM, endM, chunkCenter) {
  if (Math.floor(startM / 112) === Math.floor(endM / 112)) return;
  const midM = (startM + endM) * 0.5;
  if (isIntersectionAt(midM) || isSpecialZoneAt(midM)) return;
+ const env = resolveEnvironmentAt(midM);
+ // Authentic placement: only in rural/suburban settlement zones (not deep Chunati forest or steep Sitapahar cliffs)
+ const allowedSolarZones = new Set(["oxygen", "cu_gate", "hathazari", "raozan", "patiya", "dohazari", "chakaria"]);
+ if (!env || !allowedSolarZones.has(env.zoneId)) return;
 
+ const arch = ensureArchitectureAssets();
  const f = getRoadFrame(midM);
  const rw = getZoneRoadWidth(midM);
  const lz = f.z - chunkCenter;
 
- for (const side of [-1, 1]) {
+ // Staggered single-side placement in open rural zones (both sides only near markets/hathazari)
+ const sides = (env.zoneId === "hathazari" || env.zoneId === "oxygen" || env.zoneId === "cu_gate") ? [-1, 1] : [(Math.floor(midM / 112) % 2 === 0 ? 1 : -1)];
+ for (const side of sides) {
   const pole = new THREE.Group();
-  addCylinder(pole, 0.10, 5.2, M.steel, 0, 2.6, 0);
-  const panel = addBox(pole, 0.95, 0.08, 0.65, M.policeBlue, 0, 5.35, 0);
-  panel.rotation.x = 0.35;
-  addBox(pole, 1.1, 0.10, 0.10, M.steel, -side * 0.5, 4.8, 0);
-  addBox(pole, 0.36, 0.12, 0.22, M.streetLampBulb, -side * 0.95, 4.72, 0, false);
+  // Tapered galvanized steel pole
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.12, 5.4, 8), M.steel);
+  mast.position.set(0, 2.7, 0);
+  mast.castShadow = true;
+  pole.add(mast);
+  // Tilted chamfered solar panel (ExtrudeGeometry, zero BoxGeometry)
+  addSculptedExtrude(pole, arch, "solar_panel_extr", () => makeChamferedRectShape(0.92, 0.62, 0.04), 0.06, M.policeBlue, 0, 5.42, 0, false, false);
+  // Curved tubular gooseneck arm
+  const armCurve = new THREE.CatmullRomCurve3([
+   new THREE.Vector3(0, 4.75, 0),
+   new THREE.Vector3(-side * 0.48, 5.02, 0),
+   new THREE.Vector3(-side * 1.02, 4.86, 0)
+  ]);
+  const armMesh = new THREE.Mesh(new THREE.TubeGeometry(armCurve, 10, 0.04, 6, false), M.steel);
+  pole.add(armMesh);
+  // Sculpted LatheGeometry LED luminaire + glowing dome
+  const hood = new THREE.Mesh(new THREE.LatheGeometry([
+   new THREE.Vector2(0.01, 0.10), new THREE.Vector2(0.18, 0.08), new THREE.Vector2(0.22, 0.02), new THREE.Vector2(0.14, 0.0)
+  ], 12), M.steel);
+  hood.position.set(-side * 1.02, 4.78, 0);
+  pole.add(hood);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), M.streetLampBulb);
+  bulb.scale.set(1.2, 0.55, 0.9);
+  bulb.position.set(-side * 1.02, 4.76, 0);
+  pole.add(bulb);
 
   const sx = f.cx + f.rightX * (side * (rw / 2 + 1.4));
   const sz = lz + f.rightZ * (side * (rw / 2 + 1.4));
@@ -36150,14 +36180,18 @@ function createZoneSpecificMicroArchitecture(parent, startM, endM, chunkCenter) 
    }
   }
 
-  // 2. Suburban / Rural Areas: Concrete Culverts & Roadside Bamboo Fencing
+  // 2. Suburban / Rural Areas: Authentic Tubular Bamboo Fencing (Zero BoxGeometry)
   if (area.zone === "hathazari" || area.zone === "raozan" || area.zone === "patiya" || area.zone === "dohazari") {
    const fence = new THREE.Group();
    for (let fx = -6; fx <= 6; fx += 3) {
-    addCylinder(fence, 0.08, 1.2, M.bambooGreen, 0, 0.6, fx, false);
+    addCylinder(fence, 0.065, 1.22, M.bambooGreen, 0, 0.61, fx, false);
    }
-   addBox(fence, 0.08, 0.08, 13.0, M.bambooGreen, 0, 0.9, 0, false);
-   addBox(fence, 0.08, 0.08, 13.0, M.bambooGreen, 0, 0.45, 0, false);
+   for (const ry of [0.46, 0.92]) {
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.045, 13.0, 7), M.bambooGreen);
+    rail.rotation.x = Math.PI * 0.5;
+    rail.position.set(0, ry, 0);
+    fence.add(rail);
+   }
    const wx = f.cx - f.rightX * (rw * 0.5 + 3.4);
    const wz = lz - f.rightZ * (rw * 0.5 + 3.4);
    if (isClearOfRoadCorridor(wx, chunkCenter + wz, 2.5)) {
@@ -36839,9 +36873,9 @@ function createRaozanRubberPlantation(parent, startM, endM, chunkCenter) {
  const cupGeo = new THREE.LatheGeometry([
   new THREE.Vector2(0.01, 0.0), new THREE.Vector2(0.09, 0.02), new THREE.Vector2(0.14, 0.24), new THREE.Vector2(0.12, 0.25)
  ], 10);
- const leafPlaneA = new THREE.PlaneGeometry(5.6, 4.6);
- const leafPlaneB = new THREE.PlaneGeometry(5.6, 4.6);
- leafPlaneB.rotateY(Math.PI * 0.5);
+ const trunkGeo = new THREE.CylinderGeometry(0.14, 0.24, 5.8, 8);
+ const crownLobe = new THREE.SphereGeometry(2.1, 9, 7);
+ const tapCutGeo = new THREE.TorusGeometry(0.21, 0.02, 6, 14, Math.PI * 1.1);
 
  for (const side of [-1, 1]) {
   for (let row = 0; row < 3; row++) {
@@ -36854,16 +36888,29 @@ function createRaozanRubberPlantation(parent, startM, endM, chunkCenter) {
     const ty = f.y + getContinuousTerrainOffset(wx, chunkCenter + wz, midM, side, Math.abs(lat), rw, env);
 
     const tree = new THREE.Group();
-    addCylinder(tree, 0.20, 5.8, M.trunk, 0, 2.9, 0, true);
+    const trunk = new THREE.Mesh(trunkGeo, M.trunk);
+    trunk.position.set(0, 2.9, 0);
+    trunk.castShadow = true;
+    tree.add(trunk);
+    const tapCut = new THREE.Mesh(tapCutGeo, M.white);
+    tapCut.rotation.x = Math.PI * 0.42;
+    tapCut.position.set(0, 1.55, 0);
+    tree.add(tapCut);
     const cup = new THREE.Mesh(cupGeo, rpbr.clayPotMat);
-    cup.position.set(0.24, 1.35, 0);
+    cup.position.set(0.24, 1.32, 0);
     tree.add(cup);
 
-    const cA = new THREE.Mesh(leafPlaneA, M.sirishTree);
-    cA.position.set(0, 6.2, 0);
-    const cB = new THREE.Mesh(leafPlaneB, M.bushDarkMat);
-    cB.position.set(0, 6.3, 0);
-    tree.add(cA, cB);
+    for (const [cx, cy, cz, sx, sy, sz, mat] of [
+     [0, 6.3, 0, 1.25, 0.85, 1.25, M.sirishTree],
+     [-1.1, 5.8, 0.7, 0.95, 0.75, 0.95, M.bushDarkMat],
+     [1.0, 5.9, -0.8, 0.95, 0.75, 0.95, M.sirishTree]
+    ]) {
+     const lobe = new THREE.Mesh(crownLobe, mat);
+     lobe.position.set(cx, cy, cz);
+     lobe.scale.set(sx, sy, sz);
+     lobe.castShadow = true;
+     tree.add(lobe);
+    }
 
     tree.position.set(wx, ty, wz);
     tree.rotation.y = (row * 1.1 + col * 0.7);
@@ -39338,7 +39385,12 @@ vec4 wPosPre = modelMatrix * vec4(transformed, 1.0);
 float w1 = sin(wPosPre.x * 0.14 + uTime * 1.65) * cos(wPosPre.z * 0.11 + uTime * 1.25);
 float w2 = sin((wPosPre.x + wPosPre.z) * 0.27 - uTime * 2.15) * 0.5;
 float w3 = sin(wPosPre.x * 0.065 - uTime * 1.05 + sin(wPosPre.z * 0.04) * 1.2) * 0.75;
-transformed.z += (w1 + w2 + w3) * uWaveAmp;`
+float waveH = (w1 + w2 + w3) * uWaveAmp;
+if (abs(objectNormal.y) > 0.7) {
+ transformed.y += waveH * 0.45;
+} else {
+ transformed.z += waveH;
+}`
    )
    .replace(
     "#include <project_vertex>",
@@ -39370,9 +39422,10 @@ float waterVar = smoothstep(-0.75, 0.75, sin(vUltraWorldPos.x * 0.014 + vUltraWo
 vec3 shallowTint = diffuseColor.rgb * vec3(1.12, 1.24, 1.18);
 vec3 deepTint = diffuseColor.rgb * vec3(0.58, 0.74, 0.92);
 diffuseColor.rgb = mix(shallowTint, deepTint, waterVar * 0.55);
-float ripple = sin(vUltraWorldPos.x * 0.38 + uTime * 1.9) * cos(vUltraWorldPos.z * 0.32 - uTime * 1.4);
-float shimmer = pow(max(0.0, ripple), 8.0) * 0.09 * (1.0 - uNightFactor * 0.75);
-diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, clamp(fresnel * 0.42, 0.05, 0.42)) + vec3(shimmer);`
+float rippleA = sin(vUltraWorldPos.x * 0.42 + uTime * 1.85) * cos(vUltraWorldPos.z * 0.35 - uTime * 1.35);
+float rippleB = sin((vUltraWorldPos.x * 0.65 - vUltraWorldPos.z * 0.55) + uTime * 2.4);
+float shimmer = (pow(max(0.0, rippleA), 7.0) * 0.08 + pow(max(0.0, rippleB), 9.0) * 0.06) * (1.0 - uNightFactor * 0.78);
+diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, clamp(fresnel * 0.52, 0.08, 0.52)) + vec3(shimmer, shimmer * 0.98, shimmer * 0.92);`
    )
    .replace(
     "#include <fog_fragment>",
@@ -39416,9 +39469,10 @@ vec4 fPosPre = vec4(transformed, 1.0);
 #endif
 fPosPre = modelMatrix * fPosPre;
 float swayH = clamp(transformed.y, 0.0, 2.0);
-float phase = fPosPre.x * 0.18 + fPosPre.z * 0.16;
-transformed.x += sin(uTime * 1.9 + phase) * 0.09 * uWindStrength * swayH;
-transformed.z += cos(uTime * 1.45 + phase * 1.3) * 0.07 * uWindStrength * swayH;`
+float phase = fPosPre.x * 0.17 + fPosPre.z * 0.15;
+float gust = 0.75 + 0.35 * sin(uTime * 0.65 + fPosPre.x * 0.035);
+transformed.x += (sin(uTime * 1.95 + phase) + 0.42 * sin(uTime * 3.25 + phase * 2.1)) * 0.085 * uWindStrength * gust * swayH;
+transformed.z += (cos(uTime * 1.50 + phase * 1.3) + 0.35 * cos(uTime * 2.65 + phase * 1.8)) * 0.065 * uWindStrength * gust * swayH;`
    )
    .replace(
     "#include <project_vertex>",
@@ -39453,6 +39507,12 @@ float crownGrad = clamp((vFoliageLocalY + 0.75) / 1.85, 0.0, 1.0);
 float crownAO = mix(0.54, 1.12, crownGrad);
 diffuseColor.rgb *= crownAO;
 diffuseColor.rgb += vec3(0.08, 0.11, 0.02) * pow(crownGrad, 1.6);`
+   )
+   .replace(
+    "#include <alphatest_fragment>",
+    `float fDist = length(vViewPosition);
+diffuseColor.a *= 1.0 - smoothstep(145.0, 290.0, fDist) * 0.45;
+#include <alphatest_fragment>`
    )
    .replace(
     "#include <fog_fragment>",
@@ -40426,6 +40486,9 @@ registerFrameTicker(updateZoneLivingSoundscape);
 
  const M49_SURF_WAVES = [];
  const M49_BOATS = [];
+ const M49_DUCKS = [];
+ const M49_EGRETS = [];
+ const M49_SMOKE = [];
  const M49_RURAL_ZONES = new Set(["raozan", "patiya", "dohazari", "chakaria", "hathazari"]);
  const M49_COAST_ZONES = new Set(["coxsbazar", "marinedrive", "inani"]);
  const M49_HILL_ZONES = new Set(["kaptai", "ghagra_sitapahar", "rangamati", "chunati"]);
@@ -40442,6 +40505,14 @@ registerFrameTicker(updateZoneLivingSoundscape);
     if (!b || !b.mesh || !b.mesh.parent || (typeof isDescendantOf === "function" && isDescendantOf(b.mesh, group))) {
      M49_BOATS.splice(i, 1);
     }
+   }
+   for (let i = M49_DUCKS.length - 1; i >= 0; i--) {
+    const d = M49_DUCKS[i];
+    if (!d || !d.mesh || !d.mesh.parent || (typeof isDescendantOf === "function" && isDescendantOf(d.mesh, group))) M49_DUCKS.splice(i, 1);
+   }
+   for (let i = M49_EGRETS.length - 1; i >= 0; i--) {
+    const e = M49_EGRETS[i];
+    if (!e || !e.group || !e.group.parent || (typeof isDescendantOf === "function" && isDescendantOf(e.group, group))) M49_EGRETS.splice(i, 1);
    }
   });
  }
@@ -40686,16 +40757,28 @@ registerFrameTicker(updateZoneLivingSoundscape);
   roughness: 0.65,
   metalness: 0.02
  });
+ const beelNormTex = (typeof M !== "undefined" && M.lake && M.lake.normalMap) ? M.lake.normalMap.clone() : null;
+ if (beelNormTex) {
+  beelNormTex.wrapS = beelNormTex.wrapT = THREE.RepeatWrapping;
+  beelNormTex.repeat.set(8, 8);
+  beelNormTex.needsUpdate = true;
+ }
  const matBeelWater = new THREE.MeshStandardMaterial({
-  color: 0x214f4c,
-  roughness: 0.10,
-  metalness: 0.45,
-  normalMap: (typeof M !== "undefined" && M.lake && M.lake.normalMap) ? M.lake.normalMap : undefined,
-  normalScale: new THREE.Vector2(0.42, 0.42),
-  envMapIntensity: 1.45,
+  color: 0x1d4b42,
+  roughness: 0.08,
+  metalness: 0.50,
+  normalMap: beelNormTex || undefined,
+  normalScale: new THREE.Vector2(0.48, 0.48),
+  envMapIntensity: 1.58,
   transparent: true,
-  opacity: 0.90
+  opacity: 0.92
  });
+ if (beelNormTex && typeof registerFrameTicker === "function") {
+  registerFrameTicker((dt) => {
+   beelNormTex.offset.x = (beelNormTex.offset.x + dt * 0.022) % 1;
+   beelNormTex.offset.y = (beelNormTex.offset.y + dt * 0.014) % 1;
+  });
+ }
  if (typeof enhanceWaterMaterialShader === "function") {
   try { enhanceWaterMaterialShader(matBeelWater); } catch (_) {}
  }
@@ -40770,8 +40853,14 @@ registerFrameTicker(updateZoneLivingSoundscape);
  const geoKashphool = makeCrossedQuadGeo(2.1, 2.25, 0, 2);
  const geoBanana = makeCrossedQuadGeo(3.6, 4.2, 0, 2);
  const geoHyacinth = makeFloatingClusterGeo(3.8, 3.8);
- const geoAil = new RoundedBoxGeometry(1, 1, 1, 2, 0.18);
- const geoSheet = new THREE.PlaneGeometry(1, 1);
+ const geoAil = (() => {
+  const s = new THREE.Shape();
+  s.moveTo(-0.5, -0.5); s.lineTo(0.5, -0.5); s.lineTo(0.32, 0.5); s.lineTo(-0.32, 0.5); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.06, bevelSegments: 2 });
+  g.translate(0, 0, -0.5);
+  return g;
+ })();
+ const geoSheet = new THREE.PlaneGeometry(1, 1, 12, 12);
  geoSheet.rotateX(-Math.PI / 2);
  if (typeof protectedGeos !== "undefined") {
   protectedGeos.add(geoAil);
@@ -40806,11 +40895,13 @@ registerFrameTicker(updateZoneLivingSoundscape);
    const sMid = (sStart + sEnd) * 0.5;
    const sEnv = resolveEnvironmentAt(sMid);
    if (!M49_RURAL_ZONES.has(sEnv.zoneId) || (sEnv.zoneId === "hathazari" && sMid < 32200)) continue;
+   if (sEnv.zoneId === "raozan" && sMid >= 44400 && sMid <= 47600) continue; // Keep Raozan Rubber Plantation dry & clear
    const sf = getRoadFrame(sMid);
    const sRw = getZoneRoadWidth(sMid);
    const sLz = sf.z - chunkCenter;
 
    for (const side of [-1, 1]) {
+    if (typeof isRuralOpenLandmarkAt === "function" && isRuralOpenLandmarkAt(sMid, side)) continue;
     const plotRoll = m49Seed(sStart * 0.13 + side * 41);
     const innerEdge = sRw * 0.5 + 12.5;
 
@@ -40885,6 +40976,23 @@ registerFrameTicker(updateZoneLivingSoundscape);
       boat.userData.lodTier = 1;
       parent.add(boat);
       M49_BOATS.push({ mesh: boat, baseY: baseY + 0.06, phase: sStart * 0.01 + side });
+     }
+
+     // Graceful Flying White Egrets (বক) circling above rural beels
+     if (graphicsQuality !== "low" && m49Seed(sStart + side * 73) > 0.55) {
+      const egretGrp = new THREE.Group();
+      const egBody = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 5), M.white);
+      egBody.scale.set(0.7, 0.6, 1.8);
+      const wingGeo = new THREE.SphereGeometry(0.45, 5, 4);
+      wingGeo.scale(1.6, 0.08, 0.55);
+      const wingL = new THREE.Mesh(wingGeo, M.white); wingL.position.set(-0.38, 0, 0);
+      const wingR = new THREE.Mesh(wingGeo, M.white); wingR.position.set(0.38, 0, 0);
+      egretGrp.add(egBody, wingL, wingR);
+      const ex = sf.cx + sf.rightX * (side * (innerEdge + 38));
+      const ez = sLz + sf.rightZ * (side * (innerEdge + 38));
+      egretGrp.position.set(ex, baseY + 9.5, ez);
+      parent.add(egretGrp);
+      M49_EGRETS.push({ group: egretGrp, wingL, wingR, cx: ex, cz: ez, baseY: baseY + 9.5, radius: 14 + m49Seed(sStart) * 10, phase: sStart * 0.03 + side });
      }
     } else {
      // ZONE-ALIGNED AIL-DIVIDED DENSE CROP FIELDS (সবুজ ধান / সোনালী ধান / সরিষা / পাট)
@@ -41144,8 +41252,13 @@ registerFrameTicker(updateZoneLivingSoundscape);
   P3_ASSETS.geos.organicPondBank = bankGeo;
   P3_ASSETS.geos.pole = new THREE.CylinderGeometry(0.11, 0.15, 7.2, 6);
   P3_ASSETS.geos.pole.translate(0, 3.6, 0);
-  P3_ASSETS.geos.crossArm = new RoundedBoxGeometry(1.5, 0.10, 0.10, 2, 0.025);
-  P3_ASSETS.geos.crossArm.translate(0, 6.9, 0);
+  P3_ASSETS.geos.crossArm = (() => {
+   const s = new THREE.Shape();
+   s.moveTo(-0.75, -0.05); s.lineTo(0.75, -0.05); s.lineTo(0.72, 0.05); s.lineTo(-0.72, 0.05); s.closePath();
+   const g = new THREE.ExtrudeGeometry(s, { depth: 0.10, bevelEnabled: true, bevelThickness: 0.018, bevelSize: 0.018, bevelSegments: 2 });
+   g.translate(0, 6.9, -0.05);
+   return g;
+  })();
 
   const p3Norm = (typeof terrainNormalTex !== "undefined") ? terrainNormalTex : null;
   P3_ASSETS.mats.cowBrown = new THREE.MeshStandardMaterial({ color: 0x7c4828, roughness: 0.88, normalMap: p3Norm, normalScale: new THREE.Vector2(0.24, 0.24) });
@@ -41212,21 +41325,23 @@ registerFrameTicker(updateZoneLivingSoundscape);
      const bank = new THREE.Mesh(p3.geos.organicPondBank, p3.mats.mudBank);
      bank.receiveShadow = true;
      pond.add(bank);
+     const p3Arch = ensureArchitectureAssets();
      for (let gs = 0; gs < 4; gs++) {
-      addBox(pond, 2.4, 0.14, 0.58, M.sidewalk, -pSide * (8.8 - gs * 0.52), 0.34 - gs * 0.12, 0, false);
+      addSculptedExtrude(pond, p3Arch, "p3_ghat_" + gs, () => makeChamferedRectShape(2.4, 0.58, 0.06), 0.14, M.brickWall, -pSide * (8.8 - gs * 0.52), 0.27 - gs * 0.12, 0, false, true);
      }
      pond.position.set(px, py - 0.14, pz);
      pond.rotation.y = mf.angle;
      pond.userData.lodTier = 1;
      parent.add(pond);
 
-     // Pond ducks
+     // Animated swimming pond ducks (gentle circular glide)
      for (let d = 0; d < 4; d++) {
-      dummy.position.set(px + (m49Seed(d + startM) - 0.5) * 8, py - 0.04, pz + (m49Seed(d * 3 + startM) - 0.5) * 10);
-      dummy.rotation.set(0, m49Seed(d * 7) * Math.PI * 2, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      duckMats.push(dummy.matrix.clone());
+      const dMesh = new THREE.Mesh(p3.geos.duck, p3.mats.duckWhite);
+      const dcx = px + (m49Seed(d + startM) - 0.5) * 6;
+      const dcz = pz + (m49Seed(d * 3 + startM) - 0.5) * 7;
+      dMesh.position.set(dcx, py - 0.03, dcz);
+      parent.add(dMesh);
+      M49_DUCKS.push({ mesh: dMesh, cx: dcx, cz: dcz, baseY: py - 0.03, rad: 1.4 + d * 0.45, phase: d * 1.7 + startM * 0.01 });
      }
     }
    }
@@ -41244,20 +41359,51 @@ registerFrameTicker(updateZoneLivingSoundscape);
      cWater.scale.set(5.6, 1, 48);
      cWater.position.set(0, 0.05, 0);
      canal.add(cWater);
-     addBox(canal, 1.1, 0.45, 48, p3.mats.mudBank, -3.2, 0.14, 0, false);
-     addBox(canal, 1.1, 0.45, 48, p3.mats.mudBank, 3.2, 0.14, 0, false);
+     // Sloped earthen canal embankments (zero BoxGeometry)
+     if (!p3.geos.canalBank) {
+      const bs = new THREE.Shape();
+      bs.moveTo(-0.75, 0); bs.lineTo(0.75, 0); bs.lineTo(0.38, 0.48); bs.lineTo(-0.38, 0.48); bs.closePath();
+      p3.geos.canalBank = new THREE.ExtrudeGeometry(bs, { depth: 48, bevelEnabled: false });
+      p3.geos.canalBank.translate(0, -0.05, -24);
+      if (typeof protectedGeos !== "undefined") protectedGeos.add(p3.geos.canalBank);
+     }
+     for (const bSide of [-3.2, 3.2]) {
+      const bankM = new THREE.Mesh(p3.geos.canalBank, p3.mats.mudBank);
+      bankM.position.set(bSide, 0, 0);
+      bankM.receiveShadow = true;
+      canal.add(bankM);
+     }
 
+     const cArch = ensureArchitectureAssets();
      if (zId === "chakaria" || roll > 0.68) {
-      // Concrete Box Culvert spanning the canal
-      addBox(canal, 7.6, 0.42, 3.2, M.sidewalk, 0, 0.72, 0, false);
-      addBox(canal, 7.6, 0.45, 0.25, M.sidewalk, 0, 1.05, -1.5, false);
-      addBox(canal, 7.6, 0.45, 0.25, M.sidewalk, 0, 1.05, 1.5, false);
+      // Sculpted Chamfered Concrete Culvert + Cylindrical Bollard Parapets (zero BoxGeometry)
+      addSculptedExtrude(canal, cArch, "p3_culv_deck", () => makeChamferedRectShape(7.6, 3.2, 0.14), 0.38, M.sidewalk, 0, 0.52, 0, false, true);
+      for (const rz of [-1.45, 1.45]) {
+       for (const rx of [-3.2, 0, 3.2]) {
+        addCylinder(canal, 0.10, 0.56, M.sidewalk, rx, 1.15, rz, false);
+       }
+       const guard = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 7.4, 8), M.sidewalk);
+       guard.rotation.z = Math.PI * 0.5;
+       guard.position.set(0, 1.38, rz);
+       canal.add(guard);
+      }
      } else {
-      // Traditional Bamboo Shako Footbridge aligned across the canal
-      addBox(canal, 7.4, 0.16, 1.35, M.bambooGreen, 0, 0.85, 0, false);
-      addBox(canal, 7.4, 0.08, 0.08, M.bambooGreen, 0, 1.55, 0.62, false);
+      // Traditional Arched Bamboo Shako Footbridge (TubeGeometry + CylinderGeometry, zero BoxGeometry)
+      const shakoCurve = new THREE.CatmullRomCurve3([
+       new THREE.Vector3(-3.8, 0.42, 0),
+       new THREE.Vector3(0, 1.18, 0),
+       new THREE.Vector3(3.8, 0.42, 0)
+      ]);
+      for (const dz of [-0.52, 0, 0.52]) {
+       const pole = new THREE.Mesh(new THREE.TubeGeometry(shakoCurve, 12, 0.065, 6, false), M.bambooGreen);
+       pole.position.set(0, 0, dz);
+       canal.add(pole);
+      }
+      const rail = new THREE.Mesh(new THREE.TubeGeometry(shakoCurve, 12, 0.045, 6, false), M.bambooGreen);
+      rail.position.set(0, 0.85, 0.62);
+      canal.add(rail);
       for (const bx of [-2.4, 0, 2.4]) {
-       addCylinder(canal, 0.06, 1.65, M.bambooGreen, bx, 0.78, 0.62, false);
+       addCylinder(canal, 0.055, 1.85, M.bambooGreen, bx, 0.92, 0.62, false);
       }
      }
      canal.position.set(cx, cy - 0.18, cz);
@@ -42005,6 +42151,27 @@ registerFrameTicker(updateZoneLivingSoundscape);
    b.mesh.position.y = b.baseY + Math.sin(now * 1.6 + b.phase) * 0.14;
    b.mesh.rotation.z = Math.sin(now * 1.3 + b.phase) * 0.04;
   }
+  for (let i = M49_DUCKS.length - 1; i >= 0; i--) {
+   const d = M49_DUCKS[i];
+   if (!d.mesh.parent) { M49_DUCKS.splice(i, 1); continue; }
+   const a = now * 0.45 + d.phase;
+   d.mesh.position.x = d.cx + Math.cos(a) * d.rad;
+   d.mesh.position.z = d.cz + Math.sin(a) * d.rad;
+   d.mesh.position.y = d.baseY + Math.sin(now * 2.4 + d.phase) * 0.025;
+   d.mesh.rotation.y = -a;
+  }
+  for (let i = M49_EGRETS.length - 1; i >= 0; i--) {
+   const e = M49_EGRETS[i];
+   if (!e.group.parent) { M49_EGRETS.splice(i, 1); continue; }
+   const a = now * 0.38 + e.phase;
+   e.group.position.x = e.cx + Math.cos(a) * e.radius;
+   e.group.position.z = e.cz + Math.sin(a) * e.radius;
+   e.group.position.y = e.baseY + Math.sin(now * 1.2 + e.phase) * 0.9;
+   e.group.rotation.y = -a + Math.PI * 0.5;
+   const flap = Math.sin(now * 7.5 + e.phase) * 0.48;
+   e.wingL.rotation.z = flap;
+   e.wingR.rotation.z = -flap;
+  }
  });
 })();
 
@@ -42664,67 +42831,340 @@ if (typeof registerFrameTicker === "function") {
 }
 
 // 4. Rural Highway Sudden Cattle Crossing (Hathazari, Raozan, Patiya, Dohazari)
-let _ruralCowGroup = null;
-let _ruralCowState = { active: false, m: 0, lat: -10, dir: 1, cooldown: 14 };
-function ensureRuralCowMesh() {
- if (_ruralCowGroup) return _ruralCowGroup;
- const g = new THREE.Group();
- const cowMat = new THREE.MeshStandardMaterial({ color: 0x6b3e26, roughness: 0.88 });
- const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.95, 4, 8), cowMat);
- body.rotation.z = Math.PI * 0.5;
- body.position.y = 0.85;
- g.add(body);
- const head = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.28, 4, 8), cowMat);
- head.rotation.z = Math.PI * 0.35;
- head.position.set(0.68, 1.02, 0);
- g.add(head);
- for (const lx of [-0.38, 0.38]) {
-  for (const lz of [-0.18, 0.18]) {
-   const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.72, 6), cowMat);
-   leg.position.set(lx, 0.36, lz);
-   g.add(leg);
+let _ultraCowAssets = null;
+function ensureUltraCowAssets() {
+ if (_ultraCowAssets) return _ultraCowAssets;
+
+ // Sculpted anatomical cow torso along Y then rotated to +X (chest -> barrel -> hindquarters)
+ const torsoGeo = new THREE.LatheGeometry([
+  new THREE.Vector2(0.01, -0.78),
+  new THREE.Vector2(0.24, -0.70),
+  new THREE.Vector2(0.36, -0.45),
+  new THREE.Vector2(0.40, -0.05),
+  new THREE.Vector2(0.38,  0.34),
+  new THREE.Vector2(0.33,  0.60),
+  new THREE.Vector2(0.20,  0.74),
+  new THREE.Vector2(0.01,  0.78)
+ ], 18);
+ torsoGeo.rotateZ(-Math.PI * 0.5);
+ torsoGeo.scale(1.0, 1.10, 0.84);
+
+ const neckGeo = new THREE.CylinderGeometry(0.16, 0.24, 0.48, 12);
+ const humpGeo = new THREE.SphereGeometry(0.20, 14, 10);
+ humpGeo.scale(1.18, 0.92, 0.72);
+
+ const dewlapGeo = new THREE.LatheGeometry([
+  new THREE.Vector2(0.01, -0.22),
+  new THREE.Vector2(0.06, -0.14),
+  new THREE.Vector2(0.08,  0.02),
+  new THREE.Vector2(0.05,  0.18),
+  new THREE.Vector2(0.01,  0.22)
+ ], 10);
+ dewlapGeo.scale(1.35, 1.0, 0.42);
+
+ const headGeo = new THREE.LatheGeometry([
+  new THREE.Vector2(0.01, -0.26),
+  new THREE.Vector2(0.10, -0.22),
+  new THREE.Vector2(0.13, -0.06),
+  new THREE.Vector2(0.17,  0.10),
+  new THREE.Vector2(0.15,  0.22),
+  new THREE.Vector2(0.01,  0.27)
+ ], 14);
+ headGeo.rotateZ(-Math.PI * 0.5);
+ headGeo.scale(1.0, 0.96, 0.82);
+
+ const muzzleGeo = new THREE.SphereGeometry(0.095, 10, 8);
+ muzzleGeo.scale(0.85, 0.78, 0.96);
+
+ const earGeo = new THREE.ConeGeometry(0.055, 0.19, 8);
+ earGeo.rotateZ(Math.PI * 0.5);
+ earGeo.scale(1.0, 0.45, 0.85);
+
+ const hornCurveL = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0.0, 0.0, 0.0),
+  new THREE.Vector3(-0.02, 0.09, 0.08),
+  new THREE.Vector3(0.03, 0.19, 0.12),
+  new THREE.Vector3(0.07, 0.25, 0.08)
+ ]);
+ const hornCurveR = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0.0, 0.0, 0.0),
+  new THREE.Vector3(-0.02, 0.09, -0.08),
+  new THREE.Vector3(0.03, 0.19, -0.12),
+  new THREE.Vector3(0.07, 0.25, -0.08)
+ ]);
+ const hornGeoL = new THREE.TubeGeometry(hornCurveL, 10, 0.024, 7, false);
+ const hornGeoR = new THREE.TubeGeometry(hornCurveR, 10, 0.024, 7, false);
+
+ const upperLegGeo = new THREE.CylinderGeometry(0.092, 0.062, 0.40, 10);
+ upperLegGeo.translate(0, -0.20, 0);
+ const lowerLegGeo = new THREE.CylinderGeometry(0.054, 0.044, 0.38, 10);
+ lowerLegGeo.translate(0, -0.19, 0);
+ const hoofGeo = new THREE.CylinderGeometry(0.048, 0.058, 0.08, 10);
+ hoofGeo.translate(0, -0.41, 0);
+
+ const tailCurve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, 0, 0),
+  new THREE.Vector3(-0.08, -0.20, 0),
+  new THREE.Vector3(-0.10, -0.46, 0),
+  new THREE.Vector3(-0.06, -0.66, 0)
+ ]);
+ const tailGeo = new THREE.TubeGeometry(tailCurve, 10, 0.022, 6, false);
+ const tailTuftGeo = new THREE.ConeGeometry(0.048, 0.16, 8);
+ tailTuftGeo.rotateX(Math.PI);
+
+ const eyeGeo = new THREE.SphereGeometry(0.025, 8, 6);
+
+ const makeCoatMat = (baseHex, patchHex) => {
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 256, 256);
+  if (patchHex) {
+   ctx.fillStyle = patchHex;
+   for (let i = 0; i < 16; i++) {
+    ctx.beginPath();
+    ctx.ellipse(
+     (Math.sin(i * 41.3) * 0.5 + 0.5) * 256,
+     (Math.cos(i * 27.9) * 0.5 + 0.5) * 256,
+     18 + (i % 5) * 11,
+     14 + ((i * 3) % 4) * 10,
+     i * 0.7, 0, Math.PI * 2
+    );
+    ctx.fill();
+   }
   }
+  ctx.fillStyle = "rgba(0,0,0,0.06)";
+  for (let i = 0; i < 900; i++) {
+   ctx.fillRect((i * 73) % 256, (i * 137) % 256, 2, 1);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.86, metalness: 0.02 });
+ };
+
+ const coatMats = [
+  makeCoatMat("#7d4022", "#592b14"), // Lal Deshi Red-Brown
+  makeCoatMat("#f0ece4", "#4a2c18"), // Spotted White & Brown
+  makeCoatMat("#2b2724", "#1b1816"), // Charcoal Black Deshi
+  makeCoatMat("#d8ceb8", "#b9ab90")  // Creamy Deshi White/Fawn
+ ];
+ const hornMat = new THREE.MeshStandardMaterial({ color: 0xc8bca6, roughness: 0.58, metalness: 0.05 });
+ const hoofMat = new THREE.MeshStandardMaterial({ color: 0x221d1a, roughness: 0.72, metalness: 0.05 });
+ const muzzleMat = new THREE.MeshStandardMaterial({ color: 0x3b2a26, roughness: 0.52, metalness: 0.04 });
+ const eyeMat = new THREE.MeshStandardMaterial({ color: 0x110e0d, roughness: 0.18, metalness: 0.1 });
+
+ _ultraCowAssets = {
+  torsoGeo, neckGeo, humpGeo, dewlapGeo, headGeo, muzzleGeo, earGeo,
+  hornGeoL, hornGeoR, upperLegGeo, lowerLegGeo, hoofGeo, tailGeo, tailTuftGeo, eyeGeo,
+  coatMats, hornMat, hoofMat, muzzleMat, eyeMat
+ };
+ return _ultraCowAssets;
+}
+
+function createArticulatedCow(coatIdx, scale) {
+ const A = ensureUltraCowAssets();
+ const mat = A.coatMats[coatIdx % A.coatMats.length];
+ const cow = new THREE.Group();
+
+ const bodyPivot = new THREE.Group();
+ bodyPivot.position.y = 0.88;
+ cow.add(bodyPivot);
+
+ const torso = new THREE.Mesh(A.torsoGeo, mat);
+ torso.castShadow = true;
+ torso.receiveShadow = true;
+ bodyPivot.add(torso);
+
+ // Deshi cattle shoulder hump & hanging dewlap
+ const hump = new THREE.Mesh(A.humpGeo, mat);
+ hump.position.set(0.38, 0.36, 0);
+ hump.castShadow = true;
+ bodyPivot.add(hump);
+
+ const dewlap = new THREE.Mesh(A.dewlapGeo, mat);
+ dewlap.position.set(0.64, -0.06, 0);
+ bodyPivot.add(dewlap);
+
+ // Articulated Neck & Head Group
+ const headPivot = new THREE.Group();
+ headPivot.position.set(0.62, 0.16, 0);
+ bodyPivot.add(headPivot);
+
+ const neck = new THREE.Mesh(A.neckGeo, mat);
+ neck.position.set(0.16, 0.12, 0);
+ neck.rotation.z = -0.62;
+ neck.castShadow = true;
+ headPivot.add(neck);
+
+ const head = new THREE.Mesh(A.headGeo, mat);
+ head.position.set(0.34, 0.20, 0);
+ head.rotation.z = -0.28;
+ head.castShadow = true;
+ headPivot.add(head);
+
+ const muzzle = new THREE.Mesh(A.muzzleGeo, A.muzzleMat);
+ muzzle.position.set(0.56, 0.12, 0);
+ headPivot.add(muzzle);
+
+ for (const side of [-1, 1]) {
+  const ear = new THREE.Mesh(A.earGeo, mat);
+  ear.position.set(0.24, 0.25, side * 0.15);
+  ear.rotation.y = side * 0.55;
+  ear.rotation.x = side * 0.25;
+  headPivot.add(ear);
+
+  const eye = new THREE.Mesh(A.eyeGeo, A.eyeMat);
+  eye.position.set(0.41, 0.23, side * 0.125);
+  headPivot.add(eye);
  }
- g.visible = false;
- scene.add(g);
- _ruralCowGroup = g;
- return g;
+
+ const hornL = new THREE.Mesh(A.hornGeoL, A.hornMat);
+ hornL.position.set(0.27, 0.29, 0.05);
+ headPivot.add(hornL);
+
+ const hornR = new THREE.Mesh(A.hornGeoR, A.hornMat);
+ hornR.position.set(0.27, 0.29, -0.05);
+ headPivot.add(hornR);
+
+ // Swishing Tail
+ const tailPivot = new THREE.Group();
+ tailPivot.position.set(-0.70, 0.18, 0);
+ bodyPivot.add(tailPivot);
+ const tail = new THREE.Mesh(A.tailGeo, mat);
+ tailPivot.add(tail);
+ const tuft = new THREE.Mesh(A.tailTuftGeo, A.hoofMat);
+ tuft.position.set(-0.06, -0.72, 0);
+ tailPivot.add(tuft);
+
+ // 4 Articulated 2-Jointed Legs with Hooves
+ const legs = [];
+ const legSpecs = [
+  { x:  0.46, z:  0.20, phase: 0.0 },        // Front Left
+  { x:  0.46, z: -0.20, phase: Math.PI },    // Front Right
+  { x: -0.48, z:  0.20, phase: Math.PI },    // Back Left
+  { x: -0.48, z: -0.20, phase: 0.0 }         // Back Right
+ ];
+ for (const ls of legSpecs) {
+  const hip = new THREE.Group();
+  hip.position.set(ls.x, 0.78, ls.z);
+  const upper = new THREE.Mesh(A.upperLegGeo, mat);
+  upper.castShadow = true;
+  hip.add(upper);
+
+  const knee = new THREE.Group();
+  knee.position.set(0, -0.38, 0);
+  const lower = new THREE.Mesh(A.lowerLegGeo, mat);
+  lower.castShadow = true;
+  const hoof = new THREE.Mesh(A.hoofGeo, A.hoofMat);
+  knee.add(lower, hoof);
+  hip.add(knee);
+
+  cow.add(hip);
+  legs.push({ hip, knee, phase: ls.phase });
+ }
+
+ cow.scale.setScalar(scale);
+ cow.userData.rig = { bodyPivot, headPivot, tailPivot, legs };
+ return cow;
+}
+
+let _ruralCowHerd = null;
+let _ruralCowState = { active: false, m: 0, lat: -10, dir: 1, cooldown: 14, animT: 0, members: [] };
+function ensureRuralCowHerd() {
+ if (_ruralCowHerd) return _ruralCowHerd;
+ const herdGroup = new THREE.Group();
+ // 5-animal Deshi cattle herd (4 adult cows + 1 calf)
+ const specs = [
+  { coat: 0, scale: 1.04, mOff:  0.0, latOff:  0.0,  spd: 1.00 },
+  { coat: 1, scale: 0.98, mOff:  2.3, latOff: -1.4,  spd: 0.96 },
+  { coat: 2, scale: 1.02, mOff: -2.1, latOff: -1.1,  spd: 1.03 },
+  { coat: 3, scale: 0.94, mOff:  1.1, latOff: -2.8,  spd: 0.92 },
+  { coat: 0, scale: 0.66, mOff: -0.8, latOff: -2.2,  spd: 1.05 } // Calf
+ ];
+ _ruralCowState.members = specs.map((sp, idx) => {
+  const mesh = createArticulatedCow(sp.coat, sp.scale);
+  herdGroup.add(mesh);
+  return {
+   mesh,
+   mOff: sp.mOff,
+   latOff: sp.latOff,
+   spd: sp.spd,
+   phase: idx * 1.35,
+   hit: false
+  };
+ });
+ herdGroup.visible = false;
+ scene.add(herdGroup);
+ _ruralCowHerd = herdGroup;
+ return herdGroup;
 }
 
 function updateRuralCattleCrossing(dt) {
  if (!running || paused || onFlyover || onExpresswayViaduct || activeBranch) return;
  const area = getArea(distance);
- const isRuralZone = (area.zone === "hathazari" || area.zone === "raozan" || area.zone === "dohazari" || distance > 96000 && distance < 126000);
- const cow = ensureRuralCowMesh();
+ const isRuralZone = (area.zone === "hathazari" || area.zone === "raozan" || area.zone === "dohazari" || (distance > 96000 && distance < 126000));
+ const herd = ensureRuralCowHerd();
  if (!_ruralCowState.active) {
-  cow.visible = false;
+  herd.visible = false;
   if (isRuralZone && Math.abs(speed) > 15) {
    _ruralCowState.cooldown -= dt;
    if (_ruralCowState.cooldown <= 0) {
     _ruralCowState.active = true;
-    _ruralCowState.m = distance + 75;
+    _ruralCowState.m = distance + 85;
     _ruralCowState.dir = Math.random() > 0.5 ? 1 : -1;
-    _ruralCowState.lat = -_ruralCowState.dir * (getZoneRoadWidth(_ruralCowState.m) * 0.52);
+    _ruralCowState.lat = -_ruralCowState.dir * (getZoneRoadWidth(_ruralCowState.m) * 0.56);
     _ruralCowState.cooldown = 28 + Math.random() * 25;
-    showToast("🐄 গ্রামীণ হাইওয়ে: সামনে গবাদিপশু রাস্তা পার হচ্ছে!");
+    _ruralCowState.animT = 0;
+    for (const mem of _ruralCowState.members) mem.hit = false;
+    showToast("🐄 গ্রামীণ হাইওয়ে: সামনে গরুর পাল রাস্তা পার হচ্ছে!");
    }
   }
   return;
  }
- const spdBoost = (typeof hornBtn !== "undefined" && $("hornBtn")?.classList.contains("active")) ? 3.2 : 1.5;
- _ruralCowState.lat += _ruralCowState.dir * spdBoost * dt;
- const f = getRoadFrame(_ruralCowState.m);
- cow.visible = true;
- cow.position.set(f.cx + f.rightX * _ruralCowState.lat, f.y, f.z + f.rightZ * _ruralCowState.lat);
- cow.rotation.y = f.angle + (_ruralCowState.dir > 0 ? 0 : Math.PI);
- if (Math.abs(distance - _ruralCowState.m) < 2.2 && Math.abs(roadOffset - _ruralCowState.lat) < 1.6 && Math.abs(speed) > 8 && performance.now() - lastCollision > 1200) {
-  handleCollision(Math.abs(speed), cow.position.x, cow.position.z);
-  _ruralCowState.active = false;
-  cow.visible = false;
+
+ const hornActive = (typeof hornBtn !== "undefined" && $("hornBtn")?.classList.contains("active"));
+ const baseSpd = hornActive ? 3.1 : 1.35;
+ _ruralCowState.lat += _ruralCowState.dir * baseSpd * dt;
+ _ruralCowState.animT += dt * (hornActive ? 7.8 : 4.2);
+
+ herd.visible = true;
+ const rw = getZoneRoadWidth(_ruralCowState.m);
+
+ for (const mem of _ruralCowState.members) {
+  const cm = _ruralCowState.m + mem.mOff;
+  const clat = _ruralCowState.lat + _ruralCowState.dir * mem.latOff;
+  const f = getRoadFrame(cm);
+  mem.mesh.position.set(f.cx + f.rightX * clat, f.y, f.z + f.rightZ * clat);
+  mem.mesh.rotation.y = f.angle + (_ruralCowState.dir > 0 ? 0 : Math.PI);
+
+  // Smooth procedural walk/trot gait
+  const rig = mem.mesh.userData.rig;
+  if (rig) {
+   const t = _ruralCowState.animT * mem.spd + mem.phase;
+   rig.bodyPivot.position.y = 0.88 + Math.abs(Math.sin(t)) * 0.032;
+   rig.bodyPivot.rotation.z = Math.sin(t) * 0.025;
+   rig.headPivot.rotation.z = Math.sin(t * 1.0) * 0.075 - (hornActive ? 0.06 : 0.0);
+   rig.headPivot.rotation.y = Math.cos(t * 0.5) * 0.06;
+   rig.tailPivot.rotation.x = Math.sin(t * 1.6) * 0.22;
+   rig.tailPivot.rotation.z = Math.cos(t * 0.9) * 0.08;
+   for (const lg of rig.legs) {
+    const sw = Math.sin(t + lg.phase);
+    lg.hip.rotation.z = sw * 0.38;
+    lg.knee.rotation.z = Math.max(0, -sw) * 0.45;
+   }
+  }
+
+  if (!mem.hit && Math.abs(distance - cm) < 2.1 && Math.abs(roadOffset - clat) < 1.5 && Math.abs(speed) > 8 && performance.now() - lastCollision > 1200) {
+   handleCollision(Math.abs(speed), mem.mesh.position.x, mem.mesh.position.z);
+   mem.hit = true;
+  }
  }
- if (Math.abs(_ruralCowState.lat) > getZoneRoadWidth(_ruralCowState.m) * 0.65 || distance > _ruralCowState.m + 25) {
+
+ if (Math.abs(_ruralCowState.lat) > rw * 0.78 || distance > _ruralCowState.m + 28) {
   _ruralCowState.active = false;
-  cow.visible = false;
+  herd.visible = false;
  }
 }
 if (typeof registerFrameTicker === "function") {
@@ -43485,6 +43925,7 @@ let _ultraRuralPBRCache = null;
 
 function ensureUltraRuralPBRTextures() {
  if (_ultraRuralPBRCache) return _ultraRuralPBRCache;
+ const maxAniso = (typeof getMaxAniso === "function") ? getMaxAniso() : 8;
 
  const makeTex = (size, repPerMeter, drawFn) => {
   const c = document.createElement("canvas");
@@ -43494,28 +43935,73 @@ function ensureUltraRuralPBRTextures() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(repPerMeter, repPerMeter);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = maxAniso;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
   return t;
  };
 
  const paddyGreenTex = makeTex(256, 0.18, (ctx, s) => {
-  ctx.fillStyle = "#315c22"; ctx.fillRect(0, 0, s, s);
-  for (let i = 0; i < 2400; i++) {
-   ctx.fillStyle = Math.random() > 0.4 ? "#44782e" : "#274a1b";
-   ctx.fillRect(Math.random() * s, Math.random() * s, 2, 5);
+  ctx.fillStyle = "#2b541e"; ctx.fillRect(0, 0, s, s);
+  for (let i = 0; i < 2800; i++) {
+   const r = Math.random();
+   ctx.fillStyle = r > 0.65 ? "#4a8032" : (r > 0.28 ? "#366924" : "#224217");
+   ctx.fillRect(Math.random() * s, Math.random() * s, 2, 6);
   }
  });
  const paddyGreenMat = new THREE.MeshStandardMaterial({ map: paddyGreenTex, normalMap: terrainNormalTex, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.90, metalness: 0.0 });
 
  const paddyGoldTex = makeTex(256, 0.18, (ctx, s) => {
-  ctx.fillStyle = "#9e8836"; ctx.fillRect(0, 0, s, s);
-  for (let i = 0; i < 2400; i++) {
-   ctx.fillStyle = Math.random() > 0.45 ? "#bfa645" : "#786626";
-   ctx.fillRect(Math.random() * s, Math.random() * s, 2, 5);
+  ctx.fillStyle = "#967e2d"; ctx.fillRect(0, 0, s, s);
+  for (let i = 0; i < 2800; i++) {
+   const r = Math.random();
+   ctx.fillStyle = r > 0.60 ? "#cfb048" : (r > 0.25 ? "#b09338" : "#6e5c21");
+   ctx.fillRect(Math.random() * s, Math.random() * s, 2, 6);
   }
  });
  const paddyGoldMat = new THREE.MeshStandardMaterial({ map: paddyGoldTex, normalMap: terrainNormalTex, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.88, metalness: 0.0 });
 
- const paddyWaterMat = new THREE.MeshPhysicalMaterial({ color: 0x3b5239, roughness: 0.14, metalness: 0.08, clearcoat: 0.82, clearcoatRoughness: 0.10, normalMap: waterNormalTex, normalScale: new THREE.Vector2(0.28, 0.28), envMapIntensity: 1.25 });
+ const paddyWaterMat = new THREE.MeshPhysicalMaterial({ color: 0x2c4b3c, roughness: 0.10, metalness: 0.18, clearcoat: 0.88, clearcoatRoughness: 0.08, normalMap: waterNormalTex, normalScale: new THREE.Vector2(0.32, 0.32), envMapIntensity: 1.40 });
+ if (typeof enhanceWaterMaterialShader === "function") {
+  try { enhanceWaterMaterialShader(paddyWaterMat); } catch (_) {}
+ }
+
+ // Alpha-cutout wind-swaying rice stalk textures (eliminates opaque quad artifacts)
+ const makeRiceStalkMat = (isGold) => {
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, 256, 256);
+  for (let i = 0; i < 42; i++) {
+   const bx = 14 + (i / 41) * 228 + (Math.random() - 0.5) * 8;
+   const h = 155 + Math.random() * 82;
+   const lean = (Math.random() - 0.5) * 44;
+   ctx.strokeStyle = isGold
+    ? (i % 3 === 0 ? "#b89634" : (i % 2 === 0 ? "#d4b34a" : "#8c7022"))
+    : (i % 3 === 0 ? "#2d6320" : (i % 2 === 0 ? "#4a8a31" : "#3a7526"));
+   ctx.lineWidth = 3.2 + Math.random() * 1.8;
+   ctx.beginPath();
+   ctx.moveTo(bx, 256);
+   ctx.quadraticCurveTo(bx + lean * 0.45, 256 - h * 0.55, bx + lean, 256 - h);
+   ctx.stroke();
+   if (isGold) {
+    ctx.fillStyle = "#e6c95c";
+    ctx.beginPath();
+    ctx.ellipse(bx + lean + (lean >= 0 ? 5 : -5), 256 - h + 8, 4.5, 9, lean * 0.015, 0, Math.PI * 2);
+    ctx.fill();
+   }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.34, side: THREE.DoubleSide, roughness: isGold ? 0.88 : 0.91, metalness: 0.0 });
+  if (typeof enhanceFoliageMaterialShader === "function") {
+   try { enhanceFoliageMaterialShader(m); } catch (_) {}
+  }
+  return m;
+ };
+ const paddyGreenStalkMat = makeRiceStalkMat(false);
+ const paddyGoldStalkMat = makeRiceStalkMat(true);
 
  const strawTex = makeTex(256, 0.30, (ctx, s) => {
   ctx.fillStyle = "#a38343"; ctx.fillRect(0, 0, s, s);
@@ -43551,7 +44037,7 @@ function ensureUltraRuralPBRTextures() {
  const kurtaMat = new THREE.MeshStandardMaterial({ color: 0x264b73, roughness: 0.92, metalness: 0.0 });
  const kilnBrickMat = new THREE.MeshStandardMaterial({ color: 0x7a3828, normalMap: concreteNormalTex, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.92, metalness: 0.02 });
 
- _ultraRuralPBRCache = { paddyGreenMat, paddyGoldMat, paddyWaterMat, strawMat, bambooMat, dirtPathMat, clayPotMat, kurtaMat, kilnBrickMat };
+ _ultraRuralPBRCache = { paddyGreenMat, paddyGoldMat, paddyWaterMat, paddyGreenStalkMat, paddyGoldStalkMat, strawMat, bambooMat, dirtPathMat, clayPotMat, kurtaMat, kilnBrickMat };
  return _ultraRuralPBRCache;
 }
 
@@ -43559,16 +44045,16 @@ function ensureUltraRuralPBRTextures() {
 let _crossedRiceGeoCache = null;
 function getCrossedRiceClumpGeo() {
  if (_crossedRiceGeoCache) return _crossedRiceGeoCache;
- const w = 0.65, h = 0.78;
- const pos = [
-  -w, 0, 0,  w, 0, 0,  w, h, 0,  -w, h, 0,
-  0, 0, -w,  0, 0, w,  0, h, w,   0, h, -w
- ];
- const uvs = [
-  0, 0,  1, 0,  1, 1,  0, 1,
-  0, 0,  1, 0,  1, 1,  0, 1
- ];
- const idx = [0, 1, 2, 0, 2, 3,  4, 5, 6, 4, 6, 7];
+ const w = 0.72, h = 0.94;
+ const pos = [], uvs = [], idx = [];
+ for (let p = 0; p < 3; p++) {
+  const ang = (p / 3) * Math.PI;
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const b = p * 4;
+  pos.push(-w * c, 0, -w * s,  w * c, 0, w * s,  w * c, h, w * s,  -w * c, h, -w * s);
+  uvs.push(0, 0,  1, 0,  1, 1,  0, 1);
+  idx.push(b, b + 1, b + 2,  b, b + 2, b + 3);
+ }
  const g = new THREE.BufferGeometry();
  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
  g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
@@ -43606,13 +44092,20 @@ function createRuralPaddyFieldPlots(parent, startM, endM, chunkCenter) {
     const lat = rw * 0.5 + (tier === 0 ? 38 : 84);
     const plotD = tier === 0 ? 34 : 42;
     const plotW = 44;
+    // Skip if Module 49 already placed a Beel water sheet on this side/span (prevents water/paddy overlap)
+    const m49SubSpan = CONFIG.CHUNK_LENGTH / 4;
+    const m49SubStart = startM + Math.floor((m - startM) / m49SubSpan) * m49SubSpan;
+    const m49PlotRoll = (Math.sin((m49SubStart * 0.13 + side * 41) * 127.1 + 311.7) * 43758.5453123) % 1;
+    const m49IsBeel = (m49PlotRoll - Math.floor(m49PlotRoll)) < 0.44 && (lEnv.zoneId !== "hathazari" || m >= 32200) && !(lEnv.zoneId === "raozan" && m >= 44400 && m <= 47600);
+    if (m49IsBeel) continue;
+
     const plotTypeRoll = seeded(Math.round(m) * 31 + tier * 17 + side);
     const plotMat = plotTypeRoll < 0.45 ? rpbr.paddyGreenMat : (plotTypeRoll < 0.78 ? rpbr.paddyGoldMat : rpbr.paddyWaterMat);
 
-    // Terrain-conforming Paddy Plot & Raised Earthen Bunds (আইল)
-    buildTerrainConformingPatch(parent, m, lat, plotW, plotD, side, 4, 3, 0.06, plotMat, chunkCenter, 0.16);
-    buildTerrainConformingPatch(parent, m, lat - plotD * 0.5, plotW + 1.2, 1.1, side, 4, 1, 0.24, rpbr.dirtPathMat, chunkCenter, 0.22);
-    buildTerrainConformingPatch(parent, m - plotW * 0.5, lat, 1.1, plotD, side, 1, 3, 0.24, rpbr.dirtPathMat, chunkCenter, 0.22);
+    // Terrain-conforming Paddy Plot & Raised Earthen Bunds (আইল) — raised Z-separation prevents distant Z-fighting
+    buildTerrainConformingPatch(parent, m, lat, plotW, plotD, side, 4, 3, 0.11, plotMat, chunkCenter, 0.16);
+    buildTerrainConformingPatch(parent, m, lat - plotD * 0.5, plotW + 1.2, 1.1, side, 4, 1, 0.30, rpbr.dirtPathMat, chunkCenter, 0.22);
+    buildTerrainConformingPatch(parent, m - plotW * 0.5, lat, 1.1, plotD, side, 1, 3, 0.30, rpbr.dirtPathMat, chunkCenter, 0.22);
 
     if (!isLow && plotTypeRoll < 0.78) {
      const countPerPlot = tier === 0 ? 22 : 14;
@@ -43634,7 +44127,7 @@ function createRuralPaddyFieldPlots(parent, startM, endM, chunkCenter) {
   const greenStalks = stalkPositions.filter(s => !s.isGold);
   const goldStalks = stalkPositions.filter(s => s.isGold);
   const clumpGeo = getCrossedRiceClumpGeo();
-  for (const [arr, mat] of [[greenStalks, M.grassBladeMat], [goldStalks, rpbr.paddyGoldMat]]) {
+  for (const [arr, mat] of [[greenStalks, rpbr.paddyGreenStalkMat], [goldStalks, rpbr.paddyGoldStalkMat]]) {
    if (!arr.length) continue;
    const im = new THREE.InstancedMesh(clumpGeo, mat, arr.length);
    for (let i = 0; i < arr.length; i++) {
@@ -43738,6 +44231,21 @@ function createRuralBariAndVillageInfra(parent, startM, endM, chunkCenter) {
    hayMesh.castShadow = true;
    bari.add(hayMesh);
 
+   // Authentic Village Tubewell (নলকূপ) with circular concrete platform & cast-iron pump
+   const twPad = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.25, 0.14, 14), M.sidewalk);
+   twPad.position.set(1.6, 1.02, 4.6);
+   bari.add(twPad);
+   const twBody = new THREE.Mesh(new THREE.LatheGeometry([
+    new THREE.Vector2(0.06, 0), new THREE.Vector2(0.08, 0.55), new THREE.Vector2(0.14, 0.72),
+    new THREE.Vector2(0.11, 0.98), new THREE.Vector2(0.14, 1.05), new THREE.Vector2(0.05, 1.05)
+   ], 10), M.steel);
+   twBody.position.set(1.6, 1.08, 4.6);
+   bari.add(twBody);
+   const twHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.72, 6), M.steel);
+   twHandle.rotation.z = 1.15;
+   twHandle.position.set(1.92, 1.96, 4.6);
+   bari.add(twHandle);
+
    if (!isLow) {
     for (let b = 0; b < 9; b++) {
      const ang = (b / 9) * Math.PI * 2;
@@ -43821,22 +44329,24 @@ function createRuralHaatAndDistantHorizon(parent, startM, endM, chunkCenter) {
    }
   }
   if (treePos.length) {
-   const tGeo = new THREE.CylinderGeometry(0.28, 0.55, 4.6, 7);
-   const lA = new THREE.PlaneGeometry(6.8, 5.8);
-   const lB = new THREE.PlaneGeometry(6.8, 5.8); lB.rotateY(Math.PI * 0.45);
+   const tGeo = new THREE.CylinderGeometry(0.26, 0.52, 4.8, 7);
+   const cGeoA = new THREE.SphereGeometry(3.2, 8, 6);
+   cGeoA.scale(1.15, 0.78, 1.15);
+   const cGeoB = new THREE.SphereGeometry(2.4, 7, 5);
+   cGeoB.translate(1.2, -0.35, 0.9);
    const tIm = new THREE.InstancedMesh(tGeo, M.trunk, treePos.length);
-   const cImA = new THREE.InstancedMesh(lA, M.bushDarkMat, treePos.length);
-   const cImB = new THREE.InstancedMesh(lB, M.palmFrondMat, treePos.length);
+   const cImA = new THREE.InstancedMesh(cGeoA, M.bushDarkMat, treePos.length);
+   const cImB = new THREE.InstancedMesh(cGeoB, M.sirishTree, treePos.length);
    for (let i = 0; i < treePos.length; i++) {
     const tp = treePos[i];
-    _uDummy.position.set(tp.x, tp.y + 2.1 * tp.s, tp.z);
+    _uDummy.position.set(tp.x, tp.y + 2.2 * tp.s, tp.z);
     _uDummy.rotation.set(0, (i * 0.7) % Math.PI, 0);
     _uDummy.scale.set(tp.s, tp.s, tp.s);
     _uDummy.updateMatrix();
     tIm.setMatrixAt(i, _uDummy.matrix);
 
-    _uDummy.position.set(tp.x, tp.y + 5.2 * tp.s, tp.z);
-    _uDummy.scale.set(tp.s * 1.2, tp.s * 1.1, tp.s * 1.2);
+    _uDummy.position.set(tp.x, tp.y + 5.6 * tp.s, tp.z);
+    _uDummy.scale.set(tp.s, tp.s, tp.s);
     _uDummy.updateMatrix();
     cImA.setMatrixAt(i, _uDummy.matrix);
     cImB.setMatrixAt(i, _uDummy.matrix);
@@ -43863,8 +44373,73 @@ function createRuralHaatAndDistantHorizon(parent, startM, endM, chunkCenter) {
    ], 16), rpbr.kilnBrickMat);
    chimney.castShadow = true;
    kiln.add(chimney);
+   // Volumetric smoke puffs rising from brick kiln chimney
+   const smokeMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, transparent: true, opacity: 0.45, roughness: 1.0, depthWrite: false });
+   for (let sp = 0; sp < 4; sp++) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(1.6 + sp * 0.75, 7, 6), smokeMat);
+    puff.position.set(sp * 1.4, 36.2 + sp * 3.8, sp * 0.8);
+    puff.scale.set(1.3, 0.85, 1.3);
+    kiln.add(puff);
+   }
    kiln.position.set(f.cx + f.rightX * (side * (rw * 0.5 + 135)), f.y - 1.6, lz + f.rightZ * (side * (rw * 0.5 + 135)));
    parent.add(kiln);
+  }
+
+  // Chakaria Salt Pans & White Salt Mounds (লবণ মাঠ, 125-133 km)
+  if (midM >= 124000 && midM <= 133500 && !isIntersectionAt(midM) && !isSpecialZoneAt(midM)) {
+   const sf = getRoadFrame(midM);
+   const srw = getZoneRoadWidth(midM);
+   const sSide = (Math.floor(midM / 224) % 2 === 0) ? 1 : -1;
+   const saltMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55, metalness: 0.04 });
+   const moundGeo = new THREE.LatheGeometry([
+    new THREE.Vector2(0.01, 2.2), new THREE.Vector2(0.95, 1.4), new THREE.Vector2(2.3, 0.35), new THREE.Vector2(2.8, 0.0)
+   ], 16);
+   for (let p = 0; p < 2; p++) {
+    const lat = srw * 0.5 + 32 + p * 28;
+    buildTerrainConformingPatch(parent, midM, lat, 26, 22, sSide, 3, 3, 0.08, rpbr.paddyWaterMat, chunkCenter, 0.15);
+    const wx = sf.cx + sf.rightX * (sSide * lat);
+    const wz = (sf.z - chunkCenter) + sf.rightZ * (sSide * lat);
+    const ty = sf.y + getContinuousTerrainOffset(wx, chunkCenter + wz, midM, sSide, lat, srw, env);
+    const mound = new THREE.Mesh(moundGeo, saltMat);
+    mound.position.set(wx + (p === 0 ? -4 : 5), ty + 0.08, wz);
+    mound.castShadow = true;
+    parent.add(mound);
+   }
+  }
+
+  // Dohazari Sangu Alluvial Vegetable Trellis (সবজি মাচা, 107-116.5 km)
+  if (midM >= 107000 && midM <= 116500 && !isIntersectionAt(midM) && !isSpecialZoneAt(midM)) {
+   const df = getRoadFrame(midM);
+   const drw = getZoneRoadWidth(midM);
+   const dSide = (Math.floor(midM / 224) % 2 === 0) ? -1 : 1;
+   const dLat = drw * 0.5 + 24;
+   const dx = df.cx + df.rightX * (dSide * dLat);
+   const dz = (df.z - chunkCenter) + df.rightZ * (dSide * dLat);
+   if (isClearOfRoadCorridor(dx, chunkCenter + dz, 8)) {
+    const dy = df.y + getContinuousTerrainOffset(dx, chunkCenter + dz, midM, dSide, dLat, drw, env);
+    const trellis = new THREE.Group();
+    for (const px of [-3.6, 0, 3.6]) {
+     for (const pz of [-2.4, 2.4]) {
+      addCylinder(trellis, 0.055, 1.85, M.bambooGreen, px, 0.92, pz, false);
+     }
+    }
+    const vineRoof = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 7.8, 10, 1, false, 0, Math.PI), M.sirishTree);
+    vineRoof.rotation.z = Math.PI * 0.5;
+    vineRoof.scale.set(0.22, 1.0, 1.0);
+    vineRoof.position.set(0, 1.82, 0);
+    trellis.add(vineRoof);
+    const gourdGeo = new THREE.LatheGeometry([
+     new THREE.Vector2(0.01, 0), new THREE.Vector2(0.11, 0.14), new THREE.Vector2(0.08, 0.36), new THREE.Vector2(0.03, 0.48), new THREE.Vector2(0.01, 0.52)
+    ], 8);
+    for (const gx of [-2.2, 0.4, 2.5]) {
+     const gourd = new THREE.Mesh(gourdGeo, M.bambooGreen);
+     gourd.position.set(gx, 1.28, (gx % 2) * 0.8);
+     trellis.add(gourd);
+    }
+    trellis.position.set(dx, dy, dz);
+    trellis.rotation.y = df.angle;
+    parent.add(trellis);
+   }
   }
  }
 }
@@ -45898,4 +46473,3 @@ registerChunkBuilder(createUltraCoastalMasterclass);
 </script>
 </body>
 </html>
-```
