@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7597,18 +7598,18 @@ function createStreetFoodCart(parent,x,y,z,angle){
 function createRangamatiSign(parent,x,y,z,angle,seed){
  const signData=rangamatiWarningSigns[Math.floor(seeded(seed)*rangamatiWarningSigns.length)];
  const group=buildPatengaFramedBoard(
-  parent,2.8,1.45,
+  parent,3.8,1.95,
   "patenga-warning:"+signData.bn,
   (ctx,w,h)=>{
-   drawPatengaSignCanvas(ctx,w,h,[
-    {text:signData.bn,yFrac:0.36,size:74,color:PATENGA_SIGN_THEME.header,weight:"900"},
-    {text:signData.en,yFrac:0.70,size:48,color:PATENGA_SIGN_THEME.primary,weight:"800",family:"Arial,sans-serif"}
-   ]);
+   drawHighVisSignCanvas(ctx,w,h,[
+    {text:signData.bn,yFrac:0.36,size:86,color:"#b30000",weight:"900"},
+    {text:signData.en,yFrac:0.71,size:54,color:"#111111",weight:"900",family:"Arial,sans-serif"}
+   ],"warning");
   },
-  1024,512,false,2.85,0
+  1280,640,true,3.15,0
  );
  group.position.set(x,y,z);
- group.rotation.y=angle;
+ group.rotation.y=angle+0.14;
 }
 
 /* GIANT REALISTIC BENGALI ADVERTISING BILLBOARDS (WITH CACHED GEOMETRY & MATERIAL) */
@@ -13744,8 +13745,8 @@ function createRoadChunk(index){
       createPalm(group,vegPos.x,vegPos.y,vegPos.z,index*29+i);
      }
     }
-    if(i===2&&side===1){
-     const signPos=placeAt(rWidth/2+1.8,0);
+    if(i===2&&side===-1){
+     const signPos=placeAt(rWidth/2+2.6,0);
      createRangamatiSign(group,signPos.x,signPos.y,signPos.z,f.angle,index*17+i);
     }
    }else if(localArea.style==="hill_urban"){
@@ -22505,9 +22506,13 @@ function animate(now){
      for(const obj of grp.children){
       if(obj.userData&&obj.userData.isKaptaiBoat){
        if(obj.userData.baseY===undefined)obj.userData.baseY=obj.position.y;
-       obj.position.z=obj.userData.baseZ+Math.sin(tSec*0.32+obj.userData.phase)*2.4;
-       obj.position.y=obj.userData.baseY+Math.sin(tSec*1.5+obj.userData.phase)*0.045;
-       obj.rotation.z=Math.sin(tSec*1.4+obj.userData.phase)*0.025;
+       const cAmp=obj.userData.cruiseAmp||10.5;
+       const cSpd=obj.userData.cruiseSpeed||0.16;
+       const drift=Math.sin(tSec*cSpd+obj.userData.phase)*cAmp;
+       obj.position.z=obj.userData.baseZ+drift;
+       obj.position.y=obj.userData.baseY+Math.sin(tSec*1.35+obj.userData.phase)*0.065;
+       obj.rotation.z=Math.sin(tSec*1.25+obj.userData.phase)*0.028;
+       obj.rotation.x=Math.cos(tSec*0.9+obj.userData.phase)*0.015;
       }
      }
     }
@@ -22738,15 +22743,107 @@ async function boot(){
    ========================================================= */
 
 const PATENGA_SIGN_THEME={
- bgTop:"#0a3b68",
- bgMid:"#0d4a82",
- bgBot:"#115896",
+ bgTop:"#0b5e36",
+ bgMid:"#0d6c3e",
+ bgBot:"#094d2c",
  border:"#ffffff",
- header:"#ffd166",
+ header:"#ffe066",
  primary:"#ffffff",
- sub:"#9ee4ff",
- fontFamily:"'Noto Sans Bengali','Hind Siliguri',sans-serif"
+ sub:"#d8ffe8",
+ fontFamily:"'Noto Sans Bengali','Hind Siliguri','SolaimanLipi',sans-serif"
 };
+
+const HIGHVIS_SIGN_VARIANTS={
+ highway:{bgTop:"#0c6639",bgMid:"#09532e",bgBot:"#074224",border:"#ffffff",innerBorder:"rgba(255,255,255,0.42)",header:"#ffe066",primary:"#ffffff",sub:"#d4ffe7"},
+ tourist:{bgTop:"#6b3818",bgMid:"#562c12",bgBot:"#42210d",border:"#ffd166",innerBorder:"rgba(255,209,102,0.45)",header:"#ffe27a",primary:"#fff7e6",sub:"#ffd99e"},
+ warning:{bgTop:"#ffcc1a",bgMid:"#f5b700",bgBot:"#e0a300",border:"#111111",innerBorder:"rgba(17,17,17,0.42)",header:"#b30000",primary:"#111111",sub:"#222222"}
+};
+
+function _detectSignVariant(text){
+ const t=String(text||"");
+ if(/সাবধান|সতর্ক|ধস|বাঁক|গতি|দুর্ঘটনা|খাদ|ধীরে|জরুরি|৯৯৯|হর্ন|সংস্কার|অভয়ারণ্য/.test(t))return "warning";
+ if(/ঝরনা|লেক|রাজবাড়ি|পলওয়েল|ঝুলন্ত|আইল্যান্ড|ভিউপয়েন্ট|পার্ক|স্বর্ণমন্দির|নীলগিরি|চিম্বুক|বেতবুনিয়া|বাঁধ|স্পিলওয়ে|পিকনিক|সৈকত|সাফারি|হিমছড়ি|ইনানী/.test(t))return "tourist";
+ return "highway";
+}
+
+function drawHighVisSignCanvas(ctx,w,h,lines,variant="highway"){
+ const pal=HIGHVIS_SIGN_VARIANTS[variant]||HIGHVIS_SIGN_VARIANTS.highway;
+ const grad=ctx.createLinearGradient(0,0,0,h);
+ grad.addColorStop(0,pal.bgTop);
+ grad.addColorStop(0.55,pal.bgMid);
+ grad.addColorStop(1,pal.bgBot);
+ ctx.fillStyle=grad;
+ ctx.fillRect(0,0,w,h);
+
+ const pad=Math.max(10,Math.round(h*0.045));
+ const bw=Math.max(8,Math.round(h*0.042));
+ _drawRoundedRectPath(ctx,pad,pad,w-pad*2,h-pad*2,Math.round(h*0.075));
+ ctx.strokeStyle=pal.border;
+ ctx.lineWidth=bw;
+ ctx.stroke();
+
+ _drawRoundedRectPath(ctx,pad+bw*1.05,pad+bw*1.05,w-(pad+bw*1.05)*2,h-(pad+bw*1.05)*2,Math.round(h*0.048));
+ ctx.strokeStyle=pal.innerBorder;
+ ctx.lineWidth=Math.max(3,Math.round(bw*0.26));
+ ctx.stroke();
+
+ const isWarn=(variant==="warning");
+ let textLeftOffset=0;
+ if(isWarn&&w>=h*1.4){
+  const triCX=pad+bw*2.0+h*0.28;
+  const triCY=h*0.5;
+  const triR=h*0.27;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(triCX,triCY-triR);
+  ctx.lineTo(triCX+triR*0.95,triCY+triR*0.78);
+  ctx.lineTo(triCX-triR*0.95,triCY+triR*0.78);
+  ctx.closePath();
+  ctx.fillStyle="#fff8d6";
+  ctx.fill();
+  ctx.strokeStyle="#c90000";
+  ctx.lineWidth=Math.max(10,Math.round(h*0.045));
+  ctx.lineJoin="round";
+  ctx.stroke();
+  ctx.fillStyle="#111111";
+  ctx.font=`900 ${Math.round(h*0.30)}px Arial,sans-serif`;
+  ctx.textAlign="center";
+  ctx.textBaseline="middle";
+  ctx.fillText("!",triCX,triCY+triR*0.16);
+  ctx.restore();
+  textLeftOffset=h*0.25;
+ }
+
+ const maxTextW=w-(pad+bw)*2.6-textLeftOffset*1.15;
+ const centerX=w*0.5+textLeftOffset*0.5;
+ ctx.textAlign="center";
+ ctx.textBaseline="middle";
+
+ for(const ln of lines){
+  if(!ln||!ln.text)continue;
+  const family=ln.family||PATENGA_SIGN_THEME.fontFamily;
+  const weight=ln.weight||"900";
+  const basePx=ln.size||Math.round(h*0.24);
+  let px=basePx;
+  while(px>34){
+   ctx.font=`${weight} ${px}px ${family}`;
+   if(ctx.measureText(ln.text).width<=maxTextW)break;
+   px-=2;
+  }
+  const y=ln.yFrac*h;
+  ctx.save();
+  ctx.shadowColor="transparent";
+  ctx.shadowBlur=0;
+  ctx.lineWidth=isWarn?0:Math.max(2,Math.round(h*0.008));
+  if(!isWarn){
+   ctx.strokeStyle="rgba(0,0,0,0.45)";
+   ctx.strokeText(ln.text,centerX,y);
+  }
+  ctx.fillStyle=ln.color||(ln.yFrac<0.45?pal.header:pal.primary);
+  ctx.fillText(ln.text,centerX,y);
+  ctx.restore();
+ }
+}
 
 function _drawRoundedRectPath(ctx,x,y,w,h,r){
  const rr=Math.min(r,w*0.5,h*0.5);
@@ -22774,54 +22871,15 @@ function _fitCanvasText(ctx,text,maxW,basePx,weight="900",family=PATENGA_SIGN_TH
 }
 
 function drawPatengaSignCanvas(ctx,w,h,lines){
- const grad=ctx.createLinearGradient(0,0,w,h);
- grad.addColorStop(0,PATENGA_SIGN_THEME.bgTop);
- grad.addColorStop(0.5,PATENGA_SIGN_THEME.bgMid);
- grad.addColorStop(1,PATENGA_SIGN_THEME.bgBot);
- ctx.fillStyle=grad;
- ctx.fillRect(0,0,w,h);
-
- // Subtle reflective highway-sheeting sheen
- const sheen=ctx.createLinearGradient(0,0,0,h);
- sheen.addColorStop(0,"rgba(255,255,255,0.08)");
- sheen.addColorStop(0.45,"rgba(255,255,255,0.0)");
- sheen.addColorStop(1,"rgba(0,0,0,0.12)");
- ctx.fillStyle=sheen;
- ctx.fillRect(0,0,w,h);
-
- const pad=Math.max(10,Math.round(h*0.05));
- const bw=Math.max(6,Math.round(h*0.036));
- _drawRoundedRectPath(ctx,pad,pad,w-pad*2,h-pad*2,Math.round(h*0.07));
- ctx.strokeStyle=PATENGA_SIGN_THEME.border;
- ctx.lineWidth=bw;
- ctx.stroke();
-
- _drawRoundedRectPath(ctx,pad+bw*1.1,pad+bw*1.1,w-(pad+bw*1.1)*2,h-(pad+bw*1.1)*2,Math.round(h*0.045));
- ctx.strokeStyle="rgba(255,255,255,0.28)";
- ctx.lineWidth=Math.max(2,Math.round(bw*0.25));
- ctx.stroke();
-
- const maxTextW=w-(pad+bw)*2.8;
- ctx.textAlign="center";
- ctx.textBaseline="middle";
-
- for(const ln of lines){
-  if(!ln||!ln.text)continue;
-  const family=ln.family||PATENGA_SIGN_THEME.fontFamily;
-  const weight=ln.weight||"900";
-  _fitCanvasText(ctx,ln.text,maxTextW,ln.size||Math.round(h*0.22),weight,family);
-  const y=ln.yFrac*h;
-  ctx.save();
-  ctx.shadowColor="rgba(3,14,30,0.82)";
-  ctx.shadowBlur=Math.max(4,Math.round(h*0.025));
-  ctx.shadowOffsetY=Math.max(2,Math.round(h*0.01));
-  ctx.lineWidth=Math.max(3,Math.round(h*0.018));
-  ctx.strokeStyle="rgba(4,18,38,0.65)";
-  ctx.strokeText(ln.text,w*0.5,y);
-  ctx.fillStyle=ln.color||PATENGA_SIGN_THEME.primary;
-  ctx.fillText(ln.text,w*0.5,y);
-  ctx.restore();
- }
+ const joined=(lines||[]).map(l=>l&&l.text?l.text:"").join(" ");
+ const variant=_detectSignVariant(joined);
+ const pal=HIGHVIS_SIGN_VARIANTS[variant]||HIGHVIS_SIGN_VARIANTS.highway;
+ const remapped=(lines||[]).map((ln,idx)=>{
+  if(!ln)return ln;
+  const col=idx===0?pal.header:(idx===1?pal.primary:pal.sub);
+  return Object.assign({},ln,{color:col,size:Math.round((ln.size||Math.round(h*0.24))*1.12)});
+ });
+ drawHighVisSignCanvas(ctx,w,h,remapped,variant);
 }
 
 const _patengaGantryGeoCache=new Map();
@@ -22996,7 +23054,8 @@ const signTextureCache=new Map();
 const cachedCanvasMaterials=new Map();
 function getCachedCanvasMaterial(key,texture){
  if(cachedCanvasMaterials.has(key))return cachedCanvasMaterials.get(key);
- const mat=new THREE.MeshBasicMaterial({map:texture,toneMapped:true,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+ const isRoadSign=(typeof key==="string"&&key.startsWith("patenga-"));
+ const mat=new THREE.MeshBasicMaterial({map:texture,toneMapped:!isRoadSign,fog:!isRoadSign,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
  if(cachedCanvasMaterials.size>=400){
   const oldestKey=cachedCanvasMaterials.keys().next().value;
   const oldestMat=cachedCanvasMaterials.get(oldestKey);
@@ -23622,7 +23681,7 @@ function createKaptaiLandmark(parent,startM,endM,chunkCenter){
  const f=getRoadFrame(midM);
  const rwK=getZoneRoadWidth(midM);
  const localZ=f.z-chunkCenter;
- const lakeLevel=f.y-3.6;
+ const lakeLevel=f.y-2.35;
  const hpbrLake=ensureUltraHillPBRTextures();
 
  const hasActualKaptaiLake=(endM>56000&&startM<95500);
@@ -23636,7 +23695,7 @@ function createKaptaiLandmark(parent,startM,endM,chunkCenter){
    const sf=getRoadFrame(sm);
    const srw=getZoneRoadWidth(sm);
    const slz=sf.z-chunkCenter;
-   const segLakeY=sf.y-3.15;
+   const segLakeY=sf.y-2.30;
    const lake=new THREE.Mesh(lakeSegGeo,hpbrLake.kaptaiLakeMat||M.lake);
    lake.rotation.x=-Math.PI/2;
    lake.rotation.z=sf.angle;
@@ -23673,8 +23732,8 @@ function createKaptaiLandmark(parent,startM,endM,chunkCenter){
    if(bm>=endM)continue;
    const bf=getRoadFrame(bm);
    const brw=getZoneRoadWidth(bm);
-   const bLakeY=bf.y-3.05;
-   const latW=brw*0.5+22+seeded(bm*17)*26;
+   const bLakeY=bf.y-2.24;
+   const latW=brw*0.5+14+seeded(bm*17)*22;
    const bx=bf.cx-bf.rightX*latW,bz=(bf.z-chunkCenter)-bf.rightZ*latW;
    if(!window._kaptaiWakeGeo){
     const wShape=new THREE.Shape();
@@ -23810,9 +23869,77 @@ function createKaptaiLandmark(parent,startM,endM,chunkCenter){
   boat.userData.isKaptaiBoat=true;
   boat.userData.baseX=boat.position.x;
   boat.userData.baseZ=boat.position.z;
+  boat.userData.cruiseAmp=9.5+b*4.5;
+  boat.userData.cruiseSpeed=0.18+b*0.04;
   boat.userData.phase=b*2.1;
   boat.userData.lodTier=1;
   parent.add(boat);
+ }
+
+ // Grand 2-Deck Kaptai Lake Tourist Cruiser / Steamer (clearly visible silhouette from highway!)
+ if(hasActualKaptaiLake && Math.floor(startM/280)!==Math.floor(endM/280)){
+  const cruiser=new THREE.Group();
+  const cArch=ensureArchitectureAssets();
+  const cHpbr=ensureUltraHillPBRTextures();
+  if(!window._kaptaiCruiserHullGeo){
+   const ch=new THREE.Shape();
+   ch.moveTo(0,-10.5);
+   ch.quadraticCurveTo(2.9,-5.2,2.85,3.2);
+   ch.lineTo(2.45,9.6);
+   ch.lineTo(-2.45,9.6);
+   ch.lineTo(-2.85,3.2);
+   ch.quadraticCurveTo(-2.9,-5.2,0,-10.5);
+   ch.closePath();
+   window._kaptaiCruiserHullGeo=new THREE.ExtrudeGeometry(ch,{depth:1.65,bevelEnabled:true,bevelThickness:0.22,bevelSize:0.18,bevelSegments:2});
+   window._kaptaiCruiserHullGeo.rotateX(Math.PI*0.5);
+   window._kaptaiCruiserHullGeo.translate(0,1.65,0);
+   protectedGeos.add(window._kaptaiCruiserHullGeo);
+  }
+  const cHull=new THREE.Mesh(window._kaptaiCruiserHullGeo,M.white);
+  cHull.castShadow=true;cHull.receiveShadow=true;cruiser.add(cHull);
+  const cKeel=new THREE.Mesh(window._kaptaiCruiserHullGeo,M.trainRed);
+  cKeel.scale.set(0.98,0.38,0.98);cKeel.position.set(0,-0.08,0);cruiser.add(cKeel);
+  // Lower deck promenade, panoramic glass salon, teak railing
+  addSculptedExtrude(cruiser,cArch,"kcr_deck1",()=>makeChamferedRectShape(4.6,14.8,0.65),1.9,M.white,0,1.68,0.4,true,true);
+  addSculptedExtrude(cruiser,cArch,"kcr_win1",()=>makeChamferedRectShape(4.74,12.8,0.22),0.72,M.windowLight,0,2.35,0.4,false,false);
+  addSculptedExtrude(cruiser,cArch,"kcr_stripe",()=>makeChamferedRectShape(4.82,14.9,0.22),0.26,M.trainGreen,0,1.95,0.4,false,false);
+  // Upper VIP passenger deck & wheelhouse bridge
+  addSculptedExtrude(cruiser,cArch,"kcr_deck2",()=>makeChamferedRectShape(4.9,15.6,0.72),0.24,M.wood,0,3.60,0.4,true,true);
+  addSculptedExtrude(cruiser,cArch,"kcr_bridge",()=>makeChamferedRectShape(3.8,6.2,0.5),1.65,M.white,0,3.84,-2.4,true,true);
+  addSculptedExtrude(cruiser,cArch,"kcr_bwin",()=>makeChamferedRectShape(3.92,4.2,0.18),0.62,M.glass,0,4.55,-2.6,false,false);
+  // Canopied aft observation sun-deck
+  for(const rx of [-2.1,2.1]){
+   for(const rz of [0.8,3.2,5.6,7.4]){
+    addCylinder(cruiser,0.06,1.65,M.steel,rx,4.65,rz,false);
+   }
+  }
+  const sunRoof=new THREE.Mesh(getCachedPitchedTinRoofGeo(cArch,4.7,7.6,0.75),M.tarpBlue);
+  sunRoof.position.set(0,5.48,4.1);sunRoof.castShadow=true;cruiser.add(sunRoof);
+  // Twin iconic funnel stacks, radar mast & warm deck lanterns
+  addCylinder(cruiser,0.42,2.2,M.amber,-0.75,6.35,-1.8,false);
+  addCylinder(cruiser,0.42,2.2,M.amber,0.75,6.35,-1.8,false);
+  addCylinder(cruiser,0.09,3.2,M.steel,0,7.05,-3.6,false);
+  addSphere(cruiser,0.20,0.20,0.20,M.trainRed,0,8.7,-3.6,false);
+  for(const lzOff of [-5.2,-2.2,0.8,3.8,6.8]){
+   for(const lxOff of [-2.35,2.35]){
+    addSphere(cruiser,0.14,0.14,0.14,M.streetLampBulb,lxOff,3.85,lzOff,false);
+   }
+  }
+  if(window._kaptaiWakeGeo){
+   const cWake=new THREE.Mesh(window._kaptaiWakeGeo,cHpbr.waterfallFoamMat||M.white);
+   cWake.scale.set(2.9,1.0,2.6);cWake.position.set(0,0.16,-9.8);cruiser.add(cWake);
+  }
+  const cOff=48+seeded(midM*19)*28;
+  cruiser.position.set(f.cx-f.rightX*cOff,lakeLevel+0.05,localZ-f.rightZ*cOff);
+  cruiser.rotation.y=f.angle+(seeded(midM*31)>0.5?0.05:Math.PI-0.05);
+  cruiser.userData.isKaptaiBoat=true;
+  cruiser.userData.baseX=cruiser.position.x;
+  cruiser.userData.baseZ=cruiser.position.z;
+  cruiser.userData.cruiseAmp=24.0;
+  cruiser.userData.cruiseSpeed=0.11;
+  cruiser.userData.phase=midM*0.017;
+  cruiser.userData.lodTier=0;
+  parent.add(cruiser);
  }
 
  // Ultra-Realistic Hill Waterfall, Sculpted Layered Cliff & Bamboo Fruit Stall (zero boxes/tetrapods)
@@ -23950,7 +24077,7 @@ function createKaptaiLandmark(parent,startM,endM,chunkCenter){
    }
   }
 
-  bGroup.position.set(bf.cx-bf.rightX*42,bf.y-14.2,(bf.z-chunkCenter)-bf.rightZ*42);
+  bGroup.position.set(bf.cx-bf.rightX*22,bf.y-1.6,(bf.z-chunkCenter)-bf.rightZ*22);
   bGroup.rotation.y=bf.angle;
   bGroup.userData.lodTier=1;
   parent.add(bGroup);
@@ -24081,21 +24208,23 @@ function createBranchDirectionalBillboard(parent,br,meters,chunkCenter){
  parent.add(group);
 }
 
-function createBengaliRoadsideBoard(parent,meters,chunkCenter,label,side=1){
+function createBengaliRoadsideBoard(parent,meters,chunkCenter,label,side=-1){
  const f=getRoadFrame(meters),lz=f.z-chunkCenter;
- const lat=side*(getZoneRoadWidth(meters)/2+5.2);
+ const effSide=-1; // Bangladesh Left-Hand Driving: keep roadside directional/tourist boards cleanly on the left
+ const lat=effSide*(getZoneRoadWidth(meters)/2+4.2);
+ const variant=_detectSignVariant(label);
  const board=buildPatengaFramedBoard(
-  parent,4.4,1.35,
-  "patenga-roadside:"+label,
+  parent,6.4,1.95,
+  "patenga-roadside-hv:"+variant+":"+label,
   (ctx,w,h)=>{
-   drawPatengaSignCanvas(ctx,w,h,[
-    {text:label,yFrac:0.50,size:74,color:PATENGA_SIGN_THEME.header,weight:"900"}
-   ]);
+   drawHighVisSignCanvas(ctx,w,h,[
+    {text:label,yFrac:0.50,size:96,weight:"900"}
+   ],variant);
   },
-  1024,320,false,3.1,0
+  2048,512,true,3.45,0
  );
  board.position.set(f.cx+f.rightX*lat,f.y,lz+f.rightZ*lat);
- board.rotation.y=f.angle;
+ board.rotation.y=f.angle+0.13;
 }
 
 function placeAtRoadNormal(obj,meters,chunkCenter,latOffset,dy=0,rotOffset=0){
@@ -24612,7 +24741,7 @@ function createChattogramLandmarks(parent,startM,endM,chunkCenter){
   addBox(vp,18,0.4,14,M.sidewalk,-18,0.2,0,false);
   placeAtRoadNormal(vp,95000,chunkCenter,0);
   parent.add(vp);
-  createBengaliRoadsideBoard(parent,95000,chunkCenter,"রাঙ্গামাটি ভিউপয়েন্ট • ৯৫ কি.মি.",1);
+  createBengaliRoadsideBoard(parent,95000,chunkCenter,"রাঙ্গামাটি ভিউপয়েন্ট • ৯৫ কি.মি.",-1);
  }
 
 
@@ -27664,7 +27793,7 @@ const ZONE_ENVIRONMENT_PROFILES = {
   vegetationType: "dense_cliff_jungle", treeDensity: 0.94, treeTypes: ["bamboo", "teak", "garjan"], bushTypes: ["cliff_fern", "wild_banana"], grassType: "moss_hill",
   hillProfile: { enabled: true, height: 85, side: "right_cliff_left_valley" }, waterProfile: { type: "hill_waterfall", lowLying: false },
   buildingStyle: "checkpost_rest", roadsideProps: ["convex_mirror", "chevron_sign", "landslide_rock"],
-  fogMult: 1.38, potholeRisk: 0.15, transitionDistance: 224, performanceTier: "high",
+  fogMult: 0.92, potholeRisk: 0.15, transitionDistance: 224, performanceTier: "high",
   trafficWeights: { CHANDER_GARI: 28, PICKUP: 18, BUS: 16, MICROBUS: 16, CAR: 12, BIKE: 10 },
   ambientNote: "সীতাপাহাড়ের খাড়া বাঁক, ঝরনা ও ধস সতর্কতা"
  },
@@ -27674,7 +27803,7 @@ const ZONE_ENVIRONMENT_PROFILES = {
   vegetationType: "lakeside_hill_forest", treeDensity: 0.88, treeTypes: ["bamboo", "jackfruit", "sirish"], bushTypes: ["lakeside_reed", "fern"], grassType: "hill_grass",
   hillProfile: { enabled: true, height: 70, side: "right_cliff_left_lake" }, waterProfile: { type: "kaptai_lake", lowLying: false },
   buildingStyle: "machang_pavilion", roadsideProps: ["wooden_ghat", "sampan", "hanging_bridge", "fruit_stall"],
-  fogMult: 1.42, potholeRisk: 0.14, transitionDistance: 224, performanceTier: "high",
+  fogMult: 0.88, potholeRisk: 0.14, transitionDistance: 224, performanceTier: "high",
   trafficWeights: { CHANDER_GARI: 30, PICKUP: 18, BUS: 16, MICROBUS: 16, CAR: 12, BIKE: 8 },
   ambientNote: "কাপ্তাই লেকের বাতাস, ঝরনা ও পাহাড়ি কুয়াশা"
  },
@@ -27870,7 +27999,7 @@ function _classifyZoneFlags(zoneId) {
  const isBeel = (zoneId === "raozan" || zoneId === "patiya" || zoneId === "dohazari" || zoneId === "chakaria" || zoneId === "hathazari");
  const isMountain = (zoneId === "kaptai" || zoneId === "ghagra_sitapahar" || zoneId === "rangamati");
  const isHill = isMountain || (zoneId === "tigerpass" || zoneId === "chunati");
- const isLake = (zoneId === "rangamati");
+ const isLake = (zoneId === "rangamati" || zoneId === "kaptai" || zoneId === "ghagra_sitapahar");
  const isMarine = (zoneId === "patenga" || zoneId === "marinedrive" || zoneId === "inani");
  const isCoastal = isMarine || (zoneId === "coxsbazar");
  const surface = isCoastal ? 3 : (isHill ? 2 : (isRural ? 1 : 0)); // 0=urban, 1=rural, 2=hill, 3=coastal
@@ -28042,16 +28171,15 @@ function getContinuousTerrainOffset(wx, wz, m, side, distOut, rw, env) {
   // Chunati Wildlife Forest: gentle rolling forest floor on both sides (ideal for tall Garjan canopy tunnel)
   hillSideY = -0.15 + Math.sin(wx * 0.018 + wz * 0.014) * 3.4 * midT + ridgedPrimary * 6.5 * farT + nDetail * 0.6 * midT;
  } else if (e.zoneId === "kaptai") {
-  // Betbunia & Ranirhat Foothills: rolling tea/rubber hills & open valley pockets
+  // Betbunia & Ranirhat Foothills: rolling tea/rubber hills on right, clear sunken Kaptai Lake basin on left
   hillSideY = side > 0
-   ? (0.15 + (4.2 * midT + 14.5 * farT + ridgeNoise * 0.52 * midT))
-   : (-0.20 - (2.8 * midT + 8.5 * farT) + valleyUndul * 0.85);
+   ? (0.15 + (4.5 * midT + 16.0 * farT + ridgeNoise * 0.58 * midT))
+   : (-0.35 - 7.8 * THREE.MathUtils.smoothstep(edgeDist, 2.5, 24) + nMacro * 0.8 * farT);
  } else if (e.zoneId === "ghagra_sitapahar") {
-  // Ghagra & Sitapahar Gorge: alternates between steep one-sided cliff/valley and two-sided mountain saddle passes
-  const gorgePass = THREE.MathUtils.smoothstep(Math.sin(m * 0.0085), 0.25, 0.75);
-  const upClimb = 0.25 + (8.4 * midT + 28.0 * farT + ridgeNoise * 1.15 * midT) * 1.25;
-  const downDrop = -0.30 - (6.8 * midT + 22.0 * farT - ridgeNoise * 0.45 * farT) * 1.25;
-  hillSideY = side > 0 ? upClimb : THREE.MathUtils.lerp(downDrop, upClimb * 0.78, gorgePass);
+  // Ghagra & Sitapahar Gorge: towering dramatic mountain cliff on right, open Kaptai Lake basin on left
+  const upClimb = 0.25 + (8.4 * midT + 28.0 * farT + ridgeNoise * 1.15 * midT) * 1.22;
+  const downDrop = -0.35 - (7.2 * THREE.MathUtils.smoothstep(edgeDist, 2.5, 24) + 12.5 * farT);
+  hillSideY = side > 0 ? upClimb : downDrop;
  } else {
   const hillAmp = 1.02;
   hillSideY = side > 0
@@ -28063,8 +28191,8 @@ function getContinuousTerrainOffset(wx, wz, m, side, distOut, rw, env) {
  const islandWave = Math.sin(wx * 0.020 + 0.7) * Math.cos(wz * 0.020 - 0.4);
  const islandMask = THREE.MathUtils.smoothstep(edgeDist, 48, 84) * THREE.MathUtils.smoothstep(islandWave, 0.34, 0.76);
  const lakeSideY = side < 0
-  ? (-0.35 - 8.6 * THREE.MathUtils.smoothstep(edgeDist, 2.5, 26) + nMacro * 1.1 * farT + islandMask * 16.5)
-  : (0.20 + 7.5 * midT + 19.5 * farT + ridgeNoise * 0.85 * midT);
+  ? (-0.42 - 9.2 * THREE.MathUtils.smoothstep(edgeDist, 2.0, 20) + nMacro * 0.9 * farT + islandMask * 18.0)
+  : (0.20 + 7.8 * midT + 20.5 * farT + ridgeNoise * 0.90 * midT);
 
  if (e.zoneId === "patenga") {
   if (side < 0) {
@@ -29257,21 +29385,21 @@ function createRouteMilepostSign(parent, item, chunkCenter) {
  const deckY = getFlyoverDeckY(item.m);
  const onFly = deckY > 0.5;
  const fz = onFly ? getFlyoverZone(item.m) : null;
- const latOff = onFly ? ((fz ? fz.width : 13.2) * 0.5 + 0.65) : (rw / 2 + 4.4);
+ const latOff = -(onFly ? ((fz ? fz.width : 13.2) * 0.5 + 0.65) : (rw / 2 + 3.8));
  const lz = f.z - chunkCenter;
  const g = buildPatengaFramedBoard(
-  parent, 5.4, 1.75,
-  "patenga-milepost:" + item.m,
+  parent, 6.8, 2.25,
+  "patenga-milepost-hv:" + item.m,
   (ctx, w, h) => {
-   drawPatengaSignCanvas(ctx, w, h, [
-    { text: item.top, yFrac: 0.34, size: 58, color: PATENGA_SIGN_THEME.header, weight: "900" },
-    { text: item.sub, yFrac: 0.68, size: 44, color: PATENGA_SIGN_THEME.primary, weight: "700" }
-   ]);
+   drawHighVisSignCanvas(ctx, w, h, [
+    { text: item.top, yFrac: 0.35, size: 88, color: "#ffe066", weight: "900" },
+    { text: item.sub, yFrac: 0.70, size: 64, color: "#ffffff", weight: "800" }
+   ], "highway");
   },
-  1024, 384, true, 3.2, 0
+  2048, 512, true, 3.55, 0
  );
  g.position.set(f.cx + f.rightX * latOff, f.y + (onFly ? deckY : 0), lz + f.rightZ * latOff);
- g.rotation.y = f.angle;
+ g.rotation.y = f.angle + 0.13;
 }
 
 
@@ -29732,9 +29860,15 @@ function createKaptaiDamSpillwayLandmark(parent, startM, endM, chunkCenter) {
  basin.position.set(0, 0.4, 22);
  dam.add(basin);
 
- placeAtRoadNormal(dam, 57100, chunkCenter, -(rw / 2 + 118), -5.0);
+ // Overhead Yellow Hydroelectric Gantry Crane & Warning Towers
+ for(const gx of [-18,-6,6,18]){
+  addCylinder(dam,0.16,3.4,M.yellow,gx,18.2,0.0,false);
+  addSphere(dam,0.28,0.28,0.28,M.streetLampBulb,gx,20.0,0.0,false);
+ }
+ addSculptedExtrude(dam,archDam,"kdam_crane_beam",()=>makeChamferedRectShape(42,1.2,0.18),0.95,M.yellow,0,19.1,0,true,true);
+ placeAtRoadNormal(dam, 57100, chunkCenter, -(rw / 2 + 54), -2.4);
  parent.add(dam);
- createBengaliRoadsideBoard(parent, 57100, chunkCenter, "কাপ্তাই পানি বিদ্যুৎ বাঁধ ও স্পিলওয়ে", -1);
+ // Upgraded by Masterclass V2 Gate & 110m Advance Heritage Wayfinding Signboard
 }
 
 function createBandarbanCloudDeck(parent, startM, endM, chunkCenter) {
@@ -29773,8 +29907,21 @@ function createBandarbanCloudDeck(parent, startM, endM, chunkCenter) {
   cloud.rotation.z = (c * 0.45);
   deck.add(cloud);
  }
+ // Grounded deep stone retaining plinth + teak deck sheen + curved benches & warm hill lanterns
+ _mcAddDeepRetainingPlinth(deck, 14, 10, -0.05, 8.5);
+ _mcAddCurvedBench(deck, -2.6, 0.36, 1.2, 0.25, _mcTeakPlankMat(), M.steel);
+ _mcAddCurvedBench(deck, 2.6, 0.36, 1.2, -0.25, _mcTeakPlankMat(), M.steel);
+ _mcAddOrnamentalLamp(deck, -4.8, 0.36, -2.2, 3.2, M.steel, M.streetLampBulb);
+ _mcAddOrnamentalLamp(deck, 4.8, 0.36, -2.2, 3.2, M.steel, M.streetLampBulb);
  placeAtRoadNormal(deck, midM, chunkCenter, -(rw / 2 + 16));
  parent.add(deck);
+ const _cf = getRoadFrame(midM);
+ if (midM >= startM && midM < endM) {
+  _mcAddMasterclassGate(parent, _cf.cx + _cf.rightX * -(rw * 0.5 + 8.5), _cf.y - 0.1, (_cf.z - chunkCenter) + _cf.rightZ * -(rw * 0.5 + 8.5), _cf.angle + 0.52, "eco_bamboo", "বান্দরবান মেঘের রাজ্য • ক্লাউড ডেক");
+ }
+ if (midM - 110 >= startM && midM - 110 < endM) {
+  _mcAddAdvanceTouristSign(parent, midM - 110, chunkCenter, "বান্দরবান মেঘের রাজ্য • ক্লাউড ভিউ ডেক", "BANDARBAN CLOUD VIEWPOINT DECK", "↰ ১১০ মি. সামনে • বামপাশে", "tourist", -1);
+ }
 }
 
 function createFestiveNightGarlands(parent, startM, endM, chunkCenter) {
@@ -33955,7 +34102,7 @@ function createKaptaiLanternBoatsAndWatchtowers(parent, startM, endM, chunkCente
  const f = getRoadFrame(midM);
  const rw = getZoneRoadWidth(midM);
  const lz = f.z - chunkCenter;
- const lakeY = f.y - 3.10;
+ const lakeY = f.y - 2.28;
 
  const hpbr = ensureUltraHillPBRTextures();
  const arch = ensureArchitectureAssets();
@@ -34023,7 +34170,7 @@ function createKaptaiLanternBoatsAndWatchtowers(parent, startM, endM, chunkCente
   const lWake = new THREE.Mesh(window._kaptaiWakeGeo, hpbr.waterfallFoamMat || M.white);
   lWake.scale.set(1.8, 1.0, 1.6); lWake.position.set(0, 0.18, -6.2); launch.add(lWake);
  }
- launch.position.set(f.cx - f.rightX * (rw * 0.5 + 32), lakeY + 0.1, lz - f.rightZ * (rw * 0.5 + 32));
+ launch.position.set(f.cx - f.rightX * (rw * 0.5 + 24), lakeY + 0.08, lz - f.rightZ * (rw * 0.5 + 24));
  launch.rotation.y = f.angle + 0.15;
  launch.userData.isKaptaiBoat = true;
  launch.userData.baseZ = launch.position.z;
@@ -34740,32 +34887,55 @@ function createPatengaTetrapodPromenade(parent, startM, endM, chunkCenter) {
 }
 
 function createRangamatiChakmaRajbariPavilion(parent, startM, endM, chunkCenter) {
- if (77800 < startM || 77800 >= endM) return;
- const f = getRoadFrame(77800);
- const rw = getZoneRoadWidth(77800);
+ if (76500 < startM || 76500 >= endM) return;
+ const f = getRoadFrame(76500);
+ const rw = getZoneRoadWidth(76500);
  const lz = f.z - chunkCenter;
- const latOff = -(rw * 0.5 + 20);
- const terrOff = getContinuousTerrainOffset(f.cx + f.rightX * latOff, f.z + f.rightZ * latOff, 77800, -1, Math.abs(latOff), rw, resolveEnvironmentAt(77800));
-
+ const latOff = -(rw * 0.5 + 22);
  const arch = ensureArchitectureAssets();
  const g = new THREE.Group();
- // Grounded Lakeside Masonry Plinth & Heritage Residence Silhouette (Sculpted 3D)
- addSculptedExtrude(g, arch, "rj_plinth", () => makeChamferedRectShape(24, 18, 0.9), 3.2, M.sidewalk, 0, -2.4, 0, false, true);
- addSculptedExtrude(g, arch, "rj_core", () => makeChamferedRectShape(16, 11.5, 0.45), 5.4, M.buildingTerra, 0, 0.8, 0, true, true);
- addSculptedExtrude(g, arch, "rj_ver", () => makeChamferedRectShape(17.5, 3.2, 0.25), 0.25, M.trunk, 0, 0.8, 6.8, false, true);
- for (const px of [-6.0, -2.0, 2.0, 6.0]) {
-  addCylinder(g, 0.22, 4.8, M.white, px, 3.3, 7.6);
-  addCylinder(g, 0.32, 0.22, M.white, px, 5.7, 7.6, false);
+ // Ultra-Realistic Multi-Tier Heritage Chakma Rajbari Palace & Lakeside Courtyard
+ addSculptedExtrude(g, arch, "rj_plinth", () => makeChamferedRectShape(28, 22, 1.0), 4.0, M.flyoverConcrete, 0, -3.2, 0, false, true);
+ addSculptedExtrude(g, arch, "rj_terrace", () => makeChamferedRectShape(25, 19, 0.8), 0.55, M.white, 0, 0.8, 0, false, true);
+ // Grand front stone staircase leading to colonnaded veranda
+ for (let st = 0; st < 4; st++) {
+  addSculptedExtrude(g, arch, "rj_step_" + st, () => makeChamferedRectShape(8.4 - st * 0.3, 1.4, 0.08), 0.28, M.sidewalk, 0, -0.3 + st * 0.28, 10.6 - st * 0.9, false, true);
  }
- const rjRoof = new THREE.Mesh(getCachedPitchedTinRoofGeo(arch, 17.5, 13.0, 2.2), M.trainRed);
- rjRoof.position.set(0, 6.2, 0); rjRoof.castShadow = true; g.add(rjRoof);
+ // Main terracotta plastered palace body & recessed arched illuminated windows
+ addSculptedExtrude(g, arch, "rj_core", () => makeChamferedRectShape(18.5, 12.6, 0.45), 6.2, M.buildingTerra, 0, 1.35, -0.5, true, true);
+ for (const wx of [-6.0, -2.0, 2.0, 6.0]) {
+  addSculptedExtrude(g, arch, "rj_win", () => makeChamferedRectShape(1.55, 0.25, 0.12), 2.35, M.windowLight, wx, 2.8, 5.88, false, false);
+  addSculptedExtrude(g, arch, "rj_wtrim", () => makeChamferedRectShape(1.88, 0.34, 0.14), 0.24, M.gold, wx, 5.18, 5.9, false, false);
+ }
+ // Colonnaded front veranda with twin-capital heritage pillars & carved cornice
+ addSculptedExtrude(g, arch, "rj_ver", () => makeChamferedRectShape(20.6, 4.2, 0.3), 0.35, M.white, 0, 1.35, 7.6, false, true);
+ for (const px of [-8.4, -4.2, 0, 4.2, 8.4]) {
+  addCylinder(g, 0.28, 5.6, M.white, px, 4.3, 8.8);
+  addCylinder(g, 0.42, 0.26, M.gold, px, 7.15, 8.8, false);
+  addCylinder(g, 0.42, 0.32, M.flyoverConcrete, px, 1.65, 8.8, false);
+ }
+ // Double-tier Pagoda-Inspired Royal Hip Roof with Gold Ridge & Corner Turrets
+ const rjRoof1 = new THREE.Mesh(getCachedPitchedTinRoofGeo(arch, 21.8, 16.5, 2.3), M.trainRed);
+ rjRoof1.position.set(0, 7.55, 0.6); rjRoof1.castShadow = true; g.add(rjRoof1);
+ const rjRoof2 = new THREE.Mesh(getCachedPitchedTinRoofGeo(arch, 12.6, 9.2, 2.0), M.trainRed);
+ rjRoof2.position.set(0, 9.65, 0.2); rjRoof2.castShadow = true; g.add(rjRoof2);
  const rjRidge = new THREE.Mesh(cylGeo, M.gold);
- rjRidge.rotation.z = Math.PI * 0.5; rjRidge.scale.set(0.22, 18.6, 0.22); rjRidge.position.set(0, 8.4, 0); g.add(rjRidge);
-
- g.position.set(f.cx + f.rightX * latOff, f.y + terrOff, lz + f.rightZ * latOff);
+ rjRidge.rotation.z = Math.PI * 0.5; rjRidge.scale.set(0.24, 13.4, 0.24); rjRidge.position.set(0, 11.65, 0.2); g.add(rjRidge);
+ for (const fx of [-6.4, 0, 6.4]) {
+  const finial = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.1, 10), M.gold);
+  finial.position.set(fx, 12.65, 0.2); g.add(finial);
+ }
+ // Flanking royal corner turrets & warm uplight lanterns
+ for (const tx of [-10.8, 10.8]) {
+  addCylinder(g, 1.45, 7.8, M.white, tx, 4.8, 7.8);
+  const tDome = new THREE.Mesh(new THREE.ConeGeometry(1.85, 2.6, 12), M.gold);
+  tDome.position.set(tx, 9.9, 7.8); g.add(tDome);
+  addSphere(g, 0.22, 0.22, 0.22, M.streetLampBulb, tx, 4.6, 9.3, false);
+ }
+ g.position.set(f.cx + f.rightX * latOff, f.y - 0.6, lz + f.rightZ * latOff);
  g.rotation.y = f.angle + Math.PI * 0.5;
  parent.add(g);
- createBengaliRoadsideBoard(parent, 77750, chunkCenter, "রাঙ্গামাটি চাকমা রাজবাড়ি ও সাংস্কৃতিক জাদুঘর", -1);
+ // Upgraded by Masterclass V2 Gate & 110m Advance Heritage Wayfinding Signboard
 }
 
 function createHimchariCliffStairway(parent, startM, endM, chunkCenter) {
@@ -37374,16 +37544,34 @@ function createLaboniBeachArchAndPier(parent, startM, endM, chunkCenter) {
  const lz = f.z - chunkCenter;
 
  const arch = new THREE.Group();
- addBox(arch, 2.0, 8.2, 2.0, M.white, -6.5, 4.1, 0);
- addBox(arch, 2.0, 8.2, 2.0, M.white, 6.5, 4.1, 0);
- addBox(arch, 16.0, 2.2, 2.0, M.policeBlue, 0, 8.0, 0);
- addBox(arch, 16.4, 0.4, 2.2, M.gold, 0, 9.2, 0);
- addBox(arch, 14.0, 1.4, 0.2, M.shopSignGlow, 0, 8.0, 1.05, false);
-
- arch.position.set(f.cx - f.rightX * (rw * 0.5 + 14), f.y, lz - f.rightZ * (rw * 0.5 + 14));
- arch.rotation.y = f.angle + Math.PI * 0.5;
+ const archA = ensureArchitectureAssets();
+ // Sculpted coastal stone pedestals & tapered white wave-columns (zero BoxGeometry)
+ for (const sx of [-6.8, 6.8]) {
+  const ped = new THREE.Mesh(_mcGeo("lb_ped", () => new THREE.CylinderGeometry(1.25, 1.55, 1.4, 14)), _mcStoneMasonryMat());
+  ped.position.set(sx, 0.5, 0); arch.add(ped);
+  addCylinder(arch, 0.62, 7.6, M.white, sx, 4.6, 0);
+  addCylinder(arch, 0.85, 0.36, M.gold, sx, 8.45, 0, false);
+  _mcAddOrnamentalLamp(arch, sx, 1.2, 1.35, 3.4, M.steel, M.streetLampBulb);
+ }
+ // Flowing ocean-wave twin tube arches + illuminated crest bulbs
+ _mcAddCurveTube(arch, [[-6.8, 8.1, 0], [-3.4, 10.6, 0], [0, 11.4, 0], [3.4, 10.6, 0], [6.8, 8.1, 0]], 0.42, M.policeBlue, 28, 12);
+ _mcAddCurveTube(arch, [[-6.8, 7.5, 0.35], [-3.4, 9.7, 0.35], [0, 10.4, 0.35], [3.4, 9.7, 0.35], [6.8, 7.5, 0.35]], 0.18, M.gold, 28, 8);
+ for (let i = -4; i <= 4; i++) {
+  const t = i / 4;
+  addSphere(arch, 0.18, 0.18, 0.18, M.streetLampBulb, t * 5.8, 10.45 - t * t * 2.2, 0.52, false);
+ }
+ // Fog-proof crisp Bengali welcome plaque facing approaching driver
+ const lbTex = getCachedCanvasTexture("patenga-laboni-arch", 1536, 360, (ctx, w, h) => {
+  drawHighVisSignCanvas(ctx, w, h, [{ text: "লাবণী পয়েন্ট • কক্সবাজার সমুদ্র সৈকত", yFrac: 0.52, size: 88, weight: "900" }], "tourist");
+ });
+ const lbMat = getCachedCanvasMaterial("patenga-laboni-arch", lbTex);
+ const lbPlane = new THREE.Mesh(_mcGeo("lb_plaque", () => new THREE.PlaneGeometry(11.6, 2.2)), lbMat);
+ lbPlane.position.set(0, 8.4, 0.65); arch.add(lbPlane);
+ const lbBack = lbPlane.clone(); lbBack.rotation.y = Math.PI; lbBack.position.z = -0.65; arch.add(lbBack);
+ arch.position.set(f.cx - f.rightX * (rw * 0.5 + 11.5), f.y - 0.15, lz - f.rightZ * (rw * 0.5 + 11.5));
+ arch.rotation.y = f.angle + 0.45;
  parent.add(arch);
- createBengaliRoadsideBoard(parent, 131150, chunkCenter, "লাবণী পয়েন্ট • কক্সবাজার সমুদ্র সৈকত", -1);
+ _mcAddAdvanceTouristSign(parent, 131090, chunkCenter, "লাবণী পয়েন্ট • কক্সবাজার সৈকত", "LABONI BEACH POINT • COX'S BAZAR", "↰ ১১০ মি. সামনে • বামপাশে", "tourist", -1);
 }
 
 registerChunkBuilder(createDCHillPark);
@@ -37430,12 +37618,14 @@ function createTunnelVentilationAndControl(parent, startM, endM, chunkCenter) {
  const lz = f.z - chunkCenter;
 
  const ctrl = new THREE.Group();
- addBox(ctrl, 16, 8.5, 14, M.buildingComm, 0, 4.25, 0);
- addBox(ctrl, 16.4, 0.6, 14.4, M.gold, 0, 8.7, 0);
+ const tArch = ensureArchitectureAssets();
+ addSculptedExtrude(ctrl, tArch, "tv_body", () => makeChamferedRectShape(16, 14, 0.8), 8.5, M.buildingComm, 0, 0, 0, true, true);
+ addSculptedExtrude(ctrl, tArch, "tv_win", () => makeChamferedRectShape(16.2, 12.2, 0.35), 1.6, M.windowLight, 0, 5.2, 0, false, false);
+ addSculptedExtrude(ctrl, tArch, "tv_trim", () => makeChamferedRectShape(16.6, 14.6, 0.85), 0.6, M.gold, 0, 8.55, 0, false, true);
  addCylinder(ctrl, 2.2, 12, M.flyoverConcrete, -4.5, 6.0, -9);
  addCylinder(ctrl, 2.2, 12, M.flyoverConcrete, 4.5, 6.0, -9);
- addBox(ctrl, 0.4, 0.4, 0.4, M.policeBeaconRed, -4.5, 12.3, -9, false);
- addBox(ctrl, 0.4, 0.4, 0.4, M.policeBeaconRed, 4.5, 12.3, -9, false);
+ addSphere(ctrl, 0.34, 0.34, 0.34, M.policeBeaconRed, -4.5, 12.4, -9, false);
+ addSphere(ctrl, 0.34, 0.34, 0.34, M.policeBeaconRed, 4.5, 12.4, -9, false);
 
  ctrl.position.set(f.cx + f.rightX * (rw * 0.5 + 16), f.y, lz + f.rightZ * (rw * 0.5 + 16));
  ctrl.rotation.y = f.angle - Math.PI * 0.5;
@@ -37449,8 +37639,16 @@ function createChimbukHillObservationTower(parent, startM, endM, chunkCenter) {
  const lz = f.z - chunkCenter;
 
  const tw = new THREE.Group();
+ _mcAddDeepRetainingPlinth(tw, 12, 12, 0.0, 9.0);
  addCylinder(tw, 2.3, 14, M.white, 0, 7, 0);
+ for (const ry of [4.2, 8.0, 11.4]) {
+  addCylinder(tw, 2.85, 0.42, M.gold, 0, ry, 0, false);
+ }
  addCylinder(tw, 4.5, 1.1, M.gold, 0, 14.4, 0);
+ addSphere(tw, 0.32, 0.32, 0.32, M.trainRed, 0, 19.6, 0, false);
+ if (108990 >= startM && 108990 < endM) {
+  _mcAddAdvanceTouristSign(parent, 108990, chunkCenter, "চিম্বুক পাহাড় পর্যবেক্ষণ টাওয়ার", "CHIMBUK HILL OBSERVATION TOWER", "↰ ১১০ মি. সামনে • বামপাশে", "tourist", -1);
+ }
  if (!window._chimbukOctGlassGeo) {
   window._chimbukOctGlassGeo = new THREE.CylinderGeometry(3.85, 3.85, 2.6, 8);
   window._chimbukOctRoofGeo = new THREE.ConeGeometry(4.8, 2.4, 8, 2);
@@ -37510,9 +37708,16 @@ function createKaptaiKayakingPier(parent, startM, endM, chunkCenter) {
  kLamp.position.set(6.5, 1.85, 0);
  pier.add(kLamp);
 
- pier.position.set(f.cx - f.rightX * (rw * 0.5 + 22), f.y - 12.2, lz - f.rightZ * (rw * 0.5 + 22));
+ // Thatched Bamboo Kayak Pavilion & Life-Ring Post
+ for(const px of [-2.4,2.4]){
+  addCylinder(pier,0.09,2.8,M.wood,px,1.55,-1.2);
+ }
+ const kpRoof=new THREE.Mesh(new THREE.ConeGeometry(3.4,1.35,8),M.tarpOrange);
+ kpRoof.position.set(0,3.25,-1.2);kpRoof.castShadow=true;pier.add(kpRoof);
+ pier.position.set(f.cx - f.rightX * (rw * 0.5 + 16), f.y - 2.25, lz - f.rightZ * (rw * 0.5 + 16));
  pier.rotation.y = f.angle;
  parent.add(pier);
+ // Upgraded by Masterclass V2 Gate & 110m Advance Heritage Wayfinding Signboard
 }
 
 function updateRotatingRadarsAndRushFlow(dt) {
@@ -37901,12 +38106,20 @@ function createInaniBeachBonfires(parent, startM, endM, chunkCenter) {
  const lz = f.z - chunkCenter;
 
  const camp = new THREE.Group();
- addCylinder(camp, 1.2, 0.18, M.trunk, 0, 0.09, 0, false);
- addBox(camp, 0.55, 0.85, 0.55, M.amber, 0, 0.55, 0, false);
- addBox(camp, 0.35, 0.55, 0.35, M.red, 0, 0.75, 0, false);
+ // Natural river-stone fire pit ring + layered sculpted flame tongues + curved driftwood seating logs (zero BoxGeometry)
+ for (let s = 0; s < 10; s++) {
+  const a = (s / 10) * Math.PI * 2;
+  const rk = new THREE.Mesh(sphereGeo, _mcStoneMasonryMat());
+  rk.scale.set(0.32, 0.22, 0.28); rk.position.set(Math.cos(a) * 1.15, 0.14, Math.sin(a) * 1.15); camp.add(rk);
+ }
+ const fOuter = new THREE.Mesh(_mcGeo("bf_outer", () => new THREE.ConeGeometry(0.65, 1.25, 10)), M.amber);
+ fOuter.position.set(0, 0.65, 0); camp.add(fOuter);
+ const fInner = new THREE.Mesh(_mcGeo("bf_inner", () => new THREE.ConeGeometry(0.38, 0.88, 8)), M.red);
+ fInner.position.set(0, 0.55, 0); camp.add(fInner);
  for (let l = 0; l < 4; l++) {
-  const a = l * Math.PI * 0.5;
-  addBox(camp, 1.4, 0.32, 0.45, M.trunk, Math.cos(a) * 2.2, 0.16, Math.sin(a) * 2.2, false).rotation.y = a + Math.PI * 0.5;
+  const a = l * Math.PI * 0.5 + 0.35;
+  const log = addCylinder(camp, 0.22, 1.75, M.trunk, Math.cos(a) * 2.45, 0.22, Math.sin(a) * 2.45, false);
+  log.rotation.z = Math.PI * 0.5; log.rotation.y = a + Math.PI * 0.5;
  }
 
  camp.position.set(f.cx - f.rightX * (rw * 0.5 + 16), f.y - 0.65, lz - f.rightZ * (rw * 0.5 + 16));
@@ -39020,15 +39233,22 @@ function createTerminalTicketBooths(parent, startM, endM, chunkCenter) {
   const lz = f.z - chunkCenter;
 
   const booth = new THREE.Group();
-  addBox(booth, 9.5, 3.6, 4.4, M.white, 0, 1.8, 0);
-  addBox(booth, 10.0, 0.45, 4.8, M.green, 0, 3.8, 0);
-  addBox(booth, 8.8, 1.4, 0.2, M.glass, 0, 1.9, 2.25);
-  addBox(booth, 0.25, 0.25, 0.25, M.streetLampBulb, 0, 3.3, 2.5, false);
-
-  booth.position.set(f.cx - f.rightX * (rw * 0.5 + 9.2), f.y, lz - f.rightZ * (rw * 0.5 + 9.2));
-  booth.rotation.y = f.angle + Math.PI * 0.5;
+  const bArch = ensureArchitectureAssets();
+  // Chamfered masonry ticket counter base + glass window band + curved canopy overhang (zero BoxGeometry)
+  addSculptedExtrude(booth, bArch, "tb_base", () => makeChamferedRectShape(9.8, 4.6, 0.55), 3.4, M.white, 0, 0, 0, true, true);
+  addSculptedExtrude(booth, bArch, "tb_win", () => makeChamferedRectShape(9.2, 4.72, 0.24), 1.35, M.windowLight, 0, 1.25, 0, false, false);
+  const bRoof = new THREE.Mesh(getCachedPitchedTinRoofGeo(bArch, 11.4, 6.2, 1.35), M.trainGreen);
+  bRoof.position.set(0, 3.55, 0); bRoof.castShadow = true; booth.add(bRoof);
+  for (const cx of [-4.6, 0, 4.6]) {
+   addCylinder(booth, 0.14, 3.5, M.steel, cx, 1.75, 2.65, false);
+   addSphere(booth, 0.16, 0.16, 0.16, M.streetLampBulb, cx, 3.35, 2.85, false);
+  }
+  _mcAddCurvedBench(booth, -2.6, 0, 3.4, 0, M.wood, M.steel);
+  _mcAddCurvedBench(booth, 2.6, 0, 3.4, 0, M.wood, M.steel);
+  booth.position.set(f.cx - f.rightX * (rw * 0.5 + 9.2), f.y - 0.1, lz - f.rightZ * (rw * 0.5 + 9.2));
+  booth.rotation.y = f.angle + 0.42;
   parent.add(booth);
-  createBengaliRoadsideBoard(parent, sp.m - 25, chunkCenter, sp.label, -1);
+  createBengaliRoadsideBoard(parent, sp.m - 55, chunkCenter, sp.label, -1);
  }
 }
 
@@ -39392,22 +39612,22 @@ function createHighwayHelplineBoards(parent, startM, endM, chunkCenter) {
   const lz = f.z - chunkCenter;
 
   const g = buildPatengaFramedBoard(
-   parent, 4.4, 1.55,
-   "patenga-helpline:" + hm,
+   parent, 5.8, 2.05,
+   "patenga-helpline-hv:" + hm,
    (ctx, w, h) => {
-    drawPatengaSignCanvas(ctx, w, h, [
-     { text: "জরুরি সেবা: ৯৯৯ (999)", yFrac: 0.34, size: 64, color: PATENGA_SIGN_THEME.header, weight: "900" },
-     { text: "হাইওয়ে পুলিশ ও ফায়ার সার্ভিস সহায়তা", yFrac: 0.68, size: 46, color: PATENGA_SIGN_THEME.primary, weight: "700" }
-    ]);
+    drawHighVisSignCanvas(ctx, w, h, [
+     { text: "জরুরি সেবা: ৯৯৯ (999)", yFrac: 0.35, size: 88, color: "#b30000", weight: "900" },
+     { text: "হাইওয়ে পুলিশ ও ফায়ার সার্ভিস সহায়তা", yFrac: 0.70, size: 58, color: "#111111", weight: "800" }
+    ], "warning");
    },
-   1024, 384, true, 2.9, 0
+   1536, 512, true, 3.25, 0
   );
   const _hlDeck = getFlyoverDeckY(hm);
   const _hlOnFly = _hlDeck > 0.5;
   const _hlFz = _hlOnFly ? getFlyoverZone(hm) : null;
-  const _hlOff = _hlOnFly ? ((_hlFz ? _hlFz.width : 13.2) * 0.5 + 0.65) : (rw * 0.5 + 3.8);
+  const _hlOff = -(_hlOnFly ? ((_hlFz ? _hlFz.width : 13.2) * 0.5 + 0.65) : (rw * 0.5 + 3.6));
   g.position.set(f.cx + f.rightX * _hlOff, f.y + (_hlOnFly ? _hlDeck : 0), lz + f.rightZ * _hlOff);
-  g.rotation.y = f.angle;
+  g.rotation.y = f.angle + 0.13;
  }
 }
 
@@ -46007,21 +46227,21 @@ function createHillSignatureLandmarksAndBiomes(parent, startM, endM, chunkCenter
   addCylinder(dishPivot, 0.42, 1.4, M.trainRed, 0, 6.8, 0);
   station.add(dishPivot);
 
-  station.position.set(wx, groundY - 0.8, lz);
+  addSphere(station, 0.34, 0.34, 0.34, M.trainRed, 2, 15.6, -2, false);
+  addCylinder(station, 0.08, 2.2, M.steel, 2, 14.5, -2, false);
+  station.position.set(wx, Math.max(f.y - 0.4, groundY - 0.5), lz);
   station.rotation.y = f.angle;
   parent.add(station);
-  if (typeof createBengaliRoadsideBoard === "function") {
-   createBengaliRoadsideBoard(parent, 61130, chunkCenter, "বেতবুনিয়া ভূ-উপগ্রহ কেন্দ্র • রাঙ্গামাটি", 1);
-  }
+  // Upgraded by Masterclass V2 Gate & 110m Advance Heritage Wayfinding Signboard
  }
 
- // 2. Rangamati Hanging Bridge (83,500m, Kaptai Lake) - Twin Arched Towers & Catenary Cables (zero BoxGeometry)
+ // 2. Rangamati Hanging Bridge (83,500m, Kaptai Lake) - Ultra-Realistic Twin Arched Towers & Catenary Cables
  if (83500 >= startM && 83500 < endM) {
   const f = getRoadFrame(83500);
   const rw = getZoneRoadWidth(83500);
   const lz = f.z - chunkCenter;
   const bridge = new THREE.Group();
-  const lakeY = f.y - 11.5;
+  const lakeY = f.y - 2.35;
 
   if (!window._hbTowerArchGeo) {
    const archCurve = new THREE.CatmullRomCurve3([
@@ -46062,12 +46282,11 @@ function createHillSignatureLandmarksAndBiomes(parent, startM, endM, chunkCenter
    }
   }
 
-  bridge.position.set(f.cx - f.rightX * (rw * 0.5 + 36), lakeY, lz - f.rightZ * (rw * 0.5 + 36));
+  for (const blx of [-16,-8,0,8,16]) { addCylinder(bridge,0.06,1.3,M.steel,blx,4.1,-1.7); addSphere(bridge,0.16,0.16,0.16,M.streetLampBulb,blx,4.85,-1.7,false); addCylinder(bridge,0.06,1.3,M.steel,blx,4.1,1.7); addSphere(bridge,0.16,0.16,0.16,M.streetLampBulb,blx,4.85,1.7,false); }
+  bridge.position.set(f.cx - f.rightX * (rw * 0.5 + 24), lakeY, lz - f.rightZ * (rw * 0.5 + 24));
   bridge.rotation.y = f.angle + Math.PI * 0.5;
   parent.add(bridge);
-  if (typeof createBengaliRoadsideBoard === "function") {
-   createBengaliRoadsideBoard(parent, 83430, chunkCenter, "রাঙ্গামাটি ঝুলন্ত সেতু • কাপ্তাই লেক", -1);
-  }
+  // Upgraded by Masterclass V2 Gate & 110m Advance Heritage Wayfinding Signboard
  }
 
  // 3. Jhum Cultivation Terraces & Bamboo Watch-Huts (Ghagra-Sitapahar & Rangamati, 66..88km)
@@ -46236,9 +46455,7 @@ function createHillMasterclassTouristSpots(parent, startM, endM, chunkCenter) {
   isl.position.set(f.cx - f.rightX * (rw * 0.5 + 42), lakeY, lz - f.rightZ * (rw * 0.5 + 42));
   isl.rotation.y = f.angle;
   parent.add(isl);
-  if (typeof createBengaliRoadsideBoard === "function") {
-   createBengaliRoadsideBoard(parent, 58760, chunkCenter, "কাপ্তাই লেক আইল্যান্ড ও পিকনিক জেটি", -1);
-  }
+  // Upgraded by Masterclass V2 Gate & 110m Advance Heritage Wayfinding Signboard
  }
 
  // B. Shuvolong-Style 3-Tier Grand Cliff Waterfall & View Balcony (75,200m)
@@ -46270,40 +46487,49 @@ function createHillMasterclassTouristSpots(parent, startM, endM, chunkCenter) {
   wf.position.set(f.cx + f.rightX * (rw * 0.5 + 14), f.y - 0.3, lz + f.rightZ * (rw * 0.5 + 14));
   wf.rotation.y = f.angle - Math.PI * 0.5;
   parent.add(wf);
-  if (typeof createBengaliRoadsideBoard === "function") {
-   createBengaliRoadsideBoard(parent, 75160, chunkCenter, "শুভলং গিরি ঝরনা ও ভিউপয়েন্ট", 1);
-  }
+  // Upgraded by Masterclass V2 Gate & 110m Advance Heritage Wayfinding Signboard
  }
 
- // C. Polwel Park & Love-Point Lakeside Arch + Eco-Resort Cottages (77,800m)
- if (77800 >= startM && 77800 < endM) {
-  const f = getRoadFrame(77800);
-  const rw = getZoneRoadWidth(77800);
+ // C. Polwel Park & Love-Point Lakeside Arch + Eco-Resort Cottages (78,600m - zero overlap with Rajbari!)
+ if (78600 >= startM && 78600 < endM) {
+  const f = getRoadFrame(78600);
+  const rw = getZoneRoadWidth(78600);
   const lz = f.z - chunkCenter;
   const pol = new THREE.Group();
-  addSculptedExtrude(pol, arch, "polwel_deck", () => makeChamferedRectShape(16, 8.5, 0.8), 0.35, M.wood, 0, 0.2, 0, true, true);
+  // Elevated lakeside amphitheater timber deck & stone retaining plinth
+  addSculptedExtrude(pol, arch, "polwel_plinth", () => makeChamferedRectShape(22, 12.5, 0.9), 2.8, M.flyoverConcrete, 0, -2.4, 0, false, true);
+  addSculptedExtrude(pol, arch, "polwel_deck", () => makeChamferedRectShape(20, 10.5, 0.8), 0.38, M.wood, 0, 0.4, 0, true, true);
   if (!window._polwelArchGeo) {
    const aPts = [
-    new THREE.Vector3(-3.2, 0.4, 0), new THREE.Vector3(-3.6, 3.6, 0),
-    new THREE.Vector3(0, 5.4, 0), new THREE.Vector3(3.6, 3.6, 0),
-    new THREE.Vector3(3.2, 0.4, 0)
+    new THREE.Vector3(-4.2, 0.4, 0), new THREE.Vector3(-4.6, 4.4, 0),
+    new THREE.Vector3(0, 6.8, 0), new THREE.Vector3(4.6, 4.4, 0),
+    new THREE.Vector3(4.2, 0.4, 0)
    ];
-   window._polwelArchGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(aPts), 24, 0.24, 8, false);
+   window._polwelArchGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(aPts), 28, 0.28, 8, false);
    protectedGeos.add(window._polwelArchGeo);
   }
-  const loveArch = new THREE.Mesh(window._polwelArchGeo, M.trainRed);
-  loveArch.position.set(0, 0.3, -2.5); pol.add(loveArch);
-  for (const gx of [-5.2, 5.2]) {
-   addCylinder(pol, 0.12, 3.2, hpbr.bambooCulmMat, gx, 1.8, 1.5);
-   const umb = new THREE.Mesh(new THREE.ConeGeometry(2.4, 1.3, 10), hpbr.thatchRoofMat);
-   umb.position.set(gx, 3.8, 1.5); pol.add(umb);
+  const loveArch1 = new THREE.Mesh(window._polwelArchGeo, M.trainRed);
+  loveArch1.position.set(0, 0.5, -2.6); pol.add(loveArch1);
+  const loveArch2 = new THREE.Mesh(window._polwelArchGeo, M.gold);
+  loveArch2.scale.set(1.06, 1.06, 1.0);
+  loveArch2.position.set(0, 0.5, -3.1); pol.add(loveArch2);
+  // Warm fairy-light bulbs tracing the iconic Love Arch
+  for (let i = -4; i <= 4; i++) {
+   const t = i / 4;
+   addSphere(pol, 0.16, 0.16, 0.16, M.streetLampBulb, t * 4.2, 6.9 - t * t * 4.8, -2.4, false);
   }
-  pol.position.set(f.cx - f.rightX * (rw * 0.5 + 16), f.y - 1.2, lz - f.rightZ * (rw * 0.5 + 16));
+  // Twin octagonal bamboo & thatch eco-gazebos + glass viewing railing
+  for (const gx of [-6.8, 6.8]) {
+   addCylinder(pol, 0.14, 3.6, hpbr.bambooCulmMat, gx, 2.2, 1.6);
+   const umb = new THREE.Mesh(new THREE.ConeGeometry(2.85, 1.65, 10), hpbr.thatchRoofMat);
+   umb.position.set(gx, 4.5, 1.6); umb.castShadow = true; pol.add(umb);
+   addSphere(pol, 0.18, 0.18, 0.18, M.streetLampBulb, gx, 3.4, 1.6, false);
+  }
+  addSculptedExtrude(pol, arch, "polwel_rail", () => makeChamferedRectShape(19.6, 0.16, 0.04), 1.05, M.glass, 0, 0.78, -5.0, false, false);
+  pol.position.set(f.cx - f.rightX * (rw * 0.5 + 15), f.y - 0.8, lz - f.rightZ * (rw * 0.5 + 15));
   pol.rotation.y = f.angle;
   parent.add(pol);
-  if (typeof createBengaliRoadsideBoard === "function") {
-   createBengaliRoadsideBoard(parent, 77760, chunkCenter, "পলওয়েল পার্ক ও লাভ-পয়েন্ট • রাঙামাটি", -1);
-  }
+  // Upgraded by Masterclass V2 Gate & 110m Advance Heritage Wayfinding Signboard
  }
 
  // D. Rangamati Hanging Bridge Promenade, Welcome Arch & Pontoon Ghat (83,500m)
@@ -46361,6 +46587,601 @@ function createHillMasterclassTouristSpots(parent, startM, endM, chunkCenter) {
  }
 }
 registerChunkBuilder(createHillMasterclassTouristSpots);
+
+/* =========================================================================
+   MASTERCLASS V2: ZERO-BOX ULTRA-REALISTIC 3D TOURIST SPOTS,
+   AUTHENTIC ENTRANCE GATES (তোরণ), FLOATING LAKE ATTRACTIONS,
+   AND 110m ADVANCE HERITAGE WAYFINDING SIGNBOARDS (BANGLADESH LHD)
+   ========================================================================= */
+
+const _mcV2GeoCache = new Map();
+function _mcGeo(key, factory) {
+ if (_mcV2GeoCache.has(key)) return _mcV2GeoCache.get(key);
+ const g = factory();
+ if (typeof protectedGeos !== "undefined") protectedGeos.add(g);
+ _mcV2GeoCache.set(key, g);
+ return g;
+}
+
+const _mcMatCache = new Map();
+function _mcStoneMasonryMat() {
+ if (_mcMatCache.has("stone")) return _mcMatCache.get("stone");
+ const tex = getCachedCanvasTexture("mc-stone-masonry-v3", 512, 512, (ctx, w, h) => {
+  ctx.fillStyle = "#5c5952"; ctx.fillRect(0, 0, w, h);
+  for (let row = 0; row < 12; row++) {
+   const y = row * (h / 12), rh = h / 12;
+   const off = (row % 2) * 32;
+   for (let col = -1; col < 7; col++) {
+    const x = col * 84 + off;
+    const tone = 82 + ((row * 17 + col * 31) % 34);
+    ctx.fillStyle = `rgb(${tone + 6},${tone + 2},${tone - 4})`;
+    ctx.fillRect(x + 3, y + 3, 78, rh - 6);
+    ctx.fillStyle = `rgba(30,42,24,0.22)`;
+    if ((row + col) % 3 === 0) ctx.fillRect(x + 3, y + rh - 12, 78, 9);
+   }
+  }
+ });
+ tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 1.5);
+ const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, metalness: 0.04 });
+ _mcMatCache.set("stone", mat);
+ if (typeof protectedMats !== "undefined") protectedMats.add(mat);
+ return mat;
+}
+function _mcTeakPlankMat() {
+ if (_mcMatCache.has("teak")) return _mcMatCache.get("teak");
+ const tex = getCachedCanvasTexture("mc-teak-plank-v3", 512, 512, (ctx, w, h) => {
+  ctx.fillStyle = "#6e4728"; ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 16; i++) {
+   const y = i * 32;
+   const d = (i * 19) % 24;
+   ctx.fillStyle = `rgb(${102 + d},${66 + Math.round(d * 0.65)},${38 + Math.round(d * 0.4)})`;
+   ctx.fillRect(0, y + 1, w, 30);
+   ctx.fillStyle = "rgba(28,16,8,0.45)";
+   ctx.fillRect(0, y, w, 2);
+  }
+ });
+ tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 2);
+ const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.78, metalness: 0.05 });
+ _mcMatCache.set("teak", mat);
+ if (typeof protectedMats !== "undefined") protectedMats.add(mat);
+ return mat;
+}
+function _mcAddDeepRetainingPlinth(parent, w, d, topY, depth = 9.0) {
+ const stone = _mcStoneMasonryMat();
+ const mesh = new THREE.Mesh(
+  _mcGeo(`mc_ret_${w}_${d}_${depth}`, () => new THREE.CylinderGeometry(Math.max(w, d) * 0.56, Math.max(w, d) * 0.64, depth, 16)),
+  stone
+ );
+ mesh.scale.set(w / Math.max(w, d), 1.0, d / Math.max(w, d));
+ mesh.position.y = topY - depth * 0.5;
+ mesh.receiveShadow = true;
+ parent.add(mesh);
+ // Smooth stone curb cap
+ const cap = new THREE.Mesh(
+  _mcGeo(`mc_retcap_${w}_${d}`, () => new THREE.CylinderGeometry(Math.max(w, d) * 0.57, Math.max(w, d) * 0.57, 0.36, 16)),
+  M.sidewalk
+ );
+ cap.scale.set(w / Math.max(w, d), 1.0, d / Math.max(w, d));
+ cap.position.y = topY;
+ cap.receiveShadow = true;
+ parent.add(cap);
+}
+
+function _mcAddCurveTube(parent, pts, radius, mat, tubularSegs = 22, radialSegs = 8) {
+ const curve = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])));
+ const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, tubularSegs, radius, radialSegs, false), mat);
+ mesh.castShadow = true;
+ parent.add(mesh);
+ return mesh;
+}
+
+function _mcAddOrnamentalLamp(parent, x, y, z, h = 3.8, poleMat, bulbMat) {
+ const g = new THREE.Group();
+ const base = new THREE.Mesh(_mcGeo("mc_lamp_base", () => new THREE.LatheGeometry([
+  new THREE.Vector2(0.0, 0.0), new THREE.Vector2(0.28, 0.0),
+  new THREE.Vector2(0.22, 0.25), new THREE.Vector2(0.14, 0.45), new THREE.Vector2(0.08, 0.55)
+ ], 12)), poleMat);
+ g.add(base);
+ addCylinder(g, 0.06, h, poleMat, 0, h * 0.5, 0, false);
+ const cap = new THREE.Mesh(_mcGeo("mc_lamp_cap", () => new THREE.ConeGeometry(0.32, 0.26, 8)), poleMat);
+ cap.position.set(0, h + 0.24, 0);
+ g.add(cap);
+ const globe = new THREE.Mesh(sphereGeo, bulbMat || M.streetLampBulb);
+ globe.scale.setScalar(0.18);
+ globe.position.set(0, h + 0.04, 0);
+ g.add(globe);
+ g.position.set(x, y, z);
+ parent.add(g);
+}
+
+function _mcAddCurvedBench(parent, x, y, z, rotY = 0, woodMat, legMat) {
+ const b = new THREE.Group();
+ const seatShape = _mcGeo("mc_bench_seat", () => {
+  const s = new THREE.Shape();
+  s.moveTo(-0.95, -0.26); s.quadraticCurveTo(0, -0.34, 0.95, -0.26);
+  s.lineTo(0.95, 0.26); s.quadraticCurveTo(0, 0.34, -0.95, 0.26); s.closePath();
+  const eg = new THREE.ExtrudeGeometry(s, { depth: 0.10, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 1 });
+  eg.rotateX(-Math.PI * 0.5);
+  return eg;
+ });
+ const seat = new THREE.Mesh(seatShape, woodMat || M.wood);
+ seat.position.y = 0.46; seat.castShadow = true; b.add(seat);
+ const back = new THREE.Mesh(seatShape, woodMat || M.wood);
+ back.rotation.x = 1.25; back.position.set(0, 0.80, -0.24); back.castShadow = true; b.add(back);
+ for (const lx of [-0.72, 0.72]) {
+  addCylinder(b, 0.05, 0.48, legMat || M.steel, lx, 0.24, -0.14, false);
+  addCylinder(b, 0.05, 0.48, legMat || M.steel, lx, 0.24, 0.14, false);
+ }
+ b.position.set(x, y, z); b.rotation.y = rotY;
+ parent.add(b);
+}
+
+function _mcAddHandicraftStall(parent, x, y, z, rotY, roofMat, counterMat, clothMat) {
+ const st = new THREE.Group();
+ const hpbr = ensureUltraHillPBRTextures();
+ // Curved log counter
+ const counter = new THREE.Mesh(_mcGeo("mc_stall_c", () => new THREE.CylinderGeometry(1.55, 1.45, 0.92, 16, 1, false, -Math.PI * 0.55, Math.PI * 1.1)), counterMat || hpbr.bambooBeraMat);
+ counter.position.set(0, 0.46, 0); counter.castShadow = true; st.add(counter);
+ // Bamboo roof posts
+ for (const ang of [-1.2, -0.4, 0.4, 1.2]) {
+  addCylinder(st, 0.065, 2.75, hpbr.bambooCulmMat, Math.sin(ang) * 1.45, 1.38, Math.cos(ang) * 1.45 - 0.1);
+ }
+ // Conical woven-thatch umbrella roof
+ const roof = new THREE.Mesh(_mcGeo("mc_stall_r", () => new THREE.ConeGeometry(2.35, 1.28, 12)), roofMat || hpbr.thatchRoofMat);
+ roof.position.set(0, 3.2, 0); roof.castShadow = true; st.add(roof);
+ // Colorful woven textiles / hanging crafts
+ for (let i = -1; i <= 1; i++) {
+  const drape = new THREE.Mesh(_mcGeo("mc_stall_d", () => new THREE.CylinderGeometry(0.18, 0.22, 0.95, 8)), i === 0 ? M.gold : (clothMat || M.trainRed));
+  drape.position.set(i * 0.85, 2.25, 0.95); st.add(drape);
+ }
+ addSphere(st, 0.16, 0.16, 0.16, M.streetLampBulb, 0, 2.45, 0, false);
+ st.position.set(x, y, z); st.rotation.y = rotY;
+ parent.add(st);
+}
+
+function _mcAddFloatingRestaurant(parent, x, y, z, rotY) {
+ const fr = new THREE.Group();
+ const hpbr = ensureUltraHillPBRTextures();
+ // Pontoon floats (sculpted tapered hulls, zero BoxGeometry)
+ const pontoonGeo = _mcGeo("mc_pontoon", () => {
+  const pts = [new THREE.Vector2(0, -6.2), new THREE.Vector2(0.75, -4.4), new THREE.Vector2(0.82, 0), new THREE.Vector2(0.75, 4.4), new THREE.Vector2(0, 6.2)];
+  const g = new THREE.LatheGeometry(pts, 12); g.rotateX(Math.PI * 0.5); g.scale(1.0, 0.65, 1.0); return g;
+ });
+ for (const px of [-3.4, 3.4]) {
+  const p = new THREE.Mesh(pontoonGeo, M.trainRed);
+  p.position.set(px, 0.08, 0); p.castShadow = true; fr.add(p);
+ }
+ // Rounded timber dining deck
+ const deckGeo = _mcGeo("mc_fr_deck", () => new THREE.CylinderGeometry(4.8, 5.0, 0.34, 24));
+ const deck = new THREE.Mesh(deckGeo, M.wood);
+ deck.scale.set(0.95, 1.0, 1.35); deck.position.set(0, 0.52, 0); deck.castShadow = true; deck.receiveShadow = true; fr.add(deck);
+ // Bamboo railing posts & curved rope rail
+ for (let i = 0; i < 12; i++) {
+  const a = (i / 12) * Math.PI * 2;
+  addCylinder(fr, 0.055, 1.05, hpbr.bambooCulmMat, Math.cos(a) * 4.2, 1.2, Math.sin(a) * 5.8, false);
+ }
+ // Central open dining canopy columns & soaring double-cone thatched roof
+ for (let i = 0; i < 8; i++) {
+  const a = (i / 8) * Math.PI * 2;
+  addCylinder(fr, 0.085, 3.1, hpbr.bambooCulmMat, Math.cos(a) * 3.1, 2.25, Math.sin(a) * 4.2);
+ }
+ const r1 = new THREE.Mesh(_mcGeo("mc_fr_r1", () => new THREE.ConeGeometry(5.6, 1.7, 16)), hpbr.thatchRoofMat);
+ r1.scale.set(0.95, 1.0, 1.28); r1.position.set(0, 4.35, 0); r1.castShadow = true; fr.add(r1);
+ const r2 = new THREE.Mesh(_mcGeo("mc_fr_r2", () => new THREE.ConeGeometry(2.6, 1.25, 12)), M.gold);
+ r2.position.set(0, 5.35, 0); fr.add(r2);
+ // Round dining tables & glowing lantern bulbs
+ for (const tz of [-2.4, 0, 2.4]) {
+  for (const tx of [-1.45, 1.45]) {
+   addCylinder(fr, 0.55, 0.08, M.white, tx, 1.35, tz, false);
+   addCylinder(fr, 0.06, 0.72, M.wood, tx, 0.98, tz, false);
+  }
+  addSphere(fr, 0.16, 0.16, 0.16, M.streetLampBulb, 0, 3.45, tz, false);
+ }
+ // Floating string bulbs around eaves
+ for (let i = 0; i < 10; i++) {
+  const a = (i / 10) * Math.PI * 2;
+  addSphere(fr, 0.11, 0.11, 0.11, M.amber, Math.cos(a) * 4.7, 3.55, Math.sin(a) * 6.2, false);
+ }
+ fr.position.set(x, y, z); fr.rotation.y = rotY;
+ fr.userData.isKaptaiBoat = true; fr.userData.baseX = x; fr.userData.baseZ = z;
+ fr.userData.cruiseAmp = 0.0; fr.userData.cruiseSpeed = 0.0; fr.userData.phase = x * 0.07;
+ parent.add(fr);
+}
+
+function _mcAddFloatingVillaHouseboat(parent, x, y, z, rotY) {
+ const v = new THREE.Group();
+ const arch = ensureArchitectureAssets();
+ const hpbr = ensureUltraHillPBRTextures();
+ // Sculpted Mayaleen-style catamaran houseboat hull
+ const hullGeo = _mcGeo("mc_fv_hull", () => {
+  const s = new THREE.Shape();
+  s.moveTo(0, -8.8); s.quadraticCurveTo(3.2, -4.5, 3.1, 4.0);
+  s.lineTo(2.7, 8.2); s.lineTo(-2.7, 8.2); s.lineTo(-3.1, 4.0);
+  s.quadraticCurveTo(-3.2, -4.5, 0, -8.8); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: 1.25, bevelEnabled: true, bevelThickness: 0.18, bevelSize: 0.16, bevelSegments: 2 });
+  g.rotateX(Math.PI * 0.5); g.translate(0, 1.25, 0); return g;
+ });
+ const hull = new THREE.Mesh(hullGeo, M.trunk); hull.castShadow = true; v.add(hull);
+ const trim = new THREE.Mesh(hullGeo, M.gold); trim.scale.set(1.01, 0.18, 1.01); trim.position.y = 1.05; v.add(trim);
+ // Curved glass villa cabins + bamboo louvers + teak upper lounge deck
+ addSculptedExtrude(v, arch, "mc_fv_cab", () => makeChamferedRectShape(4.8, 11.4, 0.9), 2.35, M.white, 0, 1.32, 0.4, true, true);
+ addSculptedExtrude(v, arch, "mc_fv_gl", () => makeChamferedRectShape(4.96, 9.6, 0.72), 1.45, M.windowLight, 0, 1.75, 0.4, false, false);
+ addSculptedExtrude(v, arch, "mc_fv_d2", () => makeChamferedRectShape(5.2, 12.6, 1.0), 0.24, M.wood, 0, 3.68, 0.4, true, true);
+ // Rooftop BBQ pergola & warm lanterns
+ for (const rx of [-2.0, 2.0]) {
+  for (const rz of [-4.2, 0.2, 4.6]) addCylinder(v, 0.06, 2.1, hpbr.bambooCulmMat, rx, 4.9, rz, false);
+ }
+ const pRoof = new THREE.Mesh(_mcGeo("mc_fv_pr", () => new THREE.ConeGeometry(4.4, 1.35, 10)), hpbr.thatchRoofMat);
+ pRoof.scale.set(0.86, 1.0, 1.55); pRoof.position.set(0, 6.25, 0.2); pRoof.castShadow = true; v.add(pRoof);
+ for (const lz of [-4.6, -1.6, 1.4, 4.4]) {
+  addSphere(v, 0.13, 0.13, 0.13, M.streetLampBulb, -2.35, 4.05, lz, false);
+  addSphere(v, 0.13, 0.13, 0.13, M.streetLampBulb, 2.35, 4.05, lz, false);
+ }
+ v.position.set(x, y, z); v.rotation.y = rotY;
+ v.userData.isKaptaiBoat = true; v.userData.baseX = x; v.userData.baseZ = z;
+ v.userData.cruiseAmp = 14.0; v.userData.cruiseSpeed = 0.09; v.userData.phase = z * 0.04;
+ parent.add(v);
+}
+
+function _mcAddAdvanceTouristSign(parent, meters, chunkCenter, bnTitle, enSub, distLabel, variant = "tourist", side = -1) {
+ const f = getRoadFrame(meters);
+ const rw = getZoneRoadWidth(meters);
+ const lz = f.z - chunkCenter;
+ // Place cleanly on open road shoulder IN FRONT of roadside bamboo/trees (rw/2 + 2.2m)
+ const lat = side * (rw * 0.5 + 2.2);
+ const boardW = 8.4, boardH = 2.8;
+ // CRITICAL: Prefix with 'patenga-' so getCachedCanvasMaterial disables fog washout (fog: false, toneMapped: false)
+ const texKey = "patenga-mc-adv-v3:" + bnTitle + ":" + distLabel;
+ const g = buildPatengaFramedBoard(
+  parent, boardW, boardH, texKey,
+  (ctx, w, h) => {
+   drawHighVisSignCanvas(ctx, w, h, [
+    { text: bnTitle, yFrac: 0.28, size: 96, weight: "900" },
+    { text: enSub, yFrac: 0.57, size: 54, weight: "800", family: "Arial,sans-serif" },
+    { text: distLabel, yFrac: 0.84, size: 68, color: "#ffe066", weight: "900" }
+   ], variant);
+  },
+  2048, 640, true, 5.2, 0
+ );
+ // Cantilever steel truss backing + overhead LED floodlights for crisp visibility day & night
+ for (const px of [-2.85, 2.85]) {
+  const fBase = new THREE.Mesh(_mcGeo("mc_sg_fb", () => new THREE.CylinderGeometry(0.45, 0.58, 1.8, 10)), M.flyoverConcrete);
+  fBase.position.set(px, -0.5, 0);
+  g.add(fBase);
+ }
+ for (const lx of [-2.6, 0, 2.6]) {
+  addCylinder(g, 0.045, 0.88, M.steel, lx, 6.72, 0.45, false).rotation.x = Math.PI * 0.36;
+  addSphere(g, 0.16, 0.11, 0.16, M.streetLampBulb, lx, 6.82, 0.82, false);
+ }
+ g.position.set(f.cx + f.rightX * lat, f.y, lz + f.rightZ * lat);
+ g.rotation.y = f.angle + (side < 0 ? 0.18 : -0.18);
+ return g;
+}
+
+function _mcAddMasterclassGate(parent, x, y, z, rotY, style, bnLabel) {
+ const g = new THREE.Group();
+ const hpbr = ensureUltraHillPBRTextures();
+ const arch = ensureArchitectureAssets();
+
+ if (style === "royal_pagoda") {
+  // Chakma Rajbari & Rajban Vihara Grand Golden-Red Pagoda Gate
+  for (const sx of [-4.6, 4.6]) {
+   const plinth = new THREE.Mesh(_mcGeo("mcg_rp_p", () => new THREE.CylinderGeometry(1.15, 1.4, 1.1, 12)), M.flyoverConcrete);
+   plinth.position.set(sx, 0.55, 0); g.add(plinth);
+   addCylinder(g, 0.52, 6.2, M.white, sx, 4.0, 0);
+   addCylinder(g, 0.72, 0.36, M.gold, sx, 7.1, 0, false);
+   _mcAddOrnamentalLamp(g, sx, 1.1, 1.35, 2.6, M.gold, M.streetLampBulb);
+  }
+  _mcAddCurveTube(g, [[-4.6, 6.8, 0], [-2.2, 8.6, 0], [0, 9.2, 0], [2.2, 8.6, 0], [4.6, 6.8, 0]], 0.34, M.gold);
+  const r1 = new THREE.Mesh(_mcGeo("mcg_rp_r1", () => new THREE.ConeGeometry(7.2, 1.9, 12)), M.trainRed);
+  r1.scale.set(1.0, 1.0, 0.52); r1.position.set(0, 8.65, 0); r1.castShadow = true; g.add(r1);
+  const r2 = new THREE.Mesh(_mcGeo("mcg_rp_r2", () => new THREE.ConeGeometry(3.8, 1.6, 12)), M.gold);
+  r2.scale.set(1.0, 1.0, 0.65); r2.position.set(0, 10.1, 0); g.add(r2);
+ } else if (style === "romantic_arch") {
+  // Polwel Park & Love-Point Twin-Heart Illuminated Arch Gate
+  for (const sx of [-4.2, 4.2]) {
+   const urn = new THREE.Mesh(_mcGeo("mcg_ra_u", () => new THREE.LatheGeometry([
+    new THREE.Vector2(0, 0), new THREE.Vector2(0.85, 0), new THREE.Vector2(0.55, 0.8), new THREE.Vector2(0.95, 1.4), new THREE.Vector2(0.75, 1.7)
+   ], 14)), M.white);
+   urn.position.set(sx, 0, 0); g.add(urn);
+   addSphere(g, 0.85, 0.65, 0.85, M.hillGrass, sx, 1.9, 0, false);
+  }
+  _mcAddCurveTube(g, [[-4.2, 1.4, 0], [-4.8, 5.2, 0], [0, 8.2, 0], [4.8, 5.2, 0], [4.2, 1.4, 0]], 0.28, M.trainRed, 28, 10);
+  _mcAddCurveTube(g, [[-4.2, 1.4, -0.45], [-5.1, 5.5, -0.45], [0, 8.75, -0.45], [5.1, 5.5, -0.45], [4.2, 1.4, -0.45]], 0.16, M.gold, 28, 8);
+  for (let i = -5; i <= 5; i++) {
+   const t = i / 5;
+   addSphere(g, 0.17, 0.17, 0.17, M.streetLampBulb, t * 4.4, 8.25 - t * t * 5.2, 0.28, false);
+  }
+ } else if (style === "parjatan_heritage") {
+  // Rangamati Hanging Bridge & Parjatan Boat Terminal Grand Toran Gate
+  for (const sx of [-5.2, 5.2]) {
+   addCylinder(g, 0.72, 6.8, M.buildingTerra, sx, 3.4, 0);
+   addCylinder(g, 0.92, 0.48, M.white, sx, 0.24, 0, false);
+   addCylinder(g, 0.86, 0.34, M.gold, sx, 6.9, 0, false);
+   _mcAddOrnamentalLamp(g, sx, 0, 1.45, 3.5, M.steel, M.streetLampBulb);
+  }
+  _mcAddCurveTube(g, [[-5.2, 6.4, 0], [-2.5, 8.2, 0], [0, 8.6, 0], [2.5, 8.2, 0], [5.2, 6.4, 0]], 0.36, M.trainRed);
+  const crest = new THREE.Mesh(_mcGeo("mcg_ph_r", () => new THREE.ConeGeometry(8.2, 1.75, 16)), M.trainRed);
+  crest.scale.set(1.0, 1.0, 0.48); crest.position.set(0, 8.25, 0); crest.castShadow = true; g.add(crest);
+  addCylinder(g, 0.16, 1.8, M.gold, 0, 9.8, 0, false);
+ } else if (style === "eco_bamboo") {
+  // Bamboo & Thatch Eco-Resort / Kayaking / Island Toran Gate
+  for (const sx of [-4.0, 4.0]) {
+   addCylinder(g, 0.28, 5.6, hpbr.bambooCulmMat, sx, 2.8, -0.4);
+   addCylinder(g, 0.28, 5.6, hpbr.bambooCulmMat, sx, 2.8, 0.4);
+   addCylinder(g, 0.12, 1.4, hpbr.bambooCulmMat, sx, 5.3, 0, false).rotation.x = Math.PI * 0.5;
+  }
+  _mcAddCurveTube(g, [[-4.4, 4.8, 0], [0, 7.2, 0], [4.4, 4.8, 0]], 0.22, hpbr.bambooCulmMat, 22, 8);
+  const thatch = new THREE.Mesh(_mcGeo("mcg_eb_r", () => new THREE.ConeGeometry(6.8, 1.85, 12)), hpbr.thatchRoofMat);
+  thatch.scale.set(1.0, 1.0, 0.52); thatch.position.set(0, 7.0, 0); thatch.castShadow = true; g.add(thatch);
+  for (const lx of [-2.8, 0, 2.8]) addSphere(g, 0.17, 0.17, 0.17, M.amber, lx, 5.3, 0.45, false);
+ } else if (style === "stone_waterfall") {
+  // Shuvolong Natural Stone & Timber Eco-Gate
+  for (const sx of [-4.2, 4.2]) {
+   const rk = new THREE.Mesh(hpbr.boulderGeo || sphereGeo, hpbr.lateriteRockMat || M.hillRockCut);
+   rk.scale.set(1.5, 4.2, 1.4); rk.position.set(sx, 2.1, 0); rk.castShadow = true; g.add(rk);
+  }
+  _mcAddCurveTube(g, [[-4.4, 5.2, 0], [-1.8, 6.8, 0], [1.8, 6.8, 0], [4.4, 5.2, 0]], 0.34, M.wood, 20, 8);
+  const woodCap = new THREE.Mesh(_mcGeo("mcg_sw_r", () => new THREE.ConeGeometry(6.4, 1.5, 10)), hpbr.thatchRoofMat);
+  woodCap.scale.set(1.0, 1.0, 0.55); woodCap.position.set(0, 6.9, 0); g.add(woodCap);
+ } else if (style === "hydro_steel") {
+  // Kaptai Dam Steel-Arch Security Portal Gate
+  for (const sx of [-5.0, 5.0]) {
+   addCylinder(g, 0.55, 6.4, M.flyoverConcrete, sx, 3.2, 0);
+   addCylinder(g, 0.62, 0.42, M.yellow, sx, 6.4, 0, false);
+   addSphere(g, 0.22, 0.22, 0.22, M.policeBlue, sx, 6.95, 0, false);
+  }
+  _mcAddCurveTube(g, [[-5.2, 6.2, 0], [-2.5, 8.2, 0], [2.5, 8.2, 0], [5.2, 6.2, 0]], 0.32, M.yellow, 24, 10);
+ } else {
+  // Betbunia Satellite Modern Parabolic Arch Gate
+  for (const sx of [-4.8, 4.8]) {
+   addCylinder(g, 0.46, 6.2, M.white, sx, 3.1, 0);
+   addCylinder(g, 0.58, 0.28, M.policeBlue, sx, 6.25, 0, false);
+  }
+  _mcAddCurveTube(g, [[-4.8, 5.8, 0], [0, 8.8, 0], [4.8, 5.8, 0]], 0.28, M.policeBlue, 24, 10);
+  addSphere(g, 0.32, 0.32, 0.32, M.trainRed, 0, 9.15, 0, false);
+ }
+
+ // Overhead Crisp Bengali Gate Plaque (fog: false, clearly readable from highway!)
+ if (bnLabel) {
+  const pW = 6.8, pH = 1.45;
+  const pTex = getCachedCanvasTexture("mcg-plaque:" + bnLabel, 1536, 360, (ctx, w, h) => {
+   drawHighVisSignCanvas(ctx, w, h, [{ text: bnLabel, yFrac: 0.52, size: 96, weight: "900" }], style === "hydro_steel" ? "warning" : "tourist");
+  });
+  const pMat = getCachedCanvasMaterial("patenga-mcg:" + bnLabel, pTex);
+  const faceGeo = _mcGeo("mcg_plaque_face", () => new THREE.PlaneGeometry(pW, pH));
+  const f1 = new THREE.Mesh(faceGeo, pMat); f1.position.set(0, 6.25, 0.55); g.add(f1);
+  const f2 = new THREE.Mesh(faceGeo, pMat); f2.rotation.y = Math.PI; f2.position.set(0, 6.25, -0.55); g.add(f2);
+ }
+
+ // Deep stone foundation piers anchoring gate firmly into slope or lakeside
+ for (const fx of [-4.6, 4.6]) {
+  const pier = new THREE.Mesh(_mcGeo("mcg_deep_pier", () => new THREE.CylinderGeometry(1.05, 1.32, 6.5, 12)), _mcStoneMasonryMat());
+  pier.position.set(fx, -3.15, 0);
+  g.add(pier);
+ }
+ g.position.set(x, y, z);
+ g.rotation.y = rotY;
+ parent.add(g);
+}
+
+function createHillTouristMasterclassV2(parent, startM, endM, chunkCenter) {
+ const hpbr = ensureUltraHillPBRTextures();
+ const arch = ensureArchitectureAssets();
+
+ // ---- 1. KAPTAI DAM & SPILLWAY (57,100m) + 110m Advance Sign + Steel Hydro Gate ----
+ if (56990 >= startM && 56990 < endM) {
+  _mcAddAdvanceTouristSign(parent, 56990, chunkCenter, "কাপ্তাই পানি বিদ্যুৎ বাঁধ ও স্পিলওয়ে", "KAPTAI HYDROELECTRIC DAM & SPILLWAY", "↰ ১১০ মি. সামনে • বামপাশে", "tourist", -1);
+ }
+ if (57100 >= startM && 57100 < endM) {
+  const f = getRoadFrame(57100), rw = getZoneRoadWidth(57100), lz = f.z - chunkCenter;
+  const gLat = -(rw * 0.5 + 11.5);
+  _mcAddMasterclassGate(parent, f.cx + f.rightX * gLat, f.y - 0.15, lz + f.rightZ * gLat, f.angle + 0.52, "hydro_steel", "কাপ্তাই পানি বিদ্যুৎ কেন্দ্র • গেট");
+  // Lakeside security plaza, benches & lamp row
+  const plaza = new THREE.Group();
+  for (let i = -2; i <= 2; i++) {
+   _mcAddOrnamentalLamp(plaza, i * 6.5, 0, -2.8, 3.8, M.steel, M.streetLampBulb);
+   if (i % 2 === 0) _mcAddCurvedBench(plaza, i * 5.0, 0, 1.2, 0, M.wood, M.steel);
+  }
+  _mcAddDeepRetainingPlinth(plaza, 32, 14, -0.05, 9.5);
+  plaza.position.set(f.cx + f.rightX * -(rw * 0.5 + 18), f.y - 0.25, lz + f.rightZ * -(rw * 0.5 + 18));
+  plaza.rotation.y = f.angle;
+  parent.add(plaza);
+ }
+
+ // ---- 2. KAPTAI KAYAKING & FLOATING RESTAURANT (57,400m) ----
+ if (57290 >= startM && 57290 < endM) {
+  _mcAddAdvanceTouristSign(parent, 57290, chunkCenter, "কাপ্তাই কায়াকিং ও ভাসমান রেস্তোরাঁ", "KAYAKING PIER & FLOATING CAFE", "↰ ১১০ মি. সামনে • বামপাশে", "tourist", -1);
+ }
+ if (57400 >= startM && 57400 < endM) {
+  const f = getRoadFrame(57400), rw = getZoneRoadWidth(57400), lz = f.z - chunkCenter;
+  const gLat = -(rw * 0.5 + 8.5);
+  _mcAddMasterclassGate(parent, f.cx + f.rightX * gLat, f.y - 0.1, lz + f.rightZ * gLat, f.angle + 0.52, "eco_bamboo", "কাপ্তাই ভাসমান রেস্তোরাঁ ও কায়াকিং");
+  _mcAddFloatingRestaurant(parent, f.cx + f.rightX * -(rw * 0.5 + 34), getRoadFrame(57400).y - 2.30, lz + f.rightZ * -(rw * 0.5 + 34), f.angle + 0.15);
+ }
+
+ // ---- 3. PEDA TING TING & LAKE ISLAND RESORT (58,800m) ----
+ if (58690 >= startM && 58690 < endM) {
+  _mcAddAdvanceTouristSign(parent, 58690, chunkCenter, "পেদা টিং টিং ও লেক আইল্যান্ড রিসোর্ট", "PEDA TING TING ISLAND RESORT", "↰ ১১০ মি. সামনে • বামপাশে", "tourist", -1);
+ }
+ if (58800 >= startM && 58800 < endM) {
+  const f = getRoadFrame(58800), rw = getZoneRoadWidth(58800), lz = f.z - chunkCenter;
+  const gLat = -(rw * 0.5 + 9.0);
+  _mcAddMasterclassGate(parent, f.cx + f.rightX * gLat, f.y - 0.1, lz + f.rightZ * gLat, f.angle + 0.52, "eco_bamboo", "পেদা টিং টিং দ্বীপ রিসোর্ট");
+  const res = new THREE.Group();
+  // 3 Machang bamboo resort cottages on stilts arranged across island slope
+  for (let c = 0; c < 3; c++) {
+   const cot = new THREE.Group();
+   const cx = (c - 1) * 9.0, cz = c === 1 ? -4.5 : 3.5;
+   for (const sx of [-1.8, 1.8]) for (const sz of [-1.6, 1.6]) addCylinder(cot, 0.10, 4.2, hpbr.bambooCulmMat, sx, 2.1, sz);
+   const floor = new THREE.Mesh(_mcGeo("mc_cot_f", () => new THREE.CylinderGeometry(3.2, 3.2, 0.24, 16)), hpbr.bambooCulmMat);
+   floor.position.set(0, 3.4, 0); cot.add(floor);
+   const wall = new THREE.Mesh(_mcGeo("mc_cot_w", () => new THREE.CylinderGeometry(2.3, 2.3, 2.3, 12)), hpbr.bambooBeraMat);
+   wall.position.set(0, 4.65, 0); cot.add(wall);
+   const roof = new THREE.Mesh(_mcGeo("mc_cot_r", () => new THREE.ConeGeometry(3.6, 1.85, 12)), hpbr.thatchRoofMat);
+   roof.position.set(0, 6.65, 0); roof.castShadow = true; cot.add(roof);
+   addSphere(cot, 0.16, 0.16, 0.16, M.streetLampBulb, 0, 4.9, 2.4, false);
+   cot.position.set(cx, 0.8 + (c === 1 ? 1.5 : 0), cz);
+   res.add(cot);
+  }
+  _mcAddOrnamentalLamp(res, -6, 1.0, 9.5, 3.2, hpbr.bambooCulmMat, M.amber);
+  _mcAddOrnamentalLamp(res, 6, 1.0, 9.5, 3.2, hpbr.bambooCulmMat, M.amber);
+  _mcAddDeepRetainingPlinth(res, 28, 24, 0.85, 8.5);
+  res.position.set(f.cx + f.rightX * -(rw * 0.5 + 42), f.y - 0.25, lz + f.rightZ * -(rw * 0.5 + 42));
+  res.rotation.y = f.angle;
+  parent.add(res);
+ }
+
+ // ---- 4. BETBUNIA SATELLITE GROUND STATION (61,200m) ----
+ if (61090 >= startM && 61090 < endM) {
+  _mcAddAdvanceTouristSign(parent, 61090, chunkCenter, "বেতবুনিয়া ভূ-উপগ্রহ কেন্দ্র • রাঙ্গামাটি", "BETBUNIA SATELLITE EARTH STATION", "↰ ১১০ মি. সামনে • দর্শনীয় স্থান", "tourist", -1);
+ }
+ if (61200 >= startM && 61200 < endM) {
+  const f = getRoadFrame(61200), rw = getZoneRoadWidth(61200), lz = f.z - chunkCenter;
+  const gLat = -(rw * 0.5 + 8.5);
+  _mcAddMasterclassGate(parent, f.cx + f.rightX * gLat, f.y - 0.1, lz + f.rightZ * gLat, f.angle + 0.52, "telecom", "বেতবুনিয়া ভূ-উপগ্রহ কেন্দ্র");
+  // Secondary telemetry dish & illuminated concrete bollard lamps
+  const sub = new THREE.Group();
+  addCylinder(sub, 1.1, 4.2, M.white, 0, 2.1, 0);
+  const sDish = new THREE.Mesh(_mcGeo("mc_bet_sd", () => new THREE.SphereGeometry(2.6, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.45)), M.white);
+  sDish.rotation.x = Math.PI * 0.72; sDish.position.set(0, 4.9, 0); sub.add(sDish);
+  _mcAddOrnamentalLamp(sub, -4.5, 0, 3.2, 3.2, M.steel, M.policeBlue);
+  _mcAddOrnamentalLamp(sub, 4.5, 0, 3.2, 3.2, M.steel, M.policeBlue);
+  sub.position.set(f.cx + f.rightX * (rw * 0.5 + 16), f.y - 0.1, lz + f.rightZ * (rw * 0.5 + 16));
+  sub.rotation.y = f.angle;
+  parent.add(sub);
+ }
+
+ // ---- 5. SHUVOLONG WATERFALL & LAKESIDE BOAT GHAT (75,200m) ----
+ if (75090 >= startM && 75090 < endM) {
+  _mcAddAdvanceTouristSign(parent, 75090, chunkCenter, "শুভলং গিরি ঝরনা ও বোট ভিউপয়েন্ট", "SHUVOLONG WATERFALL & BOAT GHAT", "↰ বামপাশে ঘাট • ↱ ডানে ঝরনা • ১১০ মি.", "tourist", -1);
+ }
+ if (75200 >= startM && 75200 < endM) {
+  const f = getRoadFrame(75200), rw = getZoneRoadWidth(75200), lz = f.z - chunkCenter;
+  // Right-side natural stone waterfall entrance gate + handicraft stalls + benches
+  const rgLat = (rw * 0.5 + 8.0);
+  _mcAddMasterclassGate(parent, f.cx + f.rightX * rgLat, f.y - 0.15, lz + f.rightZ * rgLat, f.angle - 0.52, "stone_waterfall", "শুভলং ঝরনা ভিউপয়েন্ট");
+  _mcAddHandicraftStall(parent, f.cx + f.rightX * (rw * 0.5 + 6.5), f.y - 0.1, lz + f.rightZ * (rw * 0.5 + 6.5) + 10, f.angle - Math.PI * 0.5, hpbr.thatchRoofMat, hpbr.bambooBeraMat, M.tarpOrange);
+  _mcAddHandicraftStall(parent, f.cx + f.rightX * (rw * 0.5 + 6.5), f.y - 0.1, lz + f.rightZ * (rw * 0.5 + 6.5) - 10, f.angle - Math.PI * 0.5, hpbr.thatchRoofMat, hpbr.bambooBeraMat, M.trainGreen);
+  // Left-side lakeside boat landing ghat
+  const lgLat = -(rw * 0.5 + 18);
+  const ghat = new THREE.Group();
+  const deck = new THREE.Mesh(_mcGeo("mc_sv_ghat", () => new THREE.CylinderGeometry(4.5, 4.5, 0.28, 16)), M.wood);
+  deck.scale.set(1.2, 1.0, 2.0); ghat.add(deck);
+  _mcAddOrnamentalLamp(ghat, -4.0, 0.2, -6.5, 3.0, M.wood, M.amber);
+  _mcAddOrnamentalLamp(ghat, -4.0, 0.2, 6.5, 3.0, M.wood, M.amber);
+  ghat.position.set(f.cx + f.rightX * lgLat, f.y - 2.15, lz + f.rightZ * lgLat);
+  ghat.rotation.y = f.angle;
+  parent.add(ghat);
+ }
+
+ // ---- 6. CHAKMA RAJBARI & RAJBAN VIHARA COMPLEX (76,500m) ----
+ if (76390 >= startM && 76390 < endM) {
+  _mcAddAdvanceTouristSign(parent, 76390, chunkCenter, "চাকমা রাজবাড়ি ও রাজবন বিহার", "CHAKMA RAJBARI & RAJBAN VIHARA", "↰ ১১০ মি. সামনে • বামপাশে", "tourist", -1);
+ }
+ if (76500 >= startM && 76500 < endM) {
+  const f = getRoadFrame(76500), rw = getZoneRoadWidth(76500), lz = f.z - chunkCenter;
+  const gLat = -(rw * 0.5 + 9.2);
+  _mcAddMasterclassGate(parent, f.cx + f.rightX * gLat, f.y - 0.1, lz + f.rightZ * gLat, f.angle + 0.52, "royal_pagoda", "চাকমা রাজবাড়ি ও রাজবন বিহার");
+  // Golden Rajban Vihara Stupa / Pagoda & Lotus Fountain beside the palace
+  const vihara = new THREE.Group();
+  const baseGeo = _mcGeo("mc_vh_base", () => new THREE.LatheGeometry([
+   new THREE.Vector2(0, 0), new THREE.Vector2(6.5, 0), new THREE.Vector2(5.8, 1.4),
+   new THREE.Vector2(4.6, 1.8), new THREE.Vector2(3.8, 3.4), new THREE.Vector2(2.6, 4.2),
+   new THREE.Vector2(2.9, 6.2), new THREE.Vector2(1.4, 8.2), new THREE.Vector2(0.45, 11.8), new THREE.Vector2(0.0, 14.2)
+  ], 24));
+  const stupa = new THREE.Mesh(baseGeo, hpbr.pagodaGoldMat || M.gold);
+  stupa.castShadow = true; vihara.add(stupa);
+  // White stepped courtyard apron
+  const apron = new THREE.Mesh(_mcGeo("mc_vh_ap", () => new THREE.CylinderGeometry(8.8, 9.4, 0.65, 24)), M.white);
+  apron.position.y = -0.3; vihara.add(apron);
+  for (let i = 0; i < 6; i++) {
+   const a = (i / 6) * Math.PI * 2;
+   _mcAddOrnamentalLamp(vihara, Math.cos(a) * 7.6, 0, Math.sin(a) * 7.6, 2.8, M.gold, M.streetLampBulb);
+  }
+  _mcAddDeepRetainingPlinth(vihara, 22, 22, -0.1, 9.5);
+  vihara.position.set(f.cx + f.rightX * -(rw * 0.5 + 24), f.y - 0.4, lz + f.rightZ * -(rw * 0.5 + 24) - 24);
+  vihara.rotation.y = f.angle;
+  parent.add(vihara);
+ }
+
+ // ---- 7. POLWEL PARK, LOVE-POINT, FOUNTAIN & MAYALEEN FLOATING VILLA (78,600m) ----
+ if (78490 >= startM && 78490 < endM) {
+  _mcAddAdvanceTouristSign(parent, 78490, chunkCenter, "পলওয়েল পার্ক, লাভ-পয়েন্ট ও হাউসবোট", "POLWEL PARK & FLOATING VILLA", "↰ ১১০ মি. সামনে • বামপাশে", "tourist", -1);
+ }
+ if (78600 >= startM && 78600 < endM) {
+  const f = getRoadFrame(78600), rw = getZoneRoadWidth(78600), lz = f.z - chunkCenter;
+  const gLat = -(rw * 0.5 + 8.8);
+  _mcAddMasterclassGate(parent, f.cx + f.rightX * gLat, f.y - 0.1, lz + f.rightZ * gLat, f.angle + 0.52, "romantic_arch", "পলওয়েল পার্ক ও লাভ-পয়েন্ট");
+  // Circular Glass Lakeside Cafeteria & Ornamental Fountain
+  const park = new THREE.Group();
+  const fountBase = new THREE.Mesh(_mcGeo("mc_pw_fb", () => new THREE.CylinderGeometry(3.2, 3.6, 0.75, 24)), M.white);
+  fountBase.position.set(0, 0.35, 11.5); park.add(fountBase);
+  const fountWater = new THREE.Mesh(_mcGeo("mc_pw_fw", () => new THREE.CircleGeometry(2.8, 24)), M.lake);
+  fountWater.rotation.x = -Math.PI * 0.5; fountWater.position.set(0, 0.75, 11.5); park.add(fountWater);
+  const fountSpire = new THREE.Mesh(_mcGeo("mc_pw_fs", () => new THREE.LatheGeometry([
+   new THREE.Vector2(0, 0), new THREE.Vector2(0.45, 0), new THREE.Vector2(0.28, 1.8), new THREE.Vector2(0.75, 2.2), new THREE.Vector2(0.18, 3.4), new THREE.Vector2(0, 3.8)
+  ], 16)), M.white);
+  fountSpire.position.set(0, 0.7, 11.5); park.add(fountSpire);
+  // Glass-wall circular cafe pavilion
+  const cafeFloor = new THREE.Mesh(_mcGeo("mc_pw_cf", () => new THREE.CylinderGeometry(4.6, 4.9, 0.45, 20)), M.sidewalk);
+  cafeFloor.position.set(11, 0.2, 1.5); park.add(cafeFloor);
+  const cafeGlass = new THREE.Mesh(_mcGeo("mc_pw_cg", () => new THREE.CylinderGeometry(3.9, 3.9, 2.8, 20)), M.windowLight);
+  cafeGlass.position.set(11, 1.8, 1.5); park.add(cafeGlass);
+  const cafeRoof = new THREE.Mesh(_mcGeo("mc_pw_cr", () => new THREE.ConeGeometry(5.2, 1.85, 20)), M.trainRed);
+  cafeRoof.position.set(11, 4.1, 1.5); cafeRoof.castShadow = true; park.add(cafeRoof);
+  _mcAddCurvedBench(park, -5.5, 0, 8.5, 0.6, M.wood, M.gold);
+  _mcAddCurvedBench(park, 5.5, 0, 8.5, -0.6, M.wood, M.gold);
+  // Deep stone retaining terrace reaching into Kaptai Lakebed (zero floating!)
+  _mcAddDeepRetainingPlinth(park, 34, 28, 0.12, 9.5);
+  // Warm teak promenade deck & outdoor lakeside cafe tables
+  const teakMat = _mcTeakPlankMat();
+  const cafeDeck = new THREE.Mesh(_mcGeo("mc_pw_td", () => new THREE.CylinderGeometry(8.5, 8.8, 0.24, 24)), teakMat);
+  cafeDeck.position.set(11, 0.24, 1.5); cafeDeck.receiveShadow = true; park.add(cafeDeck);
+  for (const ang of [0, 1.4, 2.8, 4.2, 5.4]) {
+   const tx = 11 + Math.cos(ang) * 6.2, tz = 1.5 + Math.sin(ang) * 6.2;
+   addCylinder(park, 0.55, 0.07, M.white, tx, 1.05, tz, false);
+   addCylinder(park, 0.06, 0.78, M.steel, tx, 0.66, tz, false);
+   const para = new THREE.Mesh(_mcGeo("mc_pw_para", () => new THREE.ConeGeometry(1.15, 0.42, 10)), M.tarpOrange);
+   para.position.set(tx, 2.15, tz); park.add(para);
+   addCylinder(park, 0.04, 1.4, M.steel, tx, 1.45, tz, false);
+  }
+  park.position.set(f.cx + f.rightX * -(rw * 0.5 + 18), f.y - 0.35, lz + f.rightZ * -(rw * 0.5 + 18));
+  park.rotation.y = f.angle;
+  parent.add(park);
+  // Moored luxury 2-deck Mayaleen Floating Villa Houseboat anchored strictly on Kaptai Lake water
+  const _pwWaterY = getRoadFrame(78600).y - 2.30;
+  _mcAddFloatingVillaHouseboat(parent, f.cx + f.rightX * -(rw * 0.5 + 48), _pwWaterY, lz + f.rightZ * -(rw * 0.5 + 48), f.angle + 0.18);
+ }
+
+ // ---- 8. RANGAMATI HANGING BRIDGE & PARJATAN BOAT TERMINAL (83,500m) ----
+ if (83390 >= startM && 83390 < endM) {
+  _mcAddAdvanceTouristSign(parent, 83390, chunkCenter, "রাঙ্গামাটি ঝুলন্ত সেতু ও বোট টার্মিনাল", "HANGING BRIDGE & PARJATAN COMPLEX", "↰ ১১০ মি. সামনে • বামপাশে", "tourist", -1);
+ }
+ if (83500 >= startM && 83500 < endM) {
+  const f = getRoadFrame(83500), rw = getZoneRoadWidth(83500), lz = f.z - chunkCenter;
+  const gLat = -(rw * 0.5 + 9.0);
+  _mcAddMasterclassGate(parent, f.cx + f.rightX * gLat, f.y - 0.1, lz + f.rightZ * gLat, f.angle + 0.52, "parjatan_heritage", "রাঙ্গামাটি ঝুলন্ত সেতু ও পর্যটন কমপ্লেক্স");
+  // Handicraft bazaar stalls + ornamental benches + ticket kiosk
+  const hub = new THREE.Group();
+  _mcAddHandicraftStall(hub, -3.5, 0, -9.5, Math.PI * 0.5, hpbr.thatchRoofMat, M.buildingTerra, M.trainRed);
+  _mcAddHandicraftStall(hub, -3.5, 0, 9.5, Math.PI * 0.5, hpbr.thatchRoofMat, M.buildingTerra, M.policeBlue);
+  _mcAddHandicraftStall(hub, -3.5, 0, 17.5, Math.PI * 0.5, hpbr.thatchRoofMat, M.buildingTerra, M.amber);
+  _mcAddOrnamentalLamp(hub, 1.5, 0, -14, 3.8, M.steel, M.streetLampBulb);
+  _mcAddOrnamentalLamp(hub, 1.5, 0, 0, 3.8, M.steel, M.streetLampBulb);
+  _mcAddOrnamentalLamp(hub, 1.5, 0, 14, 3.8, M.steel, M.streetLampBulb);
+  _mcAddCurvedBench(hub, -1.2, 0, -4.5, Math.PI * 0.5, M.wood, M.steel);
+  _mcAddCurvedBench(hub, -1.2, 0, 4.5, Math.PI * 0.5, M.wood, M.steel);
+  _mcAddDeepRetainingPlinth(hub, 16, 40, -0.05, 9.5);
+  hub.position.set(f.cx + f.rightX * -(rw * 0.5 + 15), f.y - 0.25, lz + f.rightZ * -(rw * 0.5 + 15));
+  hub.rotation.y = f.angle;
+  parent.add(hub);
+  // Bustling Floating Boat Terminal below bridge with floating restaurant nearby
+  _mcAddFloatingRestaurant(parent, f.cx + f.rightX * -(rw * 0.5 + 48), getRoadFrame(83500).y - 2.30, lz + f.rightZ * -(rw * 0.5 + 48) + 28, f.angle - 0.25);
+ }
+}
+registerChunkBuilder(createHillTouristMasterclassV2);
+
 
 function createHillLivingWildlifeAndVillagers(parent, startM, endM, chunkCenter) {
  const hpbr = ensureUltraHillPBRTextures();
@@ -47356,3 +48177,4 @@ registerChunkBuilder(createUltraCoastalMasterclass);
 </script>
 </body>
  </html>
+```
